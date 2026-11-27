@@ -106,6 +106,7 @@ pub struct Plan {
     pub area_intros: bool,
     pub full_wallet: bool,
     pub trap_chests: bool,
+    pub arrows: crate::arrow_gimmicks::Opts,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -230,6 +231,7 @@ impl Plan {
             out.push(crate::open_world::trade_shuffle::LOGIC);
         }
         out.extend(self.trials.logic());
+        out.extend(self.arrows.logic());
         if self.skulls != crate::slice::skulls::Mode::Off {
             out.push((crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON));
         }
@@ -376,6 +378,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let ocarinas: bool = toggle(s, crate::slice::pick::OCARINAS, &mut bad);
     let kokiri_sword: bool = toggle(s, crate::slice::pick::SWORD, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
+    let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
@@ -501,7 +504,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests, arrows })
 }
 
 #[cfg(test)]

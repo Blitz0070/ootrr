@@ -38,7 +38,7 @@
             "ZD Behind King Zora": "
                 Deliver_Letter or zora_fountain == 'open' or
                 (is_adult and (zora_fountain == 'adult' or logic_king_zora_skip))",
-            "ZD Shop": "is_child or Blue_Fire",
+            "ZD Shop": "is_child or can_melt_red_ice",
             "ZD Storms Grotto": "can_open_storm_grotto"
         }
     },

@@ -356,14 +356,8 @@ const LOGIC: PortSection = port(
                 &[
                     Entry::View(&NO_LOGIC),
                     Entry::View(&STARTING_AGE),
-                    gray_check(
-                        "Blue Fire Arrows",
-                        "Ice Arrows melt red ice like Blue Fire. The logic may expect it.",
-                    ),
-                    gray_check(
-                        "Sunlight Arrows",
-                        "Light Arrows can light sun switches in place of the Mirror Shield. The logic may expect it.",
-                    ),
+                    Entry::Plain(crate::arrow_gimmicks::BLUE),
+                    Entry::Plain(crate::arrow_gimmicks::SUN),
                     Entry::Plain(crate::full_wallet::SETTING),
                     Entry::View(&PLANT_BEANS),
                     Entry::View(&EPONA),
@@ -770,6 +764,7 @@ pub const MENU: &[Page] = &[
             sec("Minigames", &["unbreakable_bowling_grass", "harder_talon_cuccos"]),
         ],
     },
+    Page { id: "arrows", label: "Elemental arrows", heading: IN_DEV, sections: &[sec("Arrows", &["blue_fire_arrows", "sunlight_arrows"])] },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names"]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];

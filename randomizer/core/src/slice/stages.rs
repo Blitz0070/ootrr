@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 32] = [
+pub const STAGES: [(&str, Stage); 33] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -41,6 +41,7 @@ pub const STAGES: [(&str, Stage); 32] = [
     ("silver rupee rooms", silver_rooms),
     ("pouch", pouch),
     ("bomb flowers", bomb_lift),
+    ("elemental arrows", arrows),
     ("quiet bomb and arrow pickups", quiet_pickups),
     ("door fix", door_fix),
     ("no tutorials", no_tutorials),
@@ -139,6 +140,11 @@ fn pouch(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn bomb_lift(rf: &mut Romfs, _: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     more.extend(crate::bomb_lift::stage(rf)?);
+    Ok(())
+}
+
+fn arrows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    more.extend(crate::arrow_gimmicks::stage(rf, c.p.arrows)?);
     Ok(())
 }
 
