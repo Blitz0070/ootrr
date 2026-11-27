@@ -12,8 +12,8 @@ pub const BLUE: &str = "blue_fire_arrows";
 pub const SUN: &str = "sunlight_arrows";
 pub const BLUE_NUM: u16 = 611;
 pub const SUN_NUM: u16 = 612;
-pub const LIFE: &str = "Component/LifeParam/SwitchHit.game__component__LifeParam.bgyml";
-pub const LIFE_FROM: &str = "Pack/Actor/Obj_Ice_A_01.pack.zs";
+pub const LIFE: &str = "Component/LifeParam/Obj_Invincible.game__component__LifeParam.bgyml";
+pub const LIFE_FROM: &str = "Pack/Actor/Obj_Tree_A_01.pack.zs";
 pub const LIFE_KEY: &str = "LifeRef";
 pub const COMPONENTS: &str = "Components";
 
