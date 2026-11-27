@@ -85,29 +85,35 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         n += 1;
     }
     if o.path.ends_with(".pack.zs") {
-        let new: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
-        if !rf.has(&o.path)? {
-            let mut peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
-            // A gold twin's actor file took the place of the game's, which is its peer.
-            peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
-            for e in &new {
-                if t.get(&e.name).is_none() {
-                    let sz: u32 = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?;
-                    t.set_size(&e.name, sz)?;
-                    n += 1;
-                }
-            }
-            return Ok(n);
-        }
-        let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&o.path)?)?;
+        n += grow_packed(rf, t, o)?;
+    }
+    Ok(n)
+}
+
+pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
+    let mut n: usize = 0;
+    let new: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
+    if !rf.has(&o.path)? {
+        let mut peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
+        // A gold twin's actor file took the place of the game's, which is its peer.
+        peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
         for e in &new {
-            let was: Option<usize> = crate::sarc::get(&old, &e.name).map(|x| x.data.len());
-            if let Some(w) = was
-                && e.data.len() > w
-                && t.grow(&e.name, w as u64, e.data.len() as u64, MARGIN)?.is_some()
-            {
+            if t.get(&e.name).is_none() {
+                let sz: u32 = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?;
+                t.set_size(&e.name, sz)?;
                 n += 1;
             }
+        }
+        return Ok(n);
+    }
+    let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&o.path)?)?;
+    for e in &new {
+        let was: Option<usize> = crate::sarc::get(&old, &e.name).map(|x| x.data.len());
+        if let Some(w) = was
+            && e.data.len() > w
+            && t.grow(&e.name, w as u64, e.data.len() as u64, MARGIN)?.is_some()
+        {
+            n += 1;
         }
     }
     Ok(n)
