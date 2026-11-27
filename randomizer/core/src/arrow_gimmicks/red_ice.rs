@@ -5,7 +5,7 @@ use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::staging::{rewrite, Out};
 
-pub const PACKS: [&str; 7] = ["Obj_RedIce_A_01", "Obj_RedIce_A_02", "Obj_RedIce_A_04", "Obj_RedIce_A_06", "Obj_RedIce_A_07", "Obj_RedIce_A_08", "Obj_RedIce_A_09"];
+pub const PACKS: [&str; 6] = ["Obj_RedIce_A_01", "Obj_RedIce_A_04", "Obj_RedIce_A_06", "Obj_RedIce_A_07", "Obj_RedIce_A_08", "Obj_RedIce_A_09"];
 pub const PARAM: &str = "Actor/Obj_RedIce_A_01.engine__actor__ActorParam.bgyml";
 pub const AI: &str = "AI/Obj_RedIce_A_01.root.ainb";
 pub const MESSAGE: &str = "QueryMessageBlueFireReceiveMessage";

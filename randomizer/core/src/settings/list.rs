@@ -790,7 +790,7 @@ pub fn build() -> Schema {
     s.push(starting_songs());
     s.extend(difficulty());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
-    s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, the Zora's Domain shop and the Ganon's Castle water trial. King Zora still needs real Blue Fire. The logic counts on it, so Ice Arrows may be needed to progress. Experimental, untested in the game."));
+    s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern and the Ganon's Castle water trial. The ice in Zora's Domain is left as it is. The logic counts on it, so Ice Arrows may be needed to progress. Experimental, untested in the game."));
     s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental, untested in the game."));
     s.sort_by_key(|x| x.num);
     Schema {
