@@ -17,7 +17,7 @@
             # and an Armos is hurt only by explosives or the Hammer.
             "Child Spirit Temple Beyond Metal Bridges": "
                 is_child and (Boomerang or (Silver_Rupee_Spirit_Temple_Child_Early_Torches, 5))",
-            "Child Spirit Before Locked Door": "is_child and has_explosives",
+            "Child Spirit Before Locked Door": "is_child and Bombs",
             "Early Adult Spirit Temple": "can_use(Silver_Gauntlets)",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }
@@ -42,7 +42,7 @@
             "Spirit Temple GS Metal Fence": "
                 Boomerang or (logic_spirit_fence_gs and Kokiri_Sword) or
                 (((Silver_Rupee_Spirit_Temple_Child_Early_Torches, 5) or logic_spirit_fence_gs) and
-                    (Sticks or has_explosives or Slingshot or can_use(Dins_Fire)))",
+                    (Sticks or Bombs or Slingshot or can_use(Dins_Fire)))",
             "Deku Shield Pot": "fix_broken_drops"
         }
     },
@@ -124,7 +124,7 @@
                 (can_take_damage and (Sticks or Kokiri_Sword or has_projectile(child)))"
         },
         "exits": {
-            "Spirit Temple Central Chamber": "has_explosives",
+            "Spirit Temple Central Chamber": "Bombs",
             "Child Spirit Before Locked Door": "spirit_keys(5)"
         }
     },
@@ -138,7 +138,7 @@
                 (is_adult and (has_fire_source or (logic_spirit_map_chest and Bow)) and
                     (spirit_keys(3))) or
                 ((can_use(Dins_Fire) or (((Magic_Meter and Fire_Arrows) or logic_spirit_map_chest) and Bow and Sticks)) and
-                    (has_explosives or (spirit_keys(2) and free_bombchu_drops)))",
+                    (Bombs or (spirit_keys(2) and free_bombchu_drops)))",
             "Spirit Temple Sun Block Room Chest": "
                 (is_child and Sticks and (logic_spirit_sun_chest_no_rupees or (Silver_Rupee_Spirit_Temple_Sun_Block, 5)) and
                     spirit_keys(5)) or
@@ -146,7 +146,7 @@
                     (spirit_keys(3))) or
                 ((can_use(Dins_Fire) or (((Magic_Meter and Fire_Arrows) or (logic_spirit_sun_chest_bow and (Silver_Rupee_Spirit_Temple_Sun_Block, 5))) and
                         Bow and Sticks and (logic_spirit_sun_chest_no_rupees or (Silver_Rupee_Spirit_Temple_Sun_Block, 5)))) and
-                    (has_explosives or (spirit_keys(2) and free_bombchu_drops)))",
+                    (Bombs or (spirit_keys(2) and free_bombchu_drops)))",
             # With longshot and explosives, right hand is reachable as adult after opening either
             # upper door. Because some of the keys cannot be spent without adult accessing the
             # main body of the dungeon, this route is able to be age-unknown, where child can be
@@ -154,52 +154,52 @@
             # whether adult can enter, child must still possess the items that adult would use.
             "Spirit Temple Silver Gauntlets Chest": "
                 spirit_keys(5) or
-                (has_explosives and Longshot and spirit_keys(3))",
+                (Bombs and Longshot and spirit_keys(3))",
             "Spirit Temple Central Chamber Pot 1": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Pot 2": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Pot 3": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Pot 4": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Pot 5": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Pot 6": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Flying Pot 1": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Central Chamber Flying Pot 2": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Hall After Sun Block Room Pot 1": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Hall After Sun Block Room Pot 2": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Sun Block Room Silver Rupee Left": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Sun Block Room Silver Rupee Center Front": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Sun Block Room Silver Rupee Center Back": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Sun Block Room Silver Rupee Right Front": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             "Spirit Temple Sun Block Room Silver Rupee Right Back": "
                 spirit_keys(3) or
-                has_explosives or (spirit_keys(2) and free_bombchu_drops)",
+                Bombs or (spirit_keys(2) and free_bombchu_drops)",
             # High in the big statue room; the walkthrough reaches it from Pierre.
             "Spirit Temple GS Lobby": "is_adult and can_use(Scarecrow) and spirit_keys(3)",
             "Spirit Temple GS Hall After Sun Block Room": "
@@ -208,13 +208,13 @@
                 (is_adult and Hookshot and
                     (spirit_keys(3))) or
                 (Boomerang and Hookshot and
-                    (has_explosives or (spirit_keys(2) and free_bombchu_drops)))"
+                    (Bombs or (spirit_keys(2) and free_bombchu_drops)))"
         },
         "exits": {
             "Child Spirit Temple Climb": "is_child",
             "Desert Colossus Hands": "
                 spirit_keys(5) or
-                (is_adult and has_explosives and spirit_keys(3))"
+                (is_adult and Bombs and spirit_keys(3))"
         }
     },
     {
@@ -242,7 +242,7 @@
             "Spirit Temple Beamos Hall Pot": "True"
         },
         "exits": {
-            "Spirit Temple Beyond Anubis Room": "has_explosives and can_play(Zeldas_Lullaby)",
+            "Spirit Temple Beyond Anubis Room": "Bombs and can_play(Zeldas_Lullaby)",
             "Spirit Temple Big Mirror Room": "
                 spirit_keys(5) and
                 (logic_spirit_wall or Longshot or has_bombchus or
@@ -279,7 +279,7 @@
         },
         "exits": {
             "Spirit Temple Before Boss": "
-                has_explosives and Mirror_Shield and Hookshot"
+                Bombs and Mirror_Shield and Hookshot"
         }
     },
     {

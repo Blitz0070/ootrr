@@ -8,7 +8,7 @@
             "Deku Baba Sticks": "is_adult or Kokiri_Sword or Boomerang or Slingshot",
             "Deku Baba Nuts": "
                 is_adult or Slingshot or Sticks or
-                has_explosives or Kokiri_Sword or can_use(Dins_Fire)"
+                Bombs or Kokiri_Sword or can_use(Dins_Fire)"
         },
         "exits": {
             "KF Outside Deku Tree": "True",
@@ -58,7 +58,7 @@
         "exits": {
             # The web before the eye switch room gives way to fire or explosives.
             "Deku Tree Basement Water Room": "
-                here(has_fire_source_with_torch or can_use(Bow) or has_explosives) and
+                here(has_fire_source_with_torch or can_use(Bow) or Bombs) and
                 here(can_use(Slingshot) or can_use(Boomerang) or can_use(Bow) or can_use(Hookshot) or can_use(Longshot))",
             "Deku Tree Basement Ledge": "is_adult"
         }
@@ -77,7 +77,7 @@
         "dungeon": "Deku Tree",
         "locations": {
             "Deku Tree GS Basement Back Room": "
-                here(has_fire_source_with_torch or can_use(Bow) or has_explosives) and
+                here(has_fire_source_with_torch or can_use(Bow) or Bombs) and
                 here(can_use(Slingshot) or can_use(Boomerang) or can_use(Bow))"
         },
         "exits": {
@@ -91,7 +91,7 @@
             "Deku Tree Basement": "True",
             # Through the web on the ledge side of the Gohma egg room.
             "Deku Tree Basement Back Room": "
-                is_child and here(has_fire_source_with_torch or can_use(Bow) or has_explosives)",
+                is_child and here(has_fire_source_with_torch or can_use(Bow) or Bombs)",
             "Deku Tree Before Boss": "
                 deku_tree_shortcuts or
                 here(has_fire_source_with_torch or (logic_deku_b1_webs_with_bow and can_use(Bow)))"

@@ -337,13 +337,13 @@ mod tests {
     }
 
     #[test]
-    fn the_adult_rolling_goron_stops_with_bomb_flowers_bombs_or_bombchus() {
+    fn the_adult_rolling_goron_stops_with_bomb_flowers_or_bombs() {
         let rule: &str = crate::slice::world_files::overworld_text()
             .split("\"Stop GC Rolling Goron as Adult\": \"")
             .nth(1)
             .and_then(|r| r.split('"').next())
             .unwrap();
-        assert_eq!(rule.split_whitespace().collect::<Vec<_>>().join(" "), "is_adult and (Progressive_Strength_Upgrade or has_explosives)");
+        assert_eq!(rule.split_whitespace().collect::<Vec<_>>().join(" "), "is_adult and (Progressive_Strength_Upgrade or Bombs)");
     }
 
     #[test]

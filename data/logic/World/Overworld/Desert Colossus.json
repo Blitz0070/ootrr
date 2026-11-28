@@ -21,7 +21,7 @@
             "Bug Rock": "has_bottle"
         },
         "exits": {
-            "Colossus Great Fairy Fountain": "has_explosives",
+            "Colossus Great Fairy Fountain": "Bombs",
             "Spirit Temple Lobby": "True",
             "Wasteland Near Colossus": "True",
             "Colossus Grotto": "can_use(Silver_Gauntlets)"

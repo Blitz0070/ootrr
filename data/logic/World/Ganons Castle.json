@@ -71,9 +71,9 @@
         "locations": {
             "Ganons Castle Water Trial Left Chest": "True",
             "Ganons Castle Water Trial Right Chest": "True",
-            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or has_explosives)",
-            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or has_explosives or can_use(Dins_Fire))",
-            "Fairy Pot": "Blue_Fire and (is_adult or has_explosives or can_use(Dins_Fire))"
+            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or Bombs)",
+            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))",
+            "Fairy Pot": "Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))"
         },
         "exits": {
             "Ganons Castle Water Trial Ending": "Blue_Fire and can_use(Megaton_Hammer)"
@@ -237,7 +237,7 @@
         "region_name": "Ganons Castle Spirit Trial Second Room Front",
         "dungeon": "Ganons Castle",
         "locations": {
-            "Ganons Castle Spirit Trial Crystal Switch Chest": "can_jumpslash or has_explosives"
+            "Ganons Castle Spirit Trial Crystal Switch Chest": "can_jumpslash or Bombs"
         },
         "exits": {
             "Ganons Castle Spirit Trial Second Room Back": "has_bombchus"
