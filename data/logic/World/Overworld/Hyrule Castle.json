@@ -37,7 +37,7 @@
         "exits": {
             "Castle Grounds": "True",
             "HC Garden": "Weird_Egg",
-            "HC Great Fairy Fountain": "has_explosives",
+            "HC Great Fairy Fountain": "Bombs",
             "HC Storms Grotto": "can_open_storm_grotto"
         }
     },

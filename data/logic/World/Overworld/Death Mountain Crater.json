@@ -16,9 +16,9 @@
         "locations": {
             "DMC Wall Freestanding PoH": "True",
             "DMC GS Crate": "is_child and can_child_attack and can_break_heated_crate",
-            "DMC Gossip Stone": "has_explosives",
+            "DMC Gossip Stone": "Bombs",
             "Gossip Stone Fairy": "
-                has_explosives and can_summon_gossip_fairy_without_suns and has_bottle"
+                Bombs and can_summon_gossip_fairy_without_suns and has_bottle"
         },
         "exits": {
             "DMC Upper Nearby": "True",
