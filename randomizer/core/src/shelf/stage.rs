@@ -263,9 +263,8 @@ fn text_files(c: &mut Ctx, made: &[Shelf]) -> Res<Vec<File>> {
     let mut ids: Vec<String> = made.iter().map(|s| s.who.clone()).collect();
     ids.sort();
     ids.dedup();
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
+    // Every shelf build: the Potion Shop keepers can sell any goods now, so they get the refusal
+    // lines of the other shops (text::refusals).
     let mut langs: Vec<String> = c.rf.list("Mals")?.into_iter().filter(|f| f.ends_with(text::ARCHIVE_TAIL)).collect();
     langs.sort();
     if langs.is_empty() {
@@ -273,7 +272,7 @@ fn text_files(c: &mut Ctx, made: &[Shelf]) -> Res<Vec<File>> {
     }
     let mut out: Vec<File> = Vec::new();
     for f in &langs {
-        out.push(c.file(f, |r: &[u8]| Ok(text::archive(r, &ids)?.0))?);
+        out.push(c.file(f, |r: &[u8]| text::archive_all(r, &ids))?);
     }
     Ok(out)
 }
@@ -320,7 +319,8 @@ pub fn run_with(romfs: &P, base: Option<&P>, load: &P, mod_name: &str, host: Hos
             _ => None,
         })
         .collect();
-    files.push(c.file(hook::FLOW, |r: &[u8]| crate::dungeon_packs::shop_file(&hook::edit_with(r, &sold, &shared, credits, true)?, &keys))?);
+    let bottles: Vec<hook::Bottle> = hook::bottles(jobs, &|a: &str| made.iter().find(|s| s.name == a).map(|s| s.who.clone()))?;
+    files.push(c.file(hook::FLOW, |r: &[u8]| crate::dungeon_packs::shop_file(&hook::edit_with(r, &sold, &shared, credits, &bottles, true)?, &keys))?);
     files.extend(text_files(&mut c, &made)?);
     let mut note: String = String::new();
     let pk: Pack = Pack::create_for(load, TITLE_ID, mod_name, host)?;
