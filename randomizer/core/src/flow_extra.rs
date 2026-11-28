@@ -8,6 +8,7 @@ mod gate;
 pub mod goron_pot;
 mod op;
 pub mod potion;
+pub mod potion_line;
 pub mod sim;
 pub mod sun;
 pub mod trade;

@@ -1,3 +1,4 @@
+use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Actor, Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::{set_param, Req};
@@ -246,7 +247,7 @@ fn insert(f: &mut Flow, o: &Op, flag: &str) -> Res<()> {
 
 fn next(f: &mut Flow, o: &Op, old: u16, new: u16) -> Res<()> {
     let n: usize = f.events.len();
-    if usize::from(new) >= n {
+    if new != NONE && usize::from(new) >= n {
         return Err(E::Msg(format!("next of event {} points at {new}, past the {n} events", o.index)));
     }
     let e: &mut Event = event(f, o.index, &o.event)?;
@@ -409,7 +410,6 @@ pub fn apply(b: &mut Bf, o: &Op) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bfevfl::flow::NONE;
     use crate::bfevfl::Entry;
 
     fn actor(n: &str, acts: &[&str], qs: &[&str]) -> Actor {
@@ -539,6 +539,9 @@ mod tests {
         assert!(apply(&mut sample(), &op(2, How::Next { old: 0, new: 1 })).is_err());
         assert!(apply(&mut sample(), &op(2, How::Next { old: 1, new: 9 })).is_err());
         assert!(apply(&mut sample(), &op(0, How::Next { old: 1, new: 2 })).is_err());
+        apply(&mut b, &op(2, How::Next { old: 0, new: NONE })).unwrap();
+        let Kind::Sub { next, .. } = &round(&b).flows[0].events[2].kind else { panic!("sub") };
+        assert_eq!(*next, NONE);
     }
 
     fn once_op(child: bool) -> Op {
