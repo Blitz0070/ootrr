@@ -131,7 +131,7 @@ mod tests {
         }
         let malon = |item: &str| [Choice { location: "HC Malon Egg".to_string(), item: item.to_string() }];
         assert!(plan(&d, &malon("Item_ZeldaLetter"), &Opts::default()).is_err(), "the child's trade items stay at home");
-        assert!(plan(&d, &malon("Item_ZeldaLetter"), &Opts { untested: true, songs: false }).is_ok());
+        assert!(plan(&d, &malon("Item_ZeldaLetter"), &Opts { untested: true, ..Opts::default() }).is_ok());
         assert!(plan(&d, &malon("Item_WeirdEgg"), &Opts::default()).unwrap().0.is_empty());
     }
 

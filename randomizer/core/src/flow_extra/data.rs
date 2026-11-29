@@ -16,6 +16,7 @@ pub struct Spec {
 pub struct Extra {
     pub specs: Vec<Spec>,
     pub always: Vec<Spec>,
+    pub cuts: Vec<Spec>,
 }
 
 fn text(j: &Json, k: &str) -> Res<String> {
@@ -130,7 +131,8 @@ impl Extra {
         }
         let a: &[Json] = j.get("locations").and_then(|v| v.as_arr()).ok_or(E::Format("flow_extra json: missing locations"))?;
         let always: &[Json] = j.get("always").and_then(|v| v.as_arr()).unwrap_or(&[]);
-        Ok(Extra { specs: specs(a)?, always: specs(always)? })
+        let cuts: &[Json] = j.get("cuts").and_then(|v| v.as_arr()).unwrap_or(&[]);
+        Ok(Extra { specs: specs(a)?, always: specs(always)?, cuts: specs(cuts)? })
     }
 
     pub fn by_name(&self, n: &str) -> Option<&Spec> {
@@ -157,6 +159,11 @@ mod tests {
         for s in &x.always {
             assert!(!s.ops.is_empty() && !s.why.is_empty() && d.by_name(&s.name).is_none(), "{}", s.name);
             assert!(x.by_name(&s.name).is_none(), "{}", s.name);
+        }
+        assert_eq!(x.cuts.iter().map(|s| s.name.as_str()).collect::<Vec<&str>>(), vec!["Bean planting talk", "Silver Scale lecture", "Malon egg speech", "Anju adult cucco speech", "Talon milk speech"]);
+        for s in &x.cuts {
+            assert!(!s.ops.is_empty() && !s.why.is_empty() && d.by_name(&s.name).is_none(), "{}", s.name);
+            assert!(x.by_name(&s.name).is_none() && x.always.iter().all(|a| a.name != s.name), "{}", s.name);
         }
         for n in ["DMT Great Fairy Reward", "HC Great Fairy Reward", "DMC Great Fairy Reward", "ZF Great Fairy Reward", "Colossus Great Fairy Reward", "OGC Great Fairy Reward"] {
             assert!(x.by_name(n).is_some(), "{n}");
@@ -187,6 +194,9 @@ mod tests {
         assert!(Extra::parse(twice).is_err());
         let twice_always: &str = "{\"format\":1,\"locations\":[],\"always\":[{\"name\":\"A\",\"why\":\"w\",\"ops\":[]},{\"name\":\"A\",\"why\":\"w\",\"ops\":[]}]}";
         assert!(Extra::parse(twice_always).is_err());
+        let twice_cuts: &str = "{\"format\":1,\"locations\":[],\"cuts\":[{\"name\":\"A\",\"why\":\"w\",\"ops\":[]},{\"name\":\"A\",\"why\":\"w\",\"ops\":[]}]}";
+        assert!(Extra::parse(twice_cuts).is_err());
         assert!(Extra::parse("{\"format\":1,\"locations\":[]}").unwrap().always.is_empty());
+        assert!(Extra::parse("{\"format\":1,\"locations\":[]}").unwrap().cuts.is_empty());
     }
 }

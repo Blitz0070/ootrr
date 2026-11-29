@@ -96,7 +96,8 @@ pub fn is_form(actor: &str) -> bool {
 }
 
 fn holds_up(d: &Data, loc: &str) -> bool {
-    d.flow.by_name(loc).is_some_and(crate::slice::flow_rules::holds_up)
+    // Cow metadata describes the vanilla bottle call, not the shuffled hold-up grant.
+    crate::flow_extra::cows::is(loc) || d.flow.by_name(loc).is_some_and(crate::slice::flow_rules::holds_up)
 }
 
 /// The actor `loc` hands out for `actor`: its pickup actor at a hold up gift.
@@ -499,7 +500,7 @@ mod tests {
         // Plain sales: a song, a fixed Ocarina tier, and an item Link can hold up as it is.
         for (item, model) in [("Obj_Melody_TimeSong", "Item_Melody_TimeSong"), ("Obj_Ocarina_Fairy", "Item_Ocarina_Fairy"), ("Item_Longshot", "Item_Longshot")] {
             let cs = [crate::flow_locations::Choice { location: loc.to_string(), item: item.to_string() }];
-            let st = crate::flow_locations::stage_merged(&mut rf, &d.flow, &cs, &[], &BTreeMap::new(), &o).unwrap();
+            let st = crate::flow_locations::stage_merged(&mut rf, &d.flow, &cs, &[], &[], &BTreeMap::new(), &o).unwrap();
             let f: Flow = flow(&mut rf, &st);
             assert_eq!(sales(&f), [(item.to_string(), model.to_string())]);
             assert!(f.actors.iter().any(|a| a.name == model), "{item}: {model} is not an actor of the event");
@@ -513,7 +514,7 @@ mod tests {
         let w: BTreeMap<String, &'static str> = BTreeMap::from([(loc.to_string(), FAMILY)]);
         let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&d, &s, &BTreeSet::new(), &w).into_iter().filter(|g| g.file.contains(SALE)).collect();
         assert_eq!(gs.len(), 1);
-        let st = crate::flow_locations::stage_merged(&mut rf, &d.flow, &[], &gs, &w, &o).unwrap();
+        let st = crate::flow_locations::stage_merged(&mut rf, &d.flow, &[], &gs, &[], &w, &o).unwrap();
         let f: Flow = flow(&mut rf, &st);
         let mut sold: Vec<(String, String)> = sales(&f);
         sold.sort();

@@ -359,7 +359,8 @@ fn say_before(f: &mut Flow, at: usize, id: String) -> Res<()> {
     Ok(())
 }
 
-fn before(f: &mut Flow, at: usize, k: Kind) -> Res<u16> {
+/// Puts `k` right before event `at`, on every way into it.
+pub fn before(f: &mut Flow, at: usize, k: Kind) -> Res<u16> {
     let w: u16 = idx(at)?;
     let n: u16 = push(f, k)?;
     for (i, ev) in f.events.iter_mut().enumerate() {

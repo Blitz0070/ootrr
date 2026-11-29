@@ -71,12 +71,14 @@ pub mod pregrant;
 pub mod qol;
 pub mod race;
 pub mod progressive;
+pub mod no_bag_view;
 pub mod required;
 pub mod bomb_lift;
 pub mod bomb_pickup;
 pub mod fairy_prices;
 pub mod fire_gorons;
 pub mod merchant_prices;
+pub mod bean_text;
 pub mod scrub_prices;
 pub mod scrubs_a;
 pub mod scrubs_b;
@@ -107,6 +109,7 @@ pub mod teleport_flow;
 pub mod teleport_merge;
 pub mod teleport_sim;
 pub mod teleport_start;
+pub mod trap_rooms;
 
 pub const TITLE_ID: &str = "0400486024DEC000";
 

@@ -439,7 +439,7 @@ mod tests {
         asked.sort();
         assert_eq!(asked, vec!["Item_BombBag_Large", "Item_BombBag_Medium", "Item_BombBag_Small"]);
         let Kind::Sub { entry, params, next, .. } = &f.events[none].kind else { panic!("the no-bag branch is not a call") };
-        assert_eq!(entry, ENTRY);
+        assert_eq!(*entry, format!("{}{ENTRY}", crate::no_bag_view::PREFIX));
         assert_eq!(params.as_ref().and_then(|c| c.get("ContentName")), Some(&Val::Str(crate::progressive::NO_BAG.to_string())));
         assert_eq!(f.events[usize::from(*next)].kind.params().and_then(|c| c.get("Value")), Some(&Val::Int(crate::progressive::NO_BAG_EXTRA)));
         let row = |rf: &mut Romfs, t: &str, id: &str| -> Node {

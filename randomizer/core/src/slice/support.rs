@@ -180,6 +180,7 @@ impl Plan {
         if self.area_intros {
             out.extend(crate::area_intros::start_flags());
         }
+        out.extend(crate::qol::skip::start_flags(&self.qol));
         out
     }
 

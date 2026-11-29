@@ -25,6 +25,7 @@ pub struct Choice {
 pub struct Opts {
     pub untested: bool,
     pub songs: bool,
+    pub cuts: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,7 +222,7 @@ fn describe(a: &Applied, extra: &[String]) -> String {
 pub fn stage(rf: &mut Romfs, d: &Data, cs: &[Choice], o: &Opts) -> Res<Stage> {
     let (changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     let by: BM<String, Vec<Req>> = reqs(&changes);
-    let extra: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_for(&changes)?;
+    let extra: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_with(&changes, o.cuts)?;
     let mut names: Vec<&String> = by.keys().chain(extra.keys()).collect();
     names.sort();
     names.dedup();
@@ -362,11 +363,11 @@ mod tests {
         // plausible pouch item through the generic pouch get (slice::flow_rules::any_item, #24).
         let keep: &str = "HF Deku Scrub Grotto";
         assert!(plan(&d, &[ch(keep, "Item_Hookshot")], &Opts::default()).is_err());
-        let (c, _, u): (Vec<Change>, usize, Vec<String>) = plan(&d, &[ch(keep, "Item_Hookshot")], &Opts { untested: true, songs: false }).unwrap();
+        let (c, _, u): (Vec<Change>, usize, Vec<String>) = plan(&d, &[ch(keep, "Item_Hookshot")], &Opts { untested: true, ..Opts::default() }).unwrap();
         assert!(!c.is_empty());
         assert_eq!(u, vec!["Item_Hookshot".to_string()]);
         assert!(plan(&d, &[ch("Volvagia", "Item_Hookshot")], &Opts::default()).is_ok());
-        assert!(plan(&d, &[ch("Volvagia", "bad name")], &Opts { untested: true, songs: false }).is_err());
+        assert!(plan(&d, &[ch("Volvagia", "bad name")], &Opts { untested: true, ..Opts::default() }).is_err());
     }
 
     #[test]

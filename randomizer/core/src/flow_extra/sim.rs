@@ -3,7 +3,7 @@ use std::path::Path as P;
 
 use crate::bfevfl::{Bf, Flow};
 use crate::error::{Error as E, Res};
-use crate::flow_extra::apply::{edit_flow, ops_for};
+use crate::flow_extra::apply::{edit_flow, ops_with};
 use crate::flow_extra::op::Op;
 use crate::flow_locations::{plan, Change, Choice, Data, Opts as FlowOpts, Req};
 use crate::flow_sim::db::Db;
@@ -59,7 +59,7 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
             new: c.new.clone(),
         });
     }
-    let os: BM<String, Vec<Op>> = ops_for(&changes)?;
+    let os: BM<String, Vec<Op>> = ops_with(&changes, o.cuts)?;
     let mut files: Vec<&String> = rs.keys().chain(os.keys()).collect();
     files.sort();
     files.dedup();
@@ -582,7 +582,7 @@ mod tests {
         assert_eq!(w.get(loc), Some(&"Wallet"), "{loc}");
         let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &s, &std::collections::BTreeSet::new(), &w);
         let mut rf: Romfs = Romfs::open(r).unwrap();
-        let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &w, &FlowOpts::default()).unwrap();
+        let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &[], &w, &FlowOpts::default()).unwrap();
         let mut out: HM<String, Flow> = HM::new();
         for f in &st.files {
             let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
@@ -813,7 +813,7 @@ mod tests {
                 continue;
             }
             let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &seed, &std::collections::BTreeSet::new(), &w);
-            let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &w, &FlowOpts::default()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &[], &w, &FlowOpts::default()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
             for f in &st.files {
                 let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
                 assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b, "{} {}", s.name, f.path);

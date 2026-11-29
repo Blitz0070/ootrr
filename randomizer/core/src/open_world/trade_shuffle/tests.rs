@@ -33,7 +33,7 @@ const NEW: &str = "Item_Longshot";
 
 fn patched(rf: &mut Romfs) -> HM<String, Flow> {
     let cs: Vec<crate::flow_locations::Choice> = crate::flow_extra::trade::LOCS.iter().map(|l| crate::flow_locations::Choice { location: l.to_string(), item: NEW.to_string() }).collect();
-    let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: false, songs: false };
+    let o: crate::flow_locations::Opts = crate::flow_locations::Opts::default();
     let mut out: HM<String, Flow> = crate::flow_extra::sim::edited_with(rf, &cs, &o).unwrap();
     for n in NPCS {
         match out.get_mut(n) {
@@ -324,7 +324,7 @@ fn seeds_place_every_trade_item_once_and_the_spots_replace_their_gifts() {
                 Some(crate::flow_locations::Choice { location: l.to_string(), item })
             })
             .collect();
-        let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, songs: false };
+        let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, ..Default::default() };
         let (ch, _, _) = crate::flow_locations::plan(&d.flow, &cs, &o).unwrap();
         assert!(ch.iter().all(|c| c.role == "grant"), "seed {n}");
     }
