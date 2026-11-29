@@ -19,7 +19,7 @@
             "Ganons Castle Forest Trial": "True",
             "Ganons Castle Water Trial": "True",
             "Ganons Castle Shadow Trial": "True",
-            "Ganons Castle Fire Trial": "logic_fewer_tunic_requirements or can_use(Goron_Tunic)",
+            "Ganons Castle Fire Trial": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love)",
             "Ganons Castle Light Trial": "can_use(Golden_Gauntlets)",
             "Ganons Castle Spirit Trial": "True",
             "Ganons Castle Deku Scrubs": "logic_lens_castle or can_use(Lens_of_Truth)",
@@ -71,9 +71,9 @@
         "locations": {
             "Ganons Castle Water Trial Left Chest": "True",
             "Ganons Castle Water Trial Right Chest": "True",
-            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or has_explosives)",
-            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or has_explosives or can_use(Dins_Fire))",
-            "Fairy Pot": "Blue_Fire and (is_adult or has_explosives or can_use(Dins_Fire))"
+            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or Bombs)",
+            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))",
+            "Fairy Pot": "Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))"
         },
         "exits": {
             "Ganons Castle Water Trial Ending": "Blue_Fire and can_use(Megaton_Hammer)"
@@ -237,7 +237,7 @@
         "region_name": "Ganons Castle Spirit Trial Second Room Front",
         "dungeon": "Ganons Castle",
         "locations": {
-            "Ganons Castle Spirit Trial Crystal Switch Chest": "can_jumpslash or has_explosives"
+            "Ganons Castle Spirit Trial Crystal Switch Chest": "can_jumpslash or Bombs"
         },
         "exits": {
             "Ganons Castle Spirit Trial Second Room Back": "has_bombchus"

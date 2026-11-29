@@ -17,6 +17,7 @@ export const state = {
   result: null,
   hide_spoiler: false,
   spoiler_log: true,
+  race_seed: false,
   delete_others: false,
 };
 
@@ -44,7 +45,7 @@ function take(store, key) {
 }
 
 export function save() {
-  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, delete_others: state.delete_others, include_update: state.include_update });
+  put(localStorage, KEY, { vals: state.vals, seed: state.seed, plando: state.plando, paths: state.paths, cosmetic: state.cosmetic, hide_spoiler: state.hide_spoiler, spoiler_log: state.spoiler_log, race_seed: state.race_seed, delete_others: state.delete_others, include_update: state.include_update });
   put(sessionStorage, RKEY, state.result);
 }
 
@@ -60,6 +61,7 @@ export function restore(schema) {
   if (s && typeof s.seed === "string") state.seed = s.seed.slice(0, 100);
   if (s && typeof s.hide_spoiler === "boolean") state.hide_spoiler = s.hide_spoiler;
   if (s && typeof s.spoiler_log === "boolean") state.spoiler_log = s.spoiler_log;
+  if (s && typeof s.race_seed === "boolean") state.race_seed = s.race_seed;
   if (s && typeof s.delete_others === "boolean") state.delete_others = s.delete_others;
   if (s && typeof s.include_update === "boolean") state.include_update = s.include_update;
   if (s && Array.isArray(s.plando)) {
@@ -75,7 +77,7 @@ export function restore(schema) {
     if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";
   }
   if (s && s.cosmetic && typeof s.cosmetic === "object") {
-    if (["off", "grouped", "anywhere"].includes(s.cosmetic.music)) state.cosmetic.music = s.cosmetic.music;
+    if (["off", "grouped", "anywhere", "none"].includes(s.cosmetic.music)) state.cosmetic.music = s.cosmetic.music;
     if (["off", "grouped", "anywhere"].includes(s.cosmetic.sfx)) state.cosmetic.sfx = s.cosmetic.sfx;
     if (typeof s.cosmetic.seed === "string") state.cosmetic.seed = s.cosmetic.seed.slice(0, 64);
     if (typeof s.cosmetic.title === "boolean") state.cosmetic.title = s.cosmetic.title;

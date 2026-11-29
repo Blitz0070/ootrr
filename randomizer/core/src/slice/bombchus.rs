@@ -115,8 +115,11 @@ mod tests {
         assert_eq!(chu_world(&d).real.len(), world(&d).unwrap().real.len());
     }
 
+    /// The remake only lets Bombchus be used with a Bomb Bag, so the logic's explosives are Bombs
+    /// alone: no rule reads a has_explosives helper, and Bombchus open no blast wall, whatever
+    /// the logic flag says.
     #[test]
-    fn bombchus_open_a_blast_wall_without_a_bomb_bag_only_when_ticked() {
+    fn bombchus_never_open_a_blast_wall_without_a_bomb_bag() {
         let d: Data = Data::load().unwrap();
         let off: World = world(&d).unwrap();
         let on: World = chu_world(&d);
@@ -129,11 +132,14 @@ mod tests {
             assert!(!open(&none, w, Age::Child), "{ticked} no explosive");
             for c in chus {
                 let have: Search = explore(w, &p, &[w.item(c).unwrap()]);
-                assert_eq!(open(&have, w, Age::Child), ticked, "{ticked} {c}");
+                assert!(!open(&have, w, Age::Child), "{ticked} {c}");
             }
             let bag: Search = explore(w, &without(w, &d, &chus), &[]);
             assert!(open(&bag, w, Age::Child), "{ticked} bag");
         }
+        let mut texts: Vec<&str> = crate::slice::world_files::all();
+        texts.push(include_str!("../../../../data/logic/LogicHelpers.json"));
+        assert!(texts.iter().all(|t| !t.contains("has_explosives")), "has_explosives is back in the logic");
     }
 
     #[test]

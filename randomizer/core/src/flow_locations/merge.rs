@@ -5,7 +5,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::build::{plan, Change, Choice, Opts, Stage, StagedFile, FRAME_DICT};
 use crate::flow_locations::data::{path_of, Data};
 use crate::flow_locations::edit::{set_param, Req};
-use crate::flow_extra::{apply_op, ops_for, Op};
+use crate::flow_extra::{apply_op, ops_for, wrapped_ops, Op};
 use crate::progressive::Grant;
 use crate::romfs::Romfs;
 use crate::zs;
@@ -23,8 +23,30 @@ struct Work<'a> {
 /// The roles whose change hands the placed item to the player.
 const GIVES: [&str; 2] = ["grant", "give"];
 
-pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows: &[crate::flow_extra::cows::ProgressiveGrant], o: &Opts) -> Res<Stage> {
-    let (changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
+/// Once one frog song's payout is edited, every song's payout caller must pass an actor
+/// (flow_locations::build::plan completes the unchosen ones). A song wrapped as a tier chain makes
+/// no Choice, so plan misses it: complete the songs that are neither chosen nor wrapped here, and
+/// leave a wrapped song to its own wrap (its ops bind its caller to the first tier).
+fn frogs_with_wraps(d: &Data, cs: &[Choice], wrapped: &BM<String, &'static str>, changes: &mut Vec<Change>) -> Res<()> {
+    use crate::flow_extra::frogs;
+    if !wrapped.keys().any(|n| frogs::is_song(n)) {
+        return Ok(());
+    }
+    changes.retain(|c| !(c.role == frogs::ROLE && wrapped.contains_key(&c.location)));
+    for n in frogs::SONGS {
+        if wrapped.contains_key(n) || cs.iter().any(|c| c.location == n) || changes.iter().any(|c| c.location == n) {
+            continue;
+        }
+        if let Some(l) = d.by_name(n) {
+            changes.extend(frogs::changes(l, l.item.as_deref().unwrap_or(frogs::PURPLE))?);
+        }
+    }
+    Ok(())
+}
+
+pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows: &[crate::flow_extra::cows::ProgressiveGrant], wrapped: &BM<String, &'static str>, o: &Opts) -> Res<Stage> {
+    let (mut changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
+    frogs_with_wraps(d, cs, wrapped, &mut changes)?;
     let mut by: BM<String, Work> = BM::new();
     for c in changes.iter().filter(|c| crate::flow_extra::trade::plain(c)) {
         by.entry(c.file.clone()).or_default().reqs.push(Req {
@@ -43,6 +65,14 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
     }
     for (file, os) in ops_for(&changes)? {
         by.entry(file).or_default().ops.extend(os);
+    }
+    for (file, os) in wrapped_ops(wrapped)? {
+        let list: &mut Vec<Op> = &mut by.entry(file).or_default().ops;
+        for x in os {
+            if !list.contains(&x) {
+                list.push(x);
+            }
+        }
     }
     for g in gs {
         by.entry(g.file.clone()).or_default().grants.push(g);
@@ -198,7 +228,7 @@ mod tests {
             .collect();
         let o: Opts = Opts::default();
         let plain: Stage = crate::flow_locations::stage(&mut rf, &sd.flow, &cs, &o).unwrap();
-        let merged: Stage = stage_merged(&mut rf, &sd.flow, &cs, &[], &[], &o).unwrap();
+        let merged: Stage = stage_merged(&mut rf, &sd.flow, &cs, &[], &BM::new(), &o).unwrap();
         assert_eq!(plain.files.len(), merged.files.len());
         for (a, b) in plain.files.iter().zip(&merged.files) {
             assert_eq!(a.path, b.path);
@@ -207,7 +237,7 @@ mod tests {
         let fam: &'static str = sd.family("Progressive Wallet").unwrap();
         let gs: Vec<Grant> = sd.grants(fam).into_iter().filter(|g| g.file == "GatheringTokenGold.bfevfl").collect();
         assert!(!gs.is_empty());
-        let both: Stage = stage_merged(&mut rf, &sd.flow, &cs, &gs, &[], &o).unwrap();
+        let both: Stage = stage_merged(&mut rf, &sd.flow, &cs, &gs, &BM::new(), &o).unwrap();
         assert_eq!(both.files.len(), merged.files.len());
         let at: usize = both.files.iter().position(|f| f.path.contains("GatheringTokenGold")).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&both.files[at].z).unwrap();

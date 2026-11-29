@@ -11,7 +11,7 @@
         "exits": {
             "Lake Hylia": "True",
             "Water Temple Dive": "
-                is_adult and Iron_Boots and (Zora_Tunic or logic_fewer_tunic_requirements)",
+                is_adult and Iron_Boots and (Zora_Tunic or logic_fewer_tunic_requirements or can_use(Nayrus_Love))",
             # The boss door hangs above the 3F water line, so the water must be raised again
             # once it was lowered.
             "Water Temple Before Boss": "can_use(Longshot) and Raise_Water_Level",
@@ -54,7 +54,7 @@
         },
         "exits": {
             # Bomb the rocks of the south room, then sink and hookshot along the channel.
-            "Water Temple South Basement": "has_explosives and can_use(Hookshot)",
+            "Water Temple South Basement": "Bombs and can_use(Hookshot)",
             # Push the block, dive, hookshot the dragon's eye.
             "Water Temple Dragon Statue": "Progressive_Strength_Upgrade and can_use(Hookshot)",
             # The locked door at the foot of the central pillar is the only way in.
@@ -105,7 +105,7 @@
         "dungeon": "Water Temple",
         "exits": {
             # The bombable door of the 2F east rooms.
-            "Water Temple Cracked Wall": "has_explosives",
+            "Water Temple Cracked Wall": "Bombs",
             # The north room is above the 2F water line.
             "Water Temple Central Bow Target": "can_use(Longshot)",
             # The pink pillar door.
@@ -197,7 +197,7 @@
         },
         "exits": {
             # A cracked wall, then a block to push.
-            "Water Temple Boss Key Chest Room": "has_explosives and Progressive_Strength_Upgrade"
+            "Water Temple Boss Key Chest Room": "Bombs and Progressive_Strength_Upgrade"
         }
     },
     {

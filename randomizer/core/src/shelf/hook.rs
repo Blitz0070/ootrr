@@ -507,13 +507,128 @@ pub fn child_tunics(f: &mut Flow) -> Res<bool> {
     Ok(n)
 }
 
-/// Edits the shop flow: the tier entries when `sold` names families, and with `tunics` a child
-/// may buy a tunic anywhere ([`child_tunics`]), and the sold sync when `shared` names slots.
-pub fn edit(raw: &[u8], sold: &[Sold], shared: &[Vec<String>], tunics: bool) -> Res<Vec<u8>> {
-    edit_with(raw, sold, shared, &[], tunics)
+/// The selection check (main of entry [`AVAILABLE_ENTRY`]): its bottle answer asks for an empty
+/// bottle, as the purchase question [`CHECK`] then pours the goods into one.
+pub const AVAILABLE: (usize, &str) = (284, "Event318");
+pub const AVAILABLE_ENTRY: &str = "SelectItem_CheckAvailable";
+/// The answer of the item category question for an ordinary item.
+const PLAIN: u32 = 0;
+const BOOL: &str = "EventQueryIsGameDataBool";
+const INDEX: &str = "Shop_SelectItemIndex";
+/// The flag each shop's keepers set while they talk (their flow's Root_Buy GameDataName), one per
+/// shop: the keepers of both ages share it, as they share the shelves.
+pub const TALKING: [(&str, &str); 8] = [
+    ("KF Shop", "KokiriForest_Shop_Talking"),
+    ("Market Bazaar", "Market_Hylia_018_Shop_Talking"),
+    ("Kak Bazaar", "KakarikoVillage_Hylia_018_Shop_Talking"),
+    ("Market Potion Shop", "Market_Hylia_020_Shop_Talking"),
+    ("Kak Potion Shop", "KakarikoVillage_Hylia_020_Shop_Talking"),
+    ("Market Bombchu Shop", "Market_Hylia_021_Shop_Talking"),
+    ("GC Shop", "GoronCity_Shop_Talking"),
+    ("ZD Shop", "ZoraDomain_Shop_Talking"),
+];
+
+/// A shelf deal that sells a bottle item: its pouch identity, its slot and its shop's talk flag.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bottle {
+    pub who: String,
+    pub slot: usize,
+    pub talking: &'static str,
 }
 
-pub fn edit_with(raw: &[u8], sold: &[Sold], shared: &[Vec<String>], credits: &[Credit], tunics: bool) -> Res<Vec<u8>> {
+/// Whether a pouch identity is a bottle item. Every one (Item_Bottle and the Item_Bottle_* that
+/// inherit its pouch) has SpecialDeal Bottle, which the shop sorts as bottle goods.
+pub fn is_bottle(who: &str) -> bool {
+    who == "Item_Bottle" || who.starts_with("Item_Bottle_")
+}
+
+/// The bottle deals of the seed's shelves: `who` names the pouch identity of a deal shelf actor.
+pub fn bottles(jobs: &[Job], who: &dyn Fn(&str) -> Option<String>) -> Res<Vec<Bottle>> {
+    let mut out: Vec<Bottle> = Vec::new();
+    for j in jobs.iter().filter(|j| matches!(j.what, What::Deal { .. })) {
+        let Some(w) = who(&j.shelf_actor()).filter(|w| is_bottle(w)) else {
+            continue;
+        };
+        let talking: &'static str = TALKING.iter().find(|t| t.0 == j.shop).map(|t| t.1).ok_or_else(|| E::Msg(format!("bottle deals: {} has no talk flag", j.shop)))?;
+        let b: Bottle = Bottle { who: w, slot: j.slot, talking };
+        if !out.contains(&b) {
+            out.push(b);
+        }
+    }
+    Ok(out)
+}
+
+fn sort_switch(f: &Flow, i: usize, name: &str) -> Res<u16> {
+    let e: &Event = f.events.get(i).ok_or_else(|| E::Msg(format!("bottle deals: the shop flow has no event {i}, the game files differ")))?;
+    match &e.kind {
+        Kind::Switch { actor, query, cases, .. } if e.name == name && f.actors.get(*actor as usize).is_some_and(|a| a.name == STARTER && a.queries.get(*query as usize).is_some_and(|q| q == SORT)) => {
+            cases.iter().find(|c| c.val == PLAIN).map(|c| c.ev).ok_or_else(|| E::Msg(format!("bottle deals: {name} has no answer for an ordinary item")))
+        }
+        _ => Err(E::Msg(format!("bottle deals: event {i} is not the item category question {name}, the game files differ"))),
+    }
+}
+
+/// "Is the selected slot `slot`?": the int question answers 1 for equal.
+fn is_slot(f: &mut Flow, slot: usize, hit: u16, miss: u16) -> Res<u16> {
+    let (a, q): (u16, u16) = query(f, DATA, COUNT)?;
+    let v: i32 = i32::try_from(slot).map_err(|_| E::Format("bottle deals: slot out of range"))?;
+    let c: Cont = cont(&[("GameDataName", Val::Str(INDEX.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Int(v))]);
+    push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: miss }, Case { val: 1, ev: hit }, Case { val: 2, ev: miss }], params: Some(c) })
+}
+
+/// "Is flag `name` set?": a bool question answers 0 for true.
+fn is_set(f: &mut Flow, name: &str, hit: u16, miss: u16) -> Res<u16> {
+    let (a, q): (u16, u16) = query(f, DATA, BOOL)?;
+    let c: Cont = cont(&[("GameDataName", Val::Str(name.to_string())), ("Index", Val::Int(-1))]);
+    push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: hit }, Case { val: 1, ev: miss }], params: Some(c) })
+}
+
+/// Lets each bottle deal of `bs` sell like any other item: in front of the selection check
+/// [`AVAILABLE`] and the purchase question [`CHECK`], the deal's item in Shop_SelectItemName, its
+/// slot in Shop_SelectItemIndex and its shop's talk flag go where an ordinary item does, so it
+/// needs no empty bottle and is added as a new bottle. Bottle goods of the same content on any
+/// other shelf keep the bottle path. Every call adds its questions in front of whatever leads to
+/// the two events, so a later pass can add more deals. Returns how many deals it added.
+pub fn bottle_deals(f: &mut Flow, bs: &[Bottle]) -> Res<usize> {
+    if bs.is_empty() {
+        return Ok(0);
+    }
+    if !f.entries.iter().any(|e| e.name == AVAILABLE_ENTRY) {
+        return Err(E::Msg(format!("bottle deals: the shop flow has no entry {AVAILABLE_ENTRY}, the game files differ")));
+    }
+    let n: usize = f.events.len();
+    for (i, name) in [AVAILABLE, CHECK] {
+        let plain: u16 = sort_switch(f, i, name)?;
+        let to: u16 = idx(i)?;
+        let mut head: u16 = to;
+        for b in bs.iter().rev() {
+            let talk: u16 = is_set(f, b.talking, plain, head)?;
+            let slot: u16 = is_slot(f, b.slot, talk, head)?;
+            head = is_name(f, &b.who, slot, head)?;
+        }
+        let mut moved: usize = 0;
+        for ev in f.events.iter_mut().take(n) {
+            moved += retarget(&mut ev.kind, to, head);
+        }
+        for en in f.entries.iter_mut().filter(|x| x.main == to) {
+            en.main = head;
+            moved += 1;
+        }
+        if moved == 0 {
+            return Err(E::Msg(format!("bottle deals: nothing leads to {name}, the game files differ")));
+        }
+    }
+    Ok(bs.len())
+}
+
+/// Edits the shop flow: the tier entries when `sold` names families, and with `tunics` a child
+/// may buy a tunic anywhere ([`child_tunics`]), and the sold sync when `shared` names slots.
+/// [`edit_with`] also takes the dungeon item credits and the bottle deals ([`bottle_deals`]).
+pub fn edit(raw: &[u8], sold: &[Sold], shared: &[Vec<String>], tunics: bool) -> Res<Vec<u8>> {
+    edit_with(raw, sold, shared, &[], &[], tunics)
+}
+
+pub fn edit_with(raw: &[u8], sold: &[Sold], shared: &[Vec<String>], credits: &[Credit], bottles: &[Bottle], tunics: bool) -> Res<Vec<u8>> {
     let orig: Bf = Bf::parse(raw)?;
     let mut bf: Bf = orig.clone();
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("shelf tiers: the shop flow file holds no flow"))?;
@@ -525,6 +640,7 @@ pub fn edit_with(raw: &[u8], sold: &[Sold], shared: &[Vec<String>], credits: &[C
             return Err(E::Msg(format!("child tunics: the shop flow changed in more than the age question: events {changed:?}")));
         }
     }
+    bottle_deals(f, bottles)?;
     if !sold.is_empty() || !shared.is_empty() || !credits.is_empty() {
         let before: Flow = f.clone();
         apply_with(f, sold, shared, credits)?;
@@ -668,5 +784,122 @@ mod tests {
         let both: Bf = Bf::parse(&edit(&raw, &sold, &[], true).unwrap()).unwrap();
         assert!(both.flows[0].entries.iter().any(|e| e.name == PICK));
         assert_eq!(both.flows[0].events[AGE.0], b.flows[0].events[AGE.0]);
+    }
+    /// What the selected shelf looks like to the shop flow: its pouch name, its slot and the talk
+    /// flag that is set.
+    struct Sel<'a> {
+        name: &'a str,
+        slot: i32,
+        talking: &'a str,
+    }
+
+    /// Where the bottle deal questions in front of `from` send the selection `s`.
+    fn past_deals(f: &Flow, from: u16, s: &Sel) -> u16 {
+        let mut at: u16 = from;
+        loop {
+            let Kind::Switch { actor, query, cases, params } = &f.events[at as usize].kind else { return at };
+            let q: &str = &f.actors[*actor as usize].queries[*query as usize];
+            let p = |k: &str| params.as_ref().and_then(|c| c.get(k)).cloned();
+            let ans: u32 = match q {
+                ASK => u32::from(p("Value") != Some(Val::Str(s.name.to_string()))),
+                COUNT if p("GameDataName") == Some(Val::Str(INDEX.to_string())) => match p("Value") {
+                    Some(Val::Int(v)) => match s.slot.cmp(&v) {
+                        std::cmp::Ordering::Less => 0,
+                        std::cmp::Ordering::Equal => 1,
+                        std::cmp::Ordering::Greater => 2,
+                    },
+                    _ => panic!("{at} compares no slot"),
+                },
+                BOOL if TALKING.iter().any(|t| p("GameDataName") == Some(Val::Str(t.1.to_string()))) => u32::from(p("GameDataName") != Some(Val::Str(s.talking.to_string()))),
+                _ => return at,
+            };
+            at = cases.iter().find(|c| c.val == ans).unwrap().ev;
+        }
+    }
+
+    fn target_of(f: &Flow, i: usize, val: u32) -> u16 {
+        let Kind::Switch { cases, .. } = &f.events[i].kind else { panic!("{i} is not a switch") };
+        cases.iter().find(|c| c.val == val).unwrap().ev
+    }
+
+    #[test]
+    fn the_bottle_deals_are_the_deal_shelves_of_bottle_items() {
+        let d = crate::slice::data::Data::load().unwrap();
+        let js: Vec<Job> = ["Market Potion Shop Right Side Top Left=Bottle with Red Potion@30", "GC Shop Right Side Bottom Left=Bottle@20", "Kak Bazaar Right Side Top Left=Rutos Letter@20", "KF Shop Right Side Bottom Left=Boomerang@20", "Market Potion Shop Left Side Top Left=Buy Red Potion for 30 Rupees@30"]
+            .iter()
+            .map(|x| crate::shops::jobs::parse(&d, x).unwrap())
+            .collect();
+        // A deal shelf is named by its item's pouch identity (checked against the game below).
+        let who = |a: &str| js.iter().find_map(|j| match &j.what {
+            What::Deal { item, .. } if j.shelf_actor() == a => Some(item.clone()),
+            _ => None,
+        });
+        let bs: Vec<Bottle> = bottles(&js, &who).unwrap();
+        assert_eq!(
+            bs,
+            vec![
+                Bottle { who: "Item_Bottle_RedPotion".into(), slot: 4, talking: "Market_Hylia_020_Shop_Talking" },
+                Bottle { who: "Item_Bottle".into(), slot: 6, talking: "GoronCity_Shop_Talking" },
+                Bottle { who: "Item_Bottle_Letter".into(), slot: 4, talking: "KakarikoVillage_Hylia_018_Shop_Talking" },
+            ]
+        );
+        let shops: Vec<String> = crate::shops::data::table().unwrap().shops.iter().map(|s| s.shop.clone()).collect();
+        assert_eq!(shops, TALKING.iter().map(|t| t.0.to_string()).collect::<Vec<_>>(), "every shelf shop has a talk flag");
+        let Some(mut rf) = real() else { return };
+        for (i, b) in ["Item_Bottle", "Item_Bottle_Milk", "Item_Bottle_Letter", "Item_Bottle_RedPotion", "Item_Bottle_BigPoe"].iter().enumerate() {
+            let sh = crate::shelf::actor::make(&mut rf, None, b, None, &crate::shelf::shelf_name(b, 10 + i as i32), 10).unwrap();
+            assert_eq!(sh.who, *b, "the shop names the {b} shelf by its pouch identity");
+        }
+    }
+
+    #[test]
+    fn a_bottle_deal_sells_like_any_item_and_bottle_goods_keep_the_bottle_path() {
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+        let a: Flow = Bf::parse(&raw).unwrap().flows[0].clone();
+        let (avail, check): (u16, u16) = (AVAILABLE.0 as u16, CHECK.0 as u16);
+        // The vanilla selection check asks for an empty bottle on the bottle answer (5).
+        assert_ne!(target_of(&a, AVAILABLE.0, 5), target_of(&a, AVAILABLE.0, PLAIN));
+        assert_eq!(edit(&raw, &[], &[], true).unwrap(), edit(&edit(&raw, &[], &[], true).unwrap(), &[], &[], true).unwrap(), "no bottle deal, no change on a second pass");
+        let bs: Vec<Bottle> = vec![
+            Bottle { who: "Item_Bottle_RedPotion".into(), slot: 4, talking: "Market_Hylia_020_Shop_Talking" },
+            Bottle { who: "Item_Bottle".into(), slot: 6, talking: "GoronCity_Shop_Talking" },
+        ];
+        let sold: Vec<Sold> = vec![Sold { family: "Hookshot", counters: vec!["H.0".into()], copies: 1 }];
+        for tiers in [false, true] {
+            let s: &[Sold] = if tiers { &sold } else { &[] };
+            let out: Vec<u8> = edit_with(&raw, s, &[], &[], &bs, true).unwrap();
+            let f: Flow = Bf::parse(&out).unwrap().flows[0].clone();
+            let main: u16 = f.entries.iter().find(|e| e.name == AVAILABLE_ENTRY).unwrap().main;
+            // Into the purchase question: the talk choice "buy it?" yes (event 1, answer 0).
+            assert_eq!(target_of(&a, 1, 0), check);
+            let into: u16 = target_of(&f, 1, 0);
+            let (plain_avail, plain_check): (u16, u16) = (target_of(&a, AVAILABLE.0, PLAIN), target_of(&a, CHECK.0, PLAIN));
+            let ok = [Sel { name: "Item_Bottle_RedPotion", slot: 4, talking: "Market_Hylia_020_Shop_Talking" }, Sel { name: "Item_Bottle", slot: 6, talking: "GoronCity_Shop_Talking" }];
+            for s in &ok {
+                assert_eq!(past_deals(&f, main, s), plain_avail, "{} {}", s.name, s.slot);
+                assert_eq!(past_deals(&f, into, s), plain_check, "{} {}", s.name, s.slot);
+            }
+            // Red Potion goods on another shelf, in another shop, or anything else: the vanilla path.
+            let pick = |at: u16| if tiers { matches!(&f.events[at as usize].kind, Kind::Sub { entry, next, .. } if entry == PICK && *next == check) } else { at == check };
+            let keep = [
+                Sel { name: "Item_Bottle_RedPotion", slot: 0, talking: "Market_Hylia_020_Shop_Talking" },
+                Sel { name: "Item_Bottle_RedPotion", slot: 4, talking: "KakarikoVillage_Hylia_020_Shop_Talking" },
+                Sel { name: "Item_Bottle", slot: 4, talking: "GoronCity_Shop_Talking" },
+                Sel { name: "Item_Hookshot", slot: 4, talking: "Market_Hylia_020_Shop_Talking" },
+            ];
+            for s in &keep {
+                assert_eq!(past_deals(&f, main, s), avail, "{} {} {}", s.name, s.slot, s.talking);
+                assert!(pick(past_deals(&f, into, s)), "{} {} {}", s.name, s.slot, s.talking);
+            }
+            assert_eq!(f.events[..a.events.len()].iter().map(|e| &e.name).collect::<Vec<_>>(), a.events.iter().map(|e| &e.name).collect::<Vec<_>>());
+            // A later pass (a hand made deal on a built mod) adds its deal in front.
+            let more: Vec<Bottle> = vec![Bottle { who: "Item_Bottle_Milk".into(), slot: 5, talking: "ZoraDomain_Shop_Talking" }];
+            let g: Flow = Bf::parse(&edit_with(&out, &[], &[], &[], &more, true).unwrap()).unwrap().flows[0].clone();
+            let gm: u16 = g.entries.iter().find(|e| e.name == AVAILABLE_ENTRY).unwrap().main;
+            assert_eq!(past_deals(&g, gm, &Sel { name: "Item_Bottle_Milk", slot: 5, talking: "ZoraDomain_Shop_Talking" }), plain_avail);
+            assert_eq!(past_deals(&g, gm, &ok[0]), plain_avail);
+            assert_eq!(past_deals(&g, gm, &keep[0]), avail);
+        }
     }
 }
