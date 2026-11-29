@@ -4,23 +4,28 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
 from typing import Any, Dict, List, Mapping, Optional, Set
 
-from BaseClasses import CollectionState, Item, ItemClassification, Location, Region
+from BaseClasses import CollectionState, Item, ItemClassification, Location, LocationProgressType, Region
 from Fill import fill_restrictive
 from worlds.AutoWorld import LogicMixin, WebWorld, World
+from worlds.Files import APPlayerContainer
 
 import settings
 
 from . import components as _components
 from .logic import Bundle, Sweep
 from .options import OOTRROptions
-from .tables import FILLER, GAME, ITEM_NAME_TO_ID, LOCATION_NAME_TO_ID, bundle, presets
+from .tables import FILLER, GAME, GIVE, ITEM_GROUPS, ITEM_NAME_TO_ID, LOCATION_NAME_TO_ID, QUIET, bundle, presets
 
 PATCH_FORMAT = "ootrr-ap-patch"
 PATCH_VERSION = 1
 PATCH_EXT = ".apootrr"
-ITEMS_HANDLING = 0b101
+PATCH_FILE = "patch.json"
+# Records for items the server sends itself (/send, !getitem), for each item of the slot.
+SPARE_PROGRESSION = 3
+SPARE_OTHER = 1
 
 
 def record_key(*parts: Any) -> str:
@@ -29,6 +34,19 @@ def record_key(*parts: Any) -> str:
 
 def foreign_label(item: str, player: str) -> str:
     return "AP: " + record_key("foreign", player, item)
+
+
+class OOTRRPatchFile(APPlayerContainer):
+    """A slot's .apootrr file. Stored, not compressed: the OOTRR app reads it without an inflater.
+    A room on archipelago.gg lists it for download because it is a player container."""
+    game = GAME
+    patch_file_ending = PATCH_EXT
+    compression_method = zipfile.ZIP_STORED
+    text: str = ""
+
+    def write_contents(self, opened_zipfile: zipfile.ZipFile) -> None:
+        super().write_contents(opened_zipfile)
+        opened_zipfile.writestr(PATCH_FILE, self.text)
 
 
 class OOTRRSettings(settings.Group):
@@ -104,6 +122,7 @@ class OOTRRWorld(World):
     topology_present = False
     item_name_to_id = ITEM_NAME_TO_ID
     location_name_to_id = LOCATION_NAME_TO_ID
+    item_name_groups = ITEM_GROUPS
     origin_region_name = "Menu"
     settings_key = "ootrr_options"
     settings: typing.ClassVar[OOTRRSettings]
@@ -112,8 +131,12 @@ class OOTRRWorld(World):
     dead: List[str]
     pre_items: List[Item]
     own_only: Set[str]
+    local_names: Set[str]
 
     def generate_early(self) -> None:
+        bad: List[str] = sorted(n for n, k in self.options.start_inventory.value.items() if k > 0 and n not in GIVE)
+        if bad:
+            raise ValueError(f"OOTRR: {self.player_name}'s start_inventory has {', '.join(bad)}, which OOTRR cannot hand over. Remove it, or use the starting items of the OOTRR settings")
         text: str = str(self.options.settings_string.value or "").strip()
         if text:
             try:
@@ -136,6 +159,15 @@ class OOTRRWorld(World):
         local = {n for n, m in self.b.meta.items() if m.get("local")}
         self.options.local_items.value |= local
         self.pre_items = []
+        self.local_names = local
+
+    def logic(self) -> Bundle:
+        """This world's bundle. An item link's own world has none, so it uses its first player's."""
+        b: Optional[Bundle] = self.__dict__.get("b")
+        if b is None:
+            first: int = min(self.multiworld.groups[self.player]["players"])
+            b = self.b = self.multiworld.worlds[first].b
+        return b
 
     def sweep(self, state: CollectionState) -> Sweep:
         s: Optional[Sweep] = state._ootrr_sweeps.get(self.player)
@@ -158,9 +190,10 @@ class OOTRRWorld(World):
         return changed
 
     def classify(self, name: str) -> ItemClassification:
-        if name in self.b.adv_names:
+        b: Bundle = self.logic()
+        if name in b.adv_names:
             return ItemClassification.progression
-        m: Optional[Dict[str, Any]] = self.b.meta.get(name)
+        m: Optional[Dict[str, Any]] = b.meta.get(name)
         if m is None or m.get("junk"):
             return ItemClassification.filler
         return ItemClassification.useful
@@ -183,6 +216,8 @@ class OOTRRWorld(World):
             foreign: bool = bool(self.b.row[name]["foreign"]) and name not in self.b.blind
             if not foreign:
                 self.own_only.add(name)
+            if self.b.row[name].get("excluded"):
+                loc.progress_type = LocationProgressType.EXCLUDED
             loc.item_rule = lambda item, deny=deny, foreign=foreign: (item.name not in deny) if item.player == player else foreign
             menu.locations.append(loc)
         self.multiworld.completion_condition[player] = lambda state: self.sweep(state).won
@@ -224,7 +259,18 @@ class OOTRRWorld(World):
     def get_pre_fill_items(self) -> List[Item]:
         return list(self.pre_items)
 
+    def check_links(self) -> None:
+        """Items that an item link took out of this world's pool must be ones another world can send."""
+        groups = self.multiworld.groups
+        for loc in self.multiworld.get_filled_locations():
+            it: Optional[Item] = loc.item
+            if loc.player not in groups or it is None or it.player != self.player:
+                continue
+            if it.name in self.local_names or it.name not in GIVE:
+                raise ValueError(f"OOTRR: {self.player_name}'s item link has {it.name}, which must stay in its own world with these settings. Take it out of the item_pool of that item link")
+
     def pre_fill(self) -> None:
+        self.check_links()
         if self.pre_items:
             self.fill_dungeons()
         self.fill_own_only()
@@ -261,32 +307,49 @@ class OOTRRWorld(World):
             if left:
                 raise ValueError(f"OOTRR: {self.player_name}'s {', '.join(left)} take only some of {self.player_name}'s own items, and none of them fit there")
             spots = [l for l in spots if l.item is None]
-        need: int = len(spots) - len(mine)
-        if need > 0:
-            prog: List[Item] = [it for it in self.multiworld.itempool if it.player == self.player and it.advancement]
-            self.random.shuffle(prog)
-            while need > 0 and prog:
-                take: List[Item] = prog[:need]
-                prog = prog[need:]
-                skip: Set[int] = {id(x) for x in take}
-                self.multiworld.itempool = [it for it in self.multiworld.itempool if id(it) not in skip]
-                free: List[Location] = [l for l in spots if l.item is None]
-                fill_restrictive(self.multiworld, self.own_state(skip), free, take, single_player_placement=True, lock=True, allow_partial=True, allow_excluded=True, name="OOTRR own items")
-                need -= len(skip) - len(take)
-                self.multiworld.itempool.extend(take)
+        self.fill_own_progression(spots, len(mine))
+        free: List[Location] = [l for l in spots if l.item is None]
+        # Excluded spots pick first, so that they get plain filler while there is some.
+        free.sort(key=lambda l: l.progress_type != LocationProgressType.EXCLUDED)
         self.random.shuffle(mine)
-        mine.sort(key=lambda it: it.useful)
         placed: Set[int] = set()
-        for loc in spots:
-            if loc.item is not None:
-                continue
-            k: Optional[int] = next((k for k, x in enumerate(mine) if loc.item_rule(x)), None)
+        for loc in free:
+            plain: bool = loc.progress_type == LocationProgressType.EXCLUDED
+            fits: List[int] = [k for k, x in enumerate(mine) if loc.item_rule(x)] if plain else []
+            k: Optional[int] = next((k for k in fits if not mine[k].useful), None)
+            if k is None:
+                k = next((k for k, x in enumerate(mine) if loc.item_rule(x)), None)
             if k is None:
                 continue
             it: Item = mine.pop(k)
             placed.add(id(it))
             loc.place_locked_item(it)
         self.multiworld.itempool = [it for it in self.multiworld.itempool if id(it) not in placed]
+
+    def fill_own_progression(self, spots: List[Location], others: int) -> None:
+        """Puts progression at the own-only spots. They get the share of progression the slot's whole
+        pool has, so an NPC is as likely to matter as a chest, or more when the slot does not have
+        enough other items (`others`) for the rest. Excluded spots get none."""
+        away: Set[str] = set(self.options.non_local_items.value)
+        pool: List[Item] = [it for it in self.multiworld.itempool if it.player == self.player]
+        prog: List[Item] = [it for it in pool if it.advancement and it.name not in away]
+        open_: List[Location] = [l for l in spots if l.progress_type != LocationProgressType.EXCLUDED]
+        first: int = sum(l.progress_type == LocationProgressType.PRIORITY for l in open_)
+        share: int = round(len(open_) * len(prog) / len(pool)) if pool else 0
+        want: int = min(len(open_), max(share, first, len(spots) - others))
+        # Priority spots come first: the fill tries the spots in order.
+        self.random.shuffle(open_)
+        open_.sort(key=lambda l: l.progress_type != LocationProgressType.PRIORITY)
+        self.random.shuffle(prog)
+        while want > 0 and prog:
+            take: List[Item] = prog[:want]
+            prog = prog[want:]
+            skip: Set[int] = {id(x) for x in take}
+            self.multiworld.itempool = [it for it in self.multiworld.itempool if id(it) not in skip]
+            free: List[Location] = [l for l in open_ if l.item is None]
+            fill_restrictive(self.multiworld, self.own_state(skip), free, take, single_player_placement=True, lock=True, allow_partial=True, name="OOTRR own items")
+            want -= len(skip) - len(take)
+            self.multiworld.itempool.extend(take)
 
     def fill_dungeons(self) -> None:
         held = set(id(i) for i in self.pre_items)
@@ -319,9 +382,13 @@ class OOTRRWorld(World):
         for n in self.dead:
             placements[n] = self.b.pool[self.b.free_names.index(n)]
         remote: List[Dict[str, Any]] = []
+        links: Set[int] = {g for g, x in mw.groups.items() if self.player in x["players"]}
         for loc in mw.get_locations():
             it = loc.item
-            if it is None or it.player != self.player or loc.player == self.player or loc.address is None:
+            if it is None or it.code is None or loc.address is None:
+                continue
+            # The server sends a linked item to every player of its link, whoever finds it.
+            if it.player not in links and (it.player != self.player or loc.player == self.player):
                 continue
             remote.append({"key": record_key(loc.player, loc.address), "item": it.name, "player": mw.player_name[loc.player], "location": loc.name})
         remote.sort(key=lambda r: r["key"])
@@ -330,6 +397,7 @@ class OOTRRWorld(World):
         return {
             "format": PATCH_FORMAT,
             "version": PATCH_VERSION,
+            "app": self.b.app,
             "game": GAME,
             "preset": self.b.preset,
             "settings": self.b.settings,
@@ -342,21 +410,41 @@ class OOTRRWorld(World):
             "foreign": dict(sorted(foreign.items())),
             "remote": remote,
             "start": start,
+            "extra": [{"key": k, "item": n} for n, keys in self.spares().items() for k in keys],
             "location_ids": dict(sorted(ids.items())),
         }
+
+    def spares(self) -> Dict[str, List[str]]:
+        out: Dict[str, List[str]] = {}
+        for n in sorted(set(self.b.pool) | {FILLER}):
+            if n in GIVE and n not in self.local_names:
+                many: int = SPARE_PROGRESSION if n in self.b.adv_names else SPARE_OTHER
+                out[n] = [record_key("spare", n, k) for k in range(many)]
+        return out
 
     def seed_key(self) -> str:
         return record_key("archipelago", self.multiworld.seed_name, self.player)
 
     def generate_output(self, output_directory: str) -> None:
         path: str = os.path.join(output_directory, self.multiworld.get_out_file_name_base(self.player) + PATCH_EXT)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(self.patch(), f, ensure_ascii=False, indent=1)
+        f: OOTRRPatchFile = OOTRRPatchFile(path, self.player, self.player_name)
+        f.text = json.dumps(self.patch(), ensure_ascii=False, indent=1)
+        f.write()
 
     def fill_slot_data(self) -> Mapping[str, Any]:
+        patch: Dict[str, Any] = self.patch()
         detect: Dict[str, List[List[str]]] = {}
         for loc in self.multiworld.get_locations(self.player):
             f, k = self.b.detect.get(loc.name, ([], []))
             if loc.address is not None and (f or k):
                 detect[loc.name] = [list(f), list(k)]
-        return {"patch_version": PATCH_VERSION, "preset": self.b.preset, "seed_key": self.seed_key(), "detect": detect}
+        return {
+            "patch_version": PATCH_VERSION,
+            "app": self.b.app,
+            "preset": self.b.preset,
+            "seed_key": self.seed_key(),
+            "detect": detect,
+            "ids": {n: self.location_name_to_id[n] for n in detect},
+            "spare": {str(self.item_name_to_id[n]): keys for n, keys in self.spares().items()},
+            "quiet": [r["key"] for r in patch["remote"] + patch["start"] + patch["extra"] if r["item"] in QUIET],
+        }

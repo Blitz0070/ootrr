@@ -517,6 +517,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let difficulty_notes: Vec<String> = crate::difficulty::worked(&mut rf, &pk, &p.difficulty, &seed.seed, &mut late)?;
     crate::merchant_prices::stage_bean(&mut rf, seed, p.rewards.merchant_prices, p.rewards.bean_sale, &mut late)?;
     // Scenes that are dropped: Link runs the item get with what their check holds.
+    let marks: BM<String, String> = crate::slice::data::away().marks;
     let give_for = |loc: &str| -> crate::story_skip::SceneGive {
         let vanilla: String = d.flow.by_name(loc).and_then(|l| l.item.clone()).unwrap_or_default();
         crate::story_skip::SceneGive {
@@ -531,6 +532,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             }),
             key: key_at(loc),
             line: if p.debug_names { crate::debug_names::scene_line(&d, loc) } else { None },
+            mark: marks.get(loc).cloned(),
         }
     };
     if p.story {
@@ -752,6 +754,22 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             }
         }
     }
+    let mut unmarked: Vec<String> = Vec::new();
+    if !marks.is_empty() {
+        let mut tail: Vec<crate::staging::Out> = Vec::new();
+        crate::ap::checks::stage(&mut rf, &d, &work, &mut tail, &marks)?;
+        for o in tail {
+            pk.write_romfs(&o.path, &o.z)?;
+            extra += 1;
+            if rst.is_none() {
+                rst = Some(rsizetable::load(&mut rf)?);
+            }
+            if let Some(t) = rst.as_mut() {
+                grown += crate::staging::grow_out(&mut rf, t, &o)?;
+            }
+        }
+        unmarked = crate::ap::checks::verify(&mut rf, &d, &work, &marks, &seed.placements)?;
+    }
     if let Some(h) = hook.as_mut() {
         let mut outs: Vec<crate::staging::Out> = Vec::new();
         h(&mut rf, &work, &mut outs)?;
@@ -805,6 +823,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     notes.extend(difficulty_notes);
     if !debug_missed.is_empty() {
         notes.push(format!("Debug location names could not hook: {}", debug_missed.join(", ")));
+    }
+    if !unmarked.is_empty() {
+        notes.push(format!("The Archipelago client cannot see these checks, which hold your own items: {}", unmarked.join(", ")));
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());

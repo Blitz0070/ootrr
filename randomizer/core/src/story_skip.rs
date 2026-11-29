@@ -964,6 +964,8 @@ pub struct SceneGive {
     pub family: Option<&'static str>,
     pub key: Option<(crate::gift_keys::Item, &'static str)>,
     pub line: Option<String>,
+    /// A saved flag set right before the item get (crate::ap::checks).
+    pub mark: Option<String>,
 }
 
 /// The checks whose scenes are dropped for the standard item get.
@@ -1051,7 +1053,11 @@ fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]
         let first: u16 = crate::gift_keys::credit(f, item, dungeon, then)?;
         set_next(&mut f.events[at as usize].kind, first)?;
     }
-    Ok(at)
+    let Some(flag) = &g.mark else { return Ok(at) };
+    let (who, set): (u16, u16) = crate::dungeon_credit::action_slot(f, crate::dungeon_credit::HOLDER, crate::dungeon_credit::SET)?;
+    let first: u16 = idx(f.events.len())?;
+    f.events.push(Event { name: format!("{name}Mark"), kind: Kind::Action { next: at, actor: who, act: set, params: Some(crate::dungeon_credit::set_bool(flag.clone())) } });
+    Ok(first)
 }
 
 /// The item get at `at` holds up the actor in its `param`. An item with no animation (an Ocarina or
@@ -2476,7 +2482,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         for t in &SONG_TRIGGERS {
             let writes: Vec<Write> = scene_writes(&mut rf, t.give).unwrap();
-            let gives: Vec<SceneGive> = std::iter::once(t.loc).chain(t.also.iter().copied()).map(|_| SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None }).collect();
+            let gives: Vec<SceneGive> = std::iter::once(t.loc).chain(t.also.iter().copied()).map(|_| SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None }).collect();
             let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", t.flow)).unwrap()).unwrap();
             patch_song_trigger(&mut b, t, &writes, &gives).unwrap();
             let f: &Flow = b.flows.iter().find(|x| x.name == t.flow).unwrap();
@@ -2558,7 +2564,7 @@ mod tests {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", pot::FLOW)).unwrap()).unwrap();
-        let g: SceneGive = SceneGive { actor: "Item_Bow".to_string(), family: None, key: None, line: None };
+        let g: SceneGive = SceneGive { actor: "Item_Bow".to_string(), family: None, key: None, line: None, mark: None };
         patch_goron_pot_give(&mut b, &g).unwrap();
         let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
         let f: &Flow = b.flows.iter().find(|x| x.name == pot::FLOW).unwrap();
@@ -2644,7 +2650,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let t: &SongTrigger = SONG_TRIGGERS.iter().find(|t| t.loc == "Sheik in Kakariko").unwrap();
         let writes: Vec<Write> = scene_writes(&mut rf, t.give).unwrap();
-        let gives: Vec<SceneGive> = vec![SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None }];
+        let gives: Vec<SceneGive> = vec![SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None }];
         let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", t.flow)).unwrap()).unwrap();
         patch_burning(&mut b).unwrap();
         patch_song_trigger(&mut b, t, &writes, &gives).unwrap();
@@ -2811,7 +2817,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut b: Bf = Bf::parse(&rf.read_zs(BRIDGE_FILE).unwrap()).unwrap();
         patch_bridge(&mut b).unwrap();
-        let g: SceneGive = SceneGive { actor: "Item_Test".to_string(), family: None, key: None, line: None };
+        let g: SceneGive = SceneGive { actor: "Item_Test".to_string(), family: None, key: None, line: None, mark: None };
         patch_saria_give(&mut b, &g).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == BRIDGE_FLOW).unwrap();
         let main: u16 = f.entries.iter().find(|e| e.name == SARIA_ENTRY).unwrap().main;
@@ -2901,7 +2907,7 @@ mod tests {
         patch_endings(&mut b).unwrap();
         patch_fire_ending(&mut b).unwrap();
         let gives: Vec<(&str, &[&str], SceneGive)> =
-            REWARD_SCENES.iter().map(|(_, scene, extra)| (*scene, *extra, SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None })).collect();
+            REWARD_SCENES.iter().map(|(_, scene, extra)| (*scene, *extra, SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None })).collect();
         patch_reward_gives(&mut b, &gives).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == ENDING_FLOW).unwrap();
         for (_, boss) in BOSS_WARPS {

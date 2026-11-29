@@ -30,6 +30,8 @@ pub struct Remote {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Patch {
+    /// The app version that made the room. Empty in older patches.
+    pub app: String,
     pub preset: String,
     pub settings: String,
     pub seed: String,
@@ -40,6 +42,8 @@ pub struct Patch {
     pub foreign: BM<String, Foreign>,
     pub remote: Vec<Remote>,
     pub start: Vec<(String, String)>,
+    /// Spare records, for items the server sends itself.
+    pub extra: Vec<(String, String)>,
     pub location_ids: BM<String, i64>,
 }
 
@@ -134,6 +138,21 @@ impl Patch {
             }
             start.push((key, text(r, "item")?));
         }
+        let mut extra: Vec<(String, String)> = Vec::new();
+        if j.get("extra").is_some() {
+            for r in arr(&j, "extra")? {
+                let key: String = text(r, "key")?;
+                key_ok(&key)?;
+                if !keys.insert(key.clone()) {
+                    return Err(bad(&format!("the key {key} is used twice")));
+                }
+                extra.push((key, text(r, "item")?));
+            }
+        }
+        let app: String = match j.get("app").and_then(|v| v.as_str()) {
+            Some("") | None => String::new(),
+            Some(_) => text(&j, "app")?,
+        };
         let mut location_ids: BM<String, i64> = BM::new();
         for (k, v) in obj(&j, "location_ids")? {
             location_ids.insert(k.clone(), v.as_i64().ok_or_else(|| bad(&format!("the id of {k} is not a number")))?);
@@ -141,6 +160,8 @@ impl Patch {
         let seed_key: String = text(&j, "seed_key")?;
         key_ok(&seed_key)?;
         Ok(Patch {
+            app,
+            extra,
             preset: text(&j, "preset")?,
             settings: text(&j, "settings")?,
             seed: text(&j, "seed")?,
@@ -163,7 +184,21 @@ impl Patch {
         for (k, item) in &self.start {
             out.push(Record::of(d, k, item).map_err(|e| bad(&format!("the starting item {item}: {e}")))?);
         }
+        // A spare record is never needed to beat the world, so one this build cannot make is left out.
+        out.extend(self.extra.iter().filter_map(|(k, item)| Record::of(d, k, item).ok()));
         Ok(out)
+    }
+
+    /// Says which app version to use, when the patch and this one differ.
+    pub fn version_hint(&self) -> String {
+        let here: &str = super::export::APP;
+        if self.app.is_empty() {
+            return format!("This app is {here}. Use the app version that made the room");
+        }
+        if self.app == here {
+            return format!("This app and the room both say {here}. Use the exact copy of the app that made the room. If this is that copy, report it with your settings string");
+        }
+        format!("The room was made with OOTRR {}, and this app is {here}. Build it with OOTRR {}", self.app, self.app)
     }
 
     pub fn foreign_list(&self) -> Vec<Foreign> {
@@ -196,7 +231,8 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
         let extra: Vec<&&str> = given.difference(&free).take(5).collect();
         let missing: Vec<&&str> = free.difference(&given).take(5).collect();
         return Err(bad(&format!(
-            "the patch does not match this build's shuffled locations for its settings (not shuffled here: {extra:?}, missing from the patch: {missing:?}). Update OOTRR or the apworld so both are the same version"
+            "the patch does not match this build's shuffled locations for its settings (not shuffled here: {extra:?}, missing from the patch: {missing:?}). {}",
+            p.version_hint()
         )));
     }
     let mut place: Placement = Placement::new(w.locs.len());
@@ -223,7 +259,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     let won: bool = sr.won();
     let mut notes: Vec<String> = Vec::new();
     if !won {
-        notes.push("OOTRR's own search cannot beat this world even with every item from the other worlds. The apworld and this build disagree on the logic.".to_string());
+        notes.push(format!("OOTRR's own search cannot beat this world even with every item from the other worlds, so this app's logic is not the room's. {}", p.version_hint()));
     }
     let mut seed: SeedFile = SeedFile::new(&p.seed, &s, &d.scan.game, own)?;
     if let Some(mut l) = lay {
@@ -253,6 +289,13 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let r: Vec<Record> = p.records(&d).unwrap();
         assert_eq!(r.len(), 2);
+        assert!(p.app.is_empty() && p.extra.is_empty(), "an older patch has neither");
+        let new: String = SMALL.replace("\"start\":", "\"app\":\"0.1.0\",\"extra\":[{\"key\":\"cccccccccccc\",\"item\":\"Bow\"},{\"key\":\"dddddddddddd\",\"item\":\"Gone Item\"}],\"start\":");
+        let n: Patch = Patch::parse(&new).unwrap();
+        assert!(n.version_hint().ends_with("Build it with OOTRR 0.1.0"), "{}", n.version_hint());
+        let keys: Vec<String> = n.records(&d).unwrap().into_iter().map(|r| r.key).collect();
+        assert_eq!(keys, ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"], "a spare this build cannot make is left out");
+        assert!(Patch::parse(&new.replace("cccccccccccc", "aaaaaaaaaaaa")).is_err());
         assert!(Patch::parse(&SMALL.replace("ootrr-ap-patch", "other")).is_err());
         assert!(Patch::parse(&SMALL.replace("\"version\":1", "\"version\":9")).is_err());
         assert!(Patch::parse(&SMALL.replace("bbbbbbbbbbbb", "aaaaaaaaaaaa")).is_err());
@@ -261,6 +304,8 @@ mod tests {
 
     fn solo(s: &Settings, g: &crate::slice::generate::Generated) -> Patch {
         Patch {
+            app: String::new(),
+            extra: Vec::new(),
             preset: "custom".to_string(),
             settings: s.encode().unwrap(),
             seed: super::super::export::SEED.to_string(),

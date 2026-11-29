@@ -19,6 +19,8 @@ pub const FORMAT: &str = "ootrr-ap-bundle";
 pub const VERSION: i64 = 1;
 pub const GAME: &str = "OOTRR";
 pub const SEED: &str = "archipelago";
+/// The app version a bundle comes from. A room needs the same one to build its mods.
+pub const APP: &str = env!("CARGO_PKG_VERSION");
 
 fn int(n: usize) -> Json {
     Json::Int(n as i64)
@@ -227,6 +229,12 @@ impl Detect {
         seen.into_iter().filter(|(_, c)| *c > 1).map(|(x, _)| x).collect()
     }
 
+    /// True when nothing of the game shows this check, and the build can mark it itself.
+    pub fn needs_mark(&self, d: &Data, shared: &BS<String>, name: &str) -> bool {
+        let (f, k) = self.of(d, name);
+        f.iter().chain(&k).all(|x| shared.contains(x)) && super::checks::markable(d, name)
+    }
+
     pub fn of(&self, d: &Data, name: &str) -> (BS<String>, BS<String>) {
         let mut flags: BS<String> = BS::new();
         let mut keys: BS<String> = BS::new();
@@ -285,6 +293,41 @@ pub fn export(d0: &Data, s: &Settings, preset: &str) -> Res<Json> {
     Ok(export_with(d0, s, preset, SEED, 0)?.0)
 }
 
+/// Another name players look an item up by: "Progressive Bomb Bag" for the Bomb Bag, which is the
+/// next bag each time, and "Hookshot" for the Progressive Hookshot.
+fn alias(d: &Data, item: &str) -> Option<String> {
+    match item.strip_prefix("Progressive ") {
+        Some(rest) => Some(rest.to_string()),
+        None => d.family(item).map(|_| format!("Progressive {item}")),
+    }
+}
+
+const GROUPS: [(&str, &[&str]); 5] = [
+    ("Small Keys", &["SmallKey", "HideoutSmallKey"]),
+    ("Boss Keys", &["BossKey", "GanonBossKey"]),
+    ("Maps", &["Map"]),
+    ("Compasses", &["Compass"]),
+    ("Dungeon Rewards", &["DungeonReward"]),
+];
+
+fn groups(d: &Data, items: &BS<String>) -> Json {
+    let mut out: Json = Json::obj();
+    let mut put = |name: &str, pick: &dyn Fn(&crate::slice::data::Item) -> bool| {
+        let v: Vec<&str> = items.iter().filter(|n| d.item(n).is_some_and(pick)).map(|s| s.as_str()).collect();
+        if !v.is_empty() {
+            out.put(name, Json::strs(v.into_iter()));
+        }
+    };
+    for (name, kinds) in GROUPS {
+        put(name, &|i| kinds.contains(&i.kind.as_str()));
+    }
+    put("Songs", &|i| i.actor.as_deref().is_some_and(crate::slice::generate::is_song));
+    put("Bottles", &|i| i.name.starts_with("Bottle"));
+    put("Progressive Items", &|i| d.family(&i.name).is_some());
+    put("Rupees", &|i| i.actor.as_deref().is_some_and(|a| super::mailbox::RUPEES.iter().any(|r| r.0 == a)));
+    out
+}
+
 pub fn names(d: &Data) -> Res<Json> {
     let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
     over.push((crate::flow_extra::potion::KEY, crate::flow_extra::potion::ON));
@@ -292,9 +335,21 @@ pub fn names(d: &Data) -> Res<Json> {
     let w: World = crate::slice::logic::world_with(d, &over)?;
     let mut locs: BS<String> = w.real.iter().map(|l| w.locs[*l].name.clone()).collect();
     locs.extend(crate::shops::data::table()?.names.iter().cloned());
-    let mut items: BS<String> = d.items.iter().map(|i| i.name.clone()).collect();
-    items.extend(w.items.names.iter().cloned());
+    // Only what a pool can hold: the logic's events and helper rules are items of its world too.
+    let records: std::collections::BTreeMap<&str, super::mailbox::Record> = d.items.iter().filter_map(|i| super::mailbox::Record::of(d, "000000000000", &i.name).ok().map(|r| (i.name.as_str(), r))).collect();
+    let own = |i: &crate::slice::data::Item| super::mailbox::LOCAL_KINDS.contains(&i.kind.as_str()) || crate::slice::silver::is_item(&i.name);
+    let items: BS<String> = d.items.iter().filter(|i| records.contains_key(i.name.as_str()) || own(i)).map(|i| i.name.clone()).collect();
+    let mut aliases: Json = Json::obj();
+    for n in &items {
+        if let Some(a) = alias(d, n).filter(|a| !items.contains(a)) {
+            aliases.put(&a, Json::Str(n.clone()));
+        }
+    }
     Ok(Json::obj()
+        .with("give", Json::strs(records.keys().copied()))
+        .with("quiet", Json::strs(records.iter().filter(|(_, r)| r.quiet()).map(|(n, _)| *n)))
+        .with("groups", groups(d, &items))
+        .with("aliases", aliases)
         .with("format", Json::Str("ootrr-ap-names".to_string()))
         .with("version", Json::Int(VERSION))
         .with("locations", Json::strs(locs.iter().map(|x| x.as_str())))
@@ -362,6 +417,8 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
     let shared: BS<String> = det.shared(d);
     let placed: std::collections::BTreeMap<String, String> = free.iter().map(|l| (w.locs[*l].name.clone(), String::new())).collect();
     let mut blind: Vec<String> = Vec::new();
+    // A spot that takes only songs or only dungeon rewards takes no other player's item either.
+    let plain: Option<ItemId> = w.item("Rupees (5)");
     for l in &free {
         let name: &str = &w.locs[*l].name;
         let fixed = |i: ItemId| {
@@ -376,6 +433,9 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
         let (mut flags, mut keys): (BS<String>, BS<String>) = det.of(d, name);
         flags.retain(|x| !shared.contains(x));
         keys.retain(|x| !shared.contains(x));
+        if det.needs_mark(d, &shared, name) {
+            flags.insert(super::checks::flag(name));
+        }
         if flags.is_empty() && keys.is_empty() {
             blind.push(name.to_string());
         }
@@ -385,7 +445,8 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
                 .with("kind", Json::Str(kind_of(d, name)))
                 .with("dungeon", opt(&here.cloned()))
                 .with("vanilla", vanilla.get(*l).map(|i| Json::Str(w.items.names[i].clone())).unwrap_or(Json::Null))
-                .with("foreign", Json::Bool(foreign_ok(d, name)))
+                .with("foreign", Json::Bool(foreign_ok(d, name) && plain.is_none_or(|i| allowed(d, &w, &p, i, *l))))
+                .with("excluded", Json::Bool(p.excluded.iter().any(|e| e == name)))
                 .with("deny", ids(&deny))
                 .with("flags", Json::strs(flags.iter().map(|x| x.as_str())))
                 .with("keys", Json::strs(keys.iter().map(|x| x.as_str()))),
@@ -421,6 +482,7 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
         .with("format", Json::Str(FORMAT.to_string()))
         .with("version", Json::Int(VERSION))
         .with("game", Json::Str(GAME.to_string()))
+        .with("app", Json::Str(APP.to_string()))
         .with("preset", Json::Str(preset.to_string()))
         .with("settings", Json::Str(s.encode()?))
         .with("seed", Json::Str(seed.to_string()))
@@ -494,8 +556,8 @@ mod tests {
                 assert!(location_flag(f.as_str().unwrap()), "{f:?}");
             }
         }
-        let blind: Vec<&str> = arr(&b, "blind").iter().filter_map(|x| x.as_str()).collect();
-        assert!(blind.contains(&"HC Malon Egg"));
+        // Malon's egg had only its item's get flag: the mod marks it now.
+        assert_eq!(arr(row(&b, "HC Malon Egg"), "flags"), [Json::Str(super::super::checks::flag("HC Malon Egg"))]);
         assert_eq!(row(&b, "KF Midos Top Left Chest").get("flags").and_then(|v| v.as_arr()).map(|v| v.len()), Some(1));
     }
 
@@ -553,6 +615,79 @@ mod tests {
         let blind: Vec<&str> = arr(&b, "blind").iter().filter_map(|x| x.as_str()).collect();
         assert!(blind.contains(&"Jabu Jabus Belly Barinade Pot 1"));
         assert!(!blind.contains(&"Jabu Jabus Belly Barinade Pot 6"));
+    }
+
+    /// Every NPC, song and scene was an own item spot the client could not see.
+    #[test]
+    fn npc_checks_are_seen_and_hold_other_players_items() {
+        let d: Data = Data::load().unwrap();
+        for id in ["default", "easy", "keysanity", "full_shuffle", "open_world", "races"] {
+            let b: Json = export(&d, &preset(id), id).unwrap();
+            let locs: &[Json] = arr(b.get("world").unwrap(), "locs");
+            let blind: Vec<&str> = arr(&b, "blind").iter().filter_map(|x| x.as_str()).collect();
+            for r in arr(&b, "free").iter().filter(|r| r.get("kind").and_then(|v| v.as_str()) == Some("npc")) {
+                let n: &str = locs[r.get("loc").unwrap().as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap();
+                assert_eq!(blind.contains(&n), super::super::checks::NOT_A_GIVE.contains(&n), "{id}: {n}");
+            }
+        }
+    }
+
+    /// Dungeon Rewards = End of dungeons: the boss spots take only Stones and Medallions, and the
+    /// songs on song spots take only songs, so no other player's item fits there.
+    #[test]
+    fn spots_for_one_kind_of_item_take_no_other_players_item() {
+        let d: Data = Data::load().unwrap();
+        let b: Json = export(&d, &preset("races"), "races").unwrap();
+        let foreign = |b: &Json, n: &str| row(b, n).get("foreign").and_then(|v| v.as_bool()).unwrap();
+        assert!(!foreign(&b, "Queen Gohma"));
+        assert!(foreign(&b, "HC Malon Egg"));
+        let mut s: Settings = preset("default");
+        s.set("shuffle_songs", crate::settings::model::Value::s("own")).unwrap();
+        let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+        assert!(!foreign(&b, "Sheik in Forest"));
+        assert!(foreign(&b, "KF Midos Top Left Chest"));
+    }
+
+    /// LW Ocarina Memory Game asked for the five ocarina notes, which nothing gives while they are
+    /// not shuffled, so no seed could ever need it and Archipelago left it out.
+    #[test]
+    fn every_shuffled_check_is_reachable_with_every_item() {
+        let d: Data = Data::load().unwrap();
+        for p in crate::settings::presets::builtin().unwrap() {
+            let (b, probes) = export_with(&d, &p.apply(&Settings::default()).unwrap(), &p.id, SEED, 1).unwrap();
+            let all: &Json = probes.as_arr().unwrap().last().unwrap();
+            let reach: BS<i64> = arr(all, "reach").iter().filter_map(|x| x.as_i64()).collect();
+            let locs: &[Json] = arr(b.get("world").unwrap(), "locs");
+            let dead: Vec<&str> = arr(&b, "free")
+                .iter()
+                .filter_map(|r| r.get("loc").and_then(|v| v.as_i64()))
+                .filter(|l| !reach.contains(l))
+                .filter_map(|l| locs[l as usize].get("name").and_then(|v| v.as_str()))
+                .collect();
+            assert_eq!(dead, Vec::<&str>::new(), "{}", p.id);
+        }
+    }
+
+    #[test]
+    fn the_names_hold_only_items_a_pool_can_hold() {
+        let d: Data = Data::load().unwrap();
+        let n: Json = names(&d).unwrap();
+        let list = |k: &str| -> BS<&str> { arr(&n, k).iter().filter_map(|x| x.as_str()).collect() };
+        let (items, give, quiet) = (list("items"), list("give"), list("quiet"));
+        for x in ["Epona", "Triforce", "Defeat Queen Gohma", "Deku Tree Lobby Subrule 1"] {
+            assert!(!items.contains(x), "{x}");
+        }
+        assert!(items.contains("Silver Rupee (Ice Cavern Push Block)") && !give.contains("Silver Rupee (Ice Cavern Push Block)"));
+        assert!(give.is_subset(&items) && quiet.is_subset(&give));
+        assert!(quiet.contains("Rupees (20)") && !quiet.contains("Boomerang"));
+        let aliases: &Json = n.get("aliases").unwrap();
+        assert_eq!(aliases.get("Progressive Bomb Bag").and_then(|v| v.as_str()), Some("Bomb Bag"));
+        assert_eq!(aliases.get("Hookshot").and_then(|v| v.as_str()), Some("Progressive Hookshot"));
+        for (g, v) in n.get("groups").unwrap().as_obj().unwrap() {
+            assert!(!items.contains(g.as_str()) && aliases.get(g).is_none(), "{g}");
+            assert!(v.as_arr().unwrap().iter().all(|x| items.contains(x.as_str().unwrap())), "{g}");
+        }
+        assert!(arr(n.get("groups").unwrap(), "Songs").len() >= 12);
     }
 
     #[test]

@@ -13,6 +13,8 @@ use crate::staging::{edit_staged, rewrite, Out};
 use crate::zs;
 
 pub mod build;
+pub mod checks;
+pub mod container;
 pub mod export;
 pub mod item;
 pub mod mailbox;
@@ -23,6 +25,9 @@ pub mod watch;
 pub mod world;
 
 use mailbox::Record;
+
+/// The file of [`mailbox::WINDOW_FLOW`], which holds the pouch add of every item get.
+pub const WINDOW_FILE: &str = "Event/EventFlow/GetPouchContent.bfevfl.zs";
 
 pub fn edit_zs(rf: &mut Romfs, outs: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
     match outs.iter().position(|o| o.path == path) {
@@ -60,11 +65,13 @@ pub fn give_need(rf: &Romfs) -> Res<Need> {
     r.need(mailbox::GIVE_FLOW, mailbox::GIVE_ENTRY)
 }
 
-pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[Record]) -> Res<()> {
+/// Stages the markers, the mailbox for `recs` and the saved flags, `marks` (crate::ap::checks) with them.
+pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[Record], marks: &[String]) -> Res<()> {
     let seed_flag: String = markers::seed_flag(seed);
     let goal_flag: String = markers::goal_flag(seed);
     let mut names: Vec<String> = vec![seed_flag.clone(), goal_flag.clone()];
     names.extend(mailbox::flags(recs));
+    names.extend(marks.iter().cloned());
     edit_staged(rf, outs, work, crate::chest_slot::LIST, true, |raw| table_edit(raw, |y| saved::add_bools(y, &names).map(|_| ())))?;
     for (h, flag) in [(markers::SEED, &seed_flag), (markers::GOAL, &goal_flag)] {
         edit_staged(rf, outs, work, h.file, true, |raw| flow_edit(raw, "markers", |b| markers::patch(b, h, flag).map(|_| ())))?;
@@ -74,6 +81,7 @@ pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[
     }
     let need: Need = give_need(rf)?;
     edit_staged(rf, outs, work, mailbox::GIVE_FILE, true, |raw| flow_edit(raw, "mailbox", |b| mailbox::add_entries(b, recs).map(|_| ())))?;
+    edit_staged(rf, outs, work, WINDOW_FILE, true, |raw| flow_edit(raw, "mailbox", mailbox::patch_window))?;
     edit_staged(rf, outs, work, SETTING_TABLE, true, |raw| table_edit(raw, |y| mailbox::add_settings(y, recs).map(|_| ())))?;
     edit_staged(rf, outs, work, ANALYZED_TABLE, true, |raw| table_edit(raw, |y| mailbox::add_analyzed(y, recs, &need).map(|_| ())))?;
     edit_staged(rf, outs, work, watch::MAIN, false, |raw| {
@@ -104,9 +112,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let mut outs: Vec<Out> = Vec::new();
         let r: Record = Record::new("00000000a11e", "Item_Arrow_Fire").unwrap();
-        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r)).unwrap();
+        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg")]).unwrap();
         let paths: Vec<&str> = outs.iter().map(|o| o.path.as_str()).collect();
-        for want in [crate::chest_slot::LIST, markers::SEED.file, markers::GOAL.file, mailbox::GIVE_FILE, SETTING_TABLE, ANALYZED_TABLE, watch::MAIN] {
+        for want in [crate::chest_slot::LIST, markers::SEED.file, markers::GOAL.file, mailbox::GIVE_FILE, WINDOW_FILE, SETTING_TABLE, ANALYZED_TABLE, watch::MAIN] {
             assert!(paths.contains(&want), "{want} missing from {paths:?}");
         }
         let mut get = |path: &str| -> Vec<u8> {
@@ -115,13 +123,20 @@ mod tests {
         };
         let list: Byml = Byml::parse(&get(crate::chest_slot::LIST)).unwrap();
         let l = crate::flags::FlagList::from_byml(&list).unwrap();
-        for f in [r.recv(), r.got(), markers::seed_flag("testseed"), markers::goal_flag("testseed")] {
+        for f in [r.recv(), r.got(), r.open(), mailbox::BUSY.to_string(), checks::flag("HC Malon Egg"), markers::seed_flag("testseed"), markers::goal_flag("testseed")] {
             assert!(l.by_hash(saved::hash(&f) as u64).is_some(), "{f}");
         }
         let b: Bf = Bf::parse(&get(mailbox::GIVE_FILE)).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == mailbox::GIVE_FLOW).unwrap();
         let e = f.entries.iter().find(|e| e.name == r.event()).unwrap();
-        let Kind::Sub { next, params, flow, entry } = &f.events[e.main as usize].kind else { panic!("the entry does not start with the give") };
+        // Open, Busy and Got come first, then the give.
+        let mut at: u16 = e.main;
+        for want in [r.open(), mailbox::BUSY.to_string(), r.got()] {
+            let Kind::Action { next, params, .. } = &f.events[at as usize].kind else { panic!("{want} is not set before the give") };
+            assert_eq!(params.as_ref().unwrap().get("GameDataName"), Some(&Val::Str(want)));
+            at = *next;
+        }
+        let Kind::Sub { next, params, flow, entry } = &f.events[at as usize].kind else { panic!("the give does not follow") };
         assert_eq!((flow.as_str(), entry.as_str()), ("", mailbox::GIVE_ENTRY));
         assert_eq!(params.as_ref().unwrap().get("ActorName"), Some(&Val::Str("Item_Arrow_Fire".to_string())));
         let Kind::Action { params: got, .. } = &f.events[*next as usize].kind else { panic!("no Got action after the give") };
