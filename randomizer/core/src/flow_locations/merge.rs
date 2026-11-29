@@ -5,7 +5,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::build::{plan, Change, Choice, Opts, Stage, StagedFile, FRAME_DICT};
 use crate::flow_locations::data::{path_of, Data};
 use crate::flow_locations::edit::{set_param, Req};
-use crate::flow_extra::{apply_op, ops_for, wrapped_ops, Op};
+use crate::flow_extra::{apply_op, ops_with, wrapped_ops, Op};
 use crate::progressive::Grant;
 use crate::romfs::Romfs;
 use crate::zs;
@@ -62,8 +62,8 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
             by.entry(c.file.clone()).or_default().bags.push((c.index, c.new.clone()));
         }
     }
-    for (file, os) in ops_for(&changes)? {
-        by.entry(file).or_default().ops.extend(os);
+    for (f, os) in ops_with(&changes, o.cuts)? {
+        by.entry(f).or_default().ops.extend(os);
     }
     for (file, os) in wrapped_ops(wrapped)? {
         let list: &mut Vec<Op> = &mut by.entry(file).or_default().ops;

@@ -13,7 +13,7 @@ pub mod sim;
 pub mod sun;
 pub mod trade;
 
-pub use apply::{always_ops, edit_bytes, edit_flow, ops_for, ops_of, wrapped_ops};
+pub use apply::{always_ops, cut_ops, edit_bytes, edit_flow, ops_for, ops_of, ops_with, wrapped_ops};
 pub use data::{Extra, Spec, JSON};
 pub use gate::{bound, fits, open, pouch, POUCH_ONLY};
 pub use op::{apply as apply_op, How, Once, Op, ITEM};
