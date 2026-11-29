@@ -83,7 +83,6 @@ fn op(j: &Json) -> Res<Op> {
         "set" => How::Set { param: text(j, "param")?, old: text(j, "old")?, new: text(j, "new")? },
         "insert_set" => How::Insert { flag: text(j, "flag")? },
         "next" => How::Next { old: ev(j, "old")?, new: ev(j, "new")? },
-        "clone_sub" => How::Clone { param: text(j, "param")?, old: text(j, "old")?, new: text(j, "new")? },
         "once_grant" => How::Once(Once {
             entry: text(j, "entry")?,
             flag: text(j, "flag")?,
@@ -162,7 +161,7 @@ mod tests {
         for n in ["DMT Great Fairy Reward", "HC Great Fairy Reward", "DMC Great Fairy Reward", "ZF Great Fairy Reward", "Colossus Great Fairy Reward", "OGC Great Fairy Reward"] {
             assert!(x.by_name(n).is_some(), "{n}");
         }
-        for l in d.locs.iter().filter(|l| l.gated && !crate::scrubs_a::is_a(l) && !crate::scrubs_b::is_b(l) && !crate::open_world::skips::is_bean_sale(&l.name) && !crate::flow_extra::scripted(&l.name)) {
+        for l in d.locs.iter().filter(|l| l.gated && !crate::scrubs_a::is_a(l) && !crate::scrubs_b::is_b(l) && !crate::open_world::skips::is_bean_sale(&l.name) && !crate::flow_extra::scripted(&l.name) && !crate::flow_extra::trade::is(&l.name)) {
             assert!(x.by_name(&l.name).is_some(), "{} is gated without edits", l.name);
         }
     }

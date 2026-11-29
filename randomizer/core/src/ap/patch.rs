@@ -184,6 +184,7 @@ fn held(w: &World, names: &[&str]) -> Res<Vec<ItemId>> {
 }
 
 pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
+    crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
     let Prep { w, vanilla, pk, gates, lay, .. } = prepare(d, &s, &p.seed, &[])?;

@@ -27,13 +27,13 @@ fn one(rf: &mut Romfs, out: &mut HM<String, Flow>, name: &str, edit: &dyn Fn(&mu
     out.insert(name.to_string(), back.flows.remove(0));
 }
 
-/// What the seed build makes of the trade flows: every trade spot gives  (the location
-/// edits with Opts::trades), then this module's edits.
+/// What the seed build makes of the trade flows with the checks on: every trade spot gives
+/// [`NEW`] (the location edits), then this module's edits.
 const NEW: &str = "Item_Longshot";
 
 fn patched(rf: &mut Romfs) -> HM<String, Flow> {
     let cs: Vec<crate::flow_locations::Choice> = crate::flow_extra::trade::LOCS.iter().map(|l| crate::flow_locations::Choice { location: l.to_string(), item: NEW.to_string() }).collect();
-    let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: false, songs: false, trades: true };
+    let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: false, songs: false };
     let mut out: HM<String, Flow> = crate::flow_extra::sim::edited_with(rf, &cs, &o).unwrap();
     for n in NPCS {
         match out.get_mut(n) {
@@ -43,15 +43,20 @@ fn patched(rf: &mut Romfs) -> HM<String, Flow> {
             None => one(rf, &mut out, n, &|b: &mut Bf| npc_bf(b, n).map(|_| ())),
         }
     }
-    one(rf, &mut out, SHOW_FLOW, &show);
-    one(rf, &mut out, GET_FLOW, &get);
-    one(rf, &mut out, QUEST, &egg);
-    one(rf, &mut out, ERA_FLOW, &era);
-    one(rf, &mut out, KID_QUEST, &kid_hatch);
-    for n in KID_NPCS {
-        one(rf, &mut out, n, &|b: &mut Bf| kid_npc_bf(b, n).map(|_| ()));
-    }
+    slot(rf, &mut out, true);
     out
+}
+
+/// The edits of every seed, as [`stage`] makes them.
+fn slot(rf: &mut Romfs, out: &mut HM<String, Flow>, checks: bool) {
+    one(rf, out, SHOW_FLOW, &|b: &mut Bf| show(b, checks));
+    one(rf, out, GET_FLOW, &|b: &mut Bf| get(b, checks));
+    one(rf, out, QUEST, &|b: &mut Bf| egg(b, checks));
+    one(rf, out, ERA_FLOW, &era);
+    one(rf, out, KID_QUEST, &kid_hatch);
+    for n in KID_NPCS {
+        one(rf, out, n, &|b: &mut Bf| kid_npc_bf(b, n).map(|_| ()));
+    }
 }
 
 fn step(s: &Sim, f: &Fin) -> String {
@@ -267,23 +272,22 @@ fn an_item_get_settles_the_quest() {
     assert!(got.iter().all(|f| step(&s, f) == "Step03"));
 }
 
-fn with(items: bool) -> Settings {
+fn with(on: bool) -> Settings {
     let mut s: Settings = Settings::default();
     s.set("shuffle_rewards", Value::s("supported")).unwrap();
-    s.set(crate::flow_extra::trade::SETTING, Value::Bool(true)).unwrap();
-    s.set(SETTING, Value::Bool(items)).unwrap();
+    s.set(SETTING, Value::Bool(on)).unwrap();
     s
 }
 
 #[test]
-fn the_setting_is_off_by_default_and_needs_the_trade_checks() {
+fn the_setting_is_off_by_default_and_needs_the_npc_rewards() {
     use crate::slice::support::plan;
-    assert!(!plan(&Settings::default()).unwrap().rewards.trade_items);
-    assert!(!plan(&with(false)).unwrap().rewards.trade_items);
-    assert!(plan(&with(true)).unwrap().rewards.trade_items);
+    assert!(!plan(&Settings::default()).unwrap().rewards.trade);
+    assert!(!plan(&with(false)).unwrap().rewards.trade);
+    assert!(plan(&with(true)).unwrap().rewards.trade);
     let mut s: Settings = with(true);
-    s.set(crate::flow_extra::trade::SETTING, Value::Bool(false)).unwrap();
-    assert!(!plan(&s).unwrap().rewards.trade_items);
+    s.set("shuffle_rewards", Value::s("off")).unwrap();
+    assert!(!plan(&s).unwrap().rewards.trade);
     assert!(plan(&with(true)).unwrap().logic().contains(&LOGIC));
     assert!(!plan(&with(false)).unwrap().logic().contains(&LOGIC));
     let mut d: Settings = Settings::default();
@@ -309,10 +313,9 @@ fn seeds_place_every_trade_item_once_and_the_spots_replace_their_gifts() {
                 moved += 1;
             }
         }
-        // Anju's first gift adds the Pocket Cucco itself: ten trade items for ten spots, and the
-        // pool keeps the size it has with the chain left at home.
+        // Anju's first gift adds the Pocket Cucco itself: ten trade items for ten new spots.
         let off: Generated = generate_data(&d, &with(false), &format!("trade shuffle {n}"), &GenOpts::default()).unwrap();
-        assert_eq!(g.seed_file.placements.len(), off.seed_file.placements.len(), "seed {n}");
+        assert_eq!(g.seed_file.placements.len(), off.seed_file.placements.len() + crate::flow_extra::trade::LOCS.len(), "seed {n}");
         assert_eq!(g.seed_file.placements.values().filter(|i| by_name(i).is_some()).count(), crate::flow_extra::trade::LOCS.len(), "seed {n}");
         let cs: Vec<crate::flow_locations::Choice> = crate::flow_extra::trade::LOCS
             .iter()
@@ -321,9 +324,9 @@ fn seeds_place_every_trade_item_once_and_the_spots_replace_their_gifts() {
                 Some(crate::flow_locations::Choice { location: l.to_string(), item })
             })
             .collect();
-        let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, songs: false, trades: true };
+        let o: crate::flow_locations::Opts = crate::flow_locations::Opts { untested: true, songs: false };
         let (ch, _, _) = crate::flow_locations::plan(&d.flow, &cs, &o).unwrap();
-        assert!(ch.iter().all(|c| c.role != crate::flow_extra::trade::ROLE), "seed {n}");
+        assert!(ch.iter().all(|c| c.role == "grant"), "seed {n}");
     }
     assert!(moved > 20, "only {moved} trade items left their vanilla spot");
     let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse("LW Trade Cojiro=Odd Mushroom").unwrap()], ..GenOpts::default() };
@@ -646,47 +649,30 @@ fn the_weird_egg_hatch_takes_the_egg_from_a_count_of_one_or_not_at_all() {
     }
 }
 
-/// The child switch without adult trade shuffle (stage_kid): only the child's own flows edits.
-fn kid_patched(rf: &mut Romfs) -> HM<String, Flow> {
+/// The edits of a seed with the adult trade quest checks off, on the game's own trade chain.
+fn unshuffled(rf: &mut Romfs) -> HM<String, Flow> {
     let mut out: HM<String, Flow> = HM::new();
-    one(rf, &mut out, SHOW_FLOW, &show_kid);
-    one(rf, &mut out, GET_FLOW, &get_kid);
-    one(rf, &mut out, KID_QUEST, &kid_hatch);
-    for n in KID_NPCS {
-        one(rf, &mut out, n, &|b: &mut Bf| kid_npc_bf(b, n).map(|_| ()));
-    }
+    slot(rf, &mut out, false);
+    assert!(NPCS.iter().all(|n| !out.contains_key(*n)), "the trade NPCs stay the game's");
     out
 }
 
 #[test]
-fn without_adult_trade_shuffle_a_child_still_switches_by_showing_one_to_nobody() {
+fn with_the_checks_off_each_age_still_has_its_own_slot_and_the_quest_is_left_alone() {
     let Some(r) = root() else { return };
     let mut rf: Romfs = Romfs::open(&r).unwrap();
-    let fl: HM<String, Flow> = kid_patched(&mut rf);
-    let show_flow: Flow = fl[SHOW_FLOW].clone();
+    let fl: HM<String, Flow> = unshuffled(&mut rf);
     let mut s: Sim = sim(&r, fl).unwrap();
-    s.opts.verbose = true;
-    let own: [(&str, i64); 2] = [("Item_ZeldaLetter", 1), ("Item_AlarmCucco", P)];
-    let sc: Scene = counted(SHOW_FLOW, SHOW_ENTRY, &[KIDDO, (KID_BUTTON, "ZeldaLetter")], &own);
-    let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
-    assert!(!fins.is_empty());
-    for (f, p) in fins.iter().zip(picks(&fins, &show_flow)) {
-        assert_eq!(p, Some(32), "the cucco goes on the button");
-        assert_eq!((count(&mut s, f, "Item_ZeldaLetter"), count(&mut s, f, "Item_AlarmCucco")), (P, 1));
+    // A child: every adult trade item is parked as soon as one is got, the letter stays.
+    let sc: Scene = counted(GET_FLOW, GET_FLOW, &[KIDDO, (KID_BUTTON, "ZeldaLetter"), (BUTTON, "ClaimCheck"), (STEP, "Step07")], &[("Item_ZeldaLetter", 1), ("Item_ClaimCheck", 1)]);
+    let fins: Vec<Fin> = run_args(&mut s, &sc, &[("ActorName", "Item_CojiroCucco")]).unwrap();
+    let got: Vec<&Fin> = fins.iter().filter(|f| granted(f, "Item_CojiroCucco") == 1).collect();
+    assert!(!got.is_empty());
+    for f in got {
+        assert_eq!((count(&mut s, f, "Item_CojiroCucco"), count(&mut s, f, "Item_ClaimCheck"), count(&mut s, f, "Item_ZeldaLetter")), (P, P, 1));
+        assert_eq!(step(&s, f), "Step07", "nothing settles");
     }
-    // An adult's show is the game's own: nothing switches.
-    let sc: Scene = counted(SHOW_FLOW, SHOW_ENTRY, &[(BUTTON, "CojiroCucco")], &[("Item_CojiroCucco", 1), ("Item_OddMushroom", 1)]);
-    let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
-    assert!(picks(&fins, &show_flow).iter().all(Option::is_none));
-    assert!(fins.iter().all(|f| count(&mut s, f, "Item_OddMushroom") == 1));
-}
-
-#[test]
-fn without_adult_trade_shuffle_a_new_child_trade_item_is_parked_and_adult_ones_are_not() {
-    let Some(r) = root() else { return };
-    let mut rf: Romfs = Romfs::open(&r).unwrap();
-    let fl: HM<String, Flow> = kid_patched(&mut rf);
-    let mut s: Sim = sim(&r, fl).unwrap();
+    // A new child trade item waits while the button's own is out.
     let sc: Scene = counted(GET_FLOW, GET_FLOW, &[KIDDO, (KID_BUTTON, "WeirdEgg")], &[("Item_WeirdEgg", 1)]);
     let fins: Vec<Fin> = run_args(&mut s, &sc, &[("ActorName", "Item_ZeldaLetter")]).unwrap();
     let got: Vec<&Fin> = fins.iter().filter(|f| granted(f, "Item_ZeldaLetter") == 1).collect();
@@ -694,10 +680,86 @@ fn without_adult_trade_shuffle_a_new_child_trade_item_is_parked_and_adult_ones_a
     for f in got {
         assert_eq!((count(&mut s, f, "Item_ZeldaLetter"), count(&mut s, f, "Item_WeirdEgg")), (P, 1), "the egg on the button stays out");
     }
-    let sc: Scene = counted(GET_FLOW, GET_FLOW, &[(BUTTON, "ClaimCheck")], &[("Item_ClaimCheck", 1)]);
-    let fins: Vec<Fin> = run_args(&mut s, &sc, &[("ActorName", "Item_CojiroCucco")]).unwrap();
-    for f in fins.iter().filter(|f| granted(f, "Item_CojiroCucco") == 1) {
-        assert_eq!(count(&mut s, f, "Item_CojiroCucco"), 1, "adult trade items stay the game's");
+    // An adult: the chain's next item is never parked, even while the last one is still out.
+    let sc: Scene = counted(GET_FLOW, GET_FLOW, &[(BUTTON, "CojiroCucco"), (STEP, "Step03")], &[("Item_CojiroCucco", 1)]);
+    let fins: Vec<Fin> = run_args(&mut s, &sc, &[("ActorName", "Item_OddMushroom")]).unwrap();
+    let got: Vec<&Fin> = fins.iter().filter(|f| granted(f, "Item_OddMushroom") == 1).collect();
+    assert!(!got.is_empty());
+    for f in got {
+        assert_eq!((count(&mut s, f, "Item_OddMushroom"), count(&mut s, f, "Item_CojiroCucco")), (1, 1));
+        assert_eq!(step(&s, f), "Step03");
+    }
+    // Back in time and forward again: the adult's item goes away and comes back, the letter shows.
+    for (kid, before, after) in [("false", (1, P), (P, 1)), ("true", (P, 1), (1, 1))] {
+        let sc: Scene = counted(ERA_FLOW, ERA_FLOW, &[(AGE, kid), (BUTTON, "CojiroCucco"), (KID_BUTTON, "ZeldaLetter")], &[("Item_CojiroCucco", before.0), ("Item_ZeldaLetter", before.1)]);
+        let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
+        assert!(!fins.is_empty());
+        for f in &fins {
+            assert_eq!((count(&mut s, f, "Item_CojiroCucco"), count(&mut s, f, "Item_ZeldaLetter")), after, "child before: {kid}");
+        }
+    }
+}
+
+#[test]
+fn with_the_checks_off_the_game_s_trade_chain_runs_as_before() {
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let mut a: Sim = sim(&r, HM::new()).unwrap();
+    let mut b: Sim = sim(&r, unshuffled(&mut rf)).unwrap();
+    let shape = |f: &Fin| format!("{:?} {:?} {:?}", f.end, f.m.gr, f.m.reqs);
+    for (k, (flow, entry, shown)) in HANDS.iter().enumerate() {
+        // Step by step as the game runs it, the shown item out and on the button.
+        let t: &Trade = ORDER.iter().find(|t| t.actor == *shown).unwrap();
+        let at: &str = if k == 0 { "Step02" } else { t.step.unwrap() };
+        let sc: Scene = counted(flow, entry, &[(STEP, at), (BUTTON, t.slot)], &[(*shown, 1)]);
+        let (va, vb): (Vec<Fin>, Vec<Fin>) = (run(&mut a, &sc).unwrap(), run(&mut b, &sc).unwrap());
+        let shapes = |v: &[Fin]| v.iter().map(shape).collect::<std::collections::BTreeSet<String>>();
+        assert_eq!(shapes(&va), shapes(&vb), "{flow} {entry}");
+        let next: &Trade = &ORDER[ORDER.iter().position(|t| t.actor == *shown).unwrap() + 1];
+        let took: Vec<&Fin> = vb.iter().filter(|f| granted(f, shown) == -1 && granted(f, next.actor) == 1).collect();
+        assert!(!took.is_empty(), "{flow} {entry} trades {shown} for {}", next.actor);
+        for f in took {
+            assert_eq!((count(&mut b, f, shown), count(&mut b, f, next.actor)), (0, 1), "{flow} {entry}: {} is out", next.actor);
+        }
+    }
+    // The Pocket Egg hatches from out or parked; a child's new cucco is parked.
+    for (kid, egg, cucco) in [("false", 1, 1), ("false", P, 1), ("true", P, P)] {
+        let fins: Vec<Fin> = run(&mut b, &counted(QUEST, EGG_ENTRY, &[(AGE, kid), (STEP, "WaitEggHatch")], &[("Item_PocketEgg", egg)])).unwrap();
+        let hatched: Vec<&Fin> = fins.iter().filter(|f| granted(f, "Item_PocketCucco") == 1).collect();
+        assert!(!hatched.is_empty(), "child {kid}, egg count {egg}");
+        for f in hatched {
+            assert_eq!((count(&mut b, f, "Item_PocketEgg"), count(&mut b, f, "Item_PocketCucco")), (0, cucco), "child {kid}, egg count {egg}");
+            assert_eq!(step(&b, f), "EggHatched", "child {kid}, egg count {egg}");
+        }
+    }
+}
+
+#[test]
+fn with_the_checks_off_showing_one_to_nobody_still_switches_and_one_item_stays_put() {
+    let Some(r) = root() else { return };
+    let mut rf: Romfs = Romfs::open(&r).unwrap();
+    let fl: HM<String, Flow> = unshuffled(&mut rf);
+    let show_flow: Flow = fl[SHOW_FLOW].clone();
+    let mut s: Sim = sim(&r, fl).unwrap();
+    s.opts.verbose = true;
+    let child: &str = crate::flow_sim::ask::CHILD;
+    let sc: Scene = counted(SHOW_FLOW, SHOW_ENTRY, &[KIDDO, (KID_BUTTON, "ZeldaLetter")], &[("Item_ZeldaLetter", 1), ("Item_AlarmCucco", P)]);
+    let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
+    assert!(!fins.is_empty());
+    for (f, p) in fins.iter().zip(picks(&fins, &show_flow)) {
+        assert_eq!(p, Some(32), "the cucco goes on the button");
+        assert_eq!((count(&mut s, f, "Item_ZeldaLetter"), count(&mut s, f, "Item_AlarmCucco")), (P, 1));
+    }
+    // An adult in the chain holds one: nothing changes. With two, they switch, and the quest stays.
+    for (mushroom, pick, cojiro) in [(0, None, 1), (P, Some(37), P)] {
+        let sc: Scene = counted(SHOW_FLOW, SHOW_ENTRY, &[(child, "false"), (BUTTON, "CojiroCucco"), (STEP, "Step03")], &[("Item_CojiroCucco", 1), ("Item_OddMushroom", mushroom)]);
+        let fins: Vec<Fin> = run(&mut s, &sc).unwrap();
+        assert!(!fins.is_empty());
+        for (f, p) in fins.iter().zip(picks(&fins, &show_flow)) {
+            assert_eq!(p, pick);
+            assert_eq!(count(&mut s, f, "Item_CojiroCucco"), cojiro);
+            assert_eq!(step(&s, f), "Step03");
+        }
     }
 }
 

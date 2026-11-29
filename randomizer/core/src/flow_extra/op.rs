@@ -3,6 +3,9 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::{set_param, Req};
 
 pub const ITEM: &str = "$item";
+/// The actor a hold up hands out for the item: its pickup actor for a song or an Ocarina
+/// (crate::ocarina_hold), else the item itself.
+pub const SOLD: &str = "$sold";
 const HOLDER: &str = "GameDataActor";
 const SET: &str = "EventTriggerSetGameDataBool";
 const ASK: &str = "EventQueryIsGameDataBool";
@@ -20,7 +23,6 @@ pub enum How {
     Set { param: String, old: String, new: String },
     Insert { flag: String },
     Rename { old: String, new: String },
-    Clone { param: String, old: String, new: String },
     Once(Once),
     Next { old: u16, new: u16 },
     Backfill(Backfill),
@@ -56,7 +58,11 @@ pub struct Op {
 }
 
 fn sub_item(s: &str, item: &str) -> String {
-    if s == ITEM { item.to_string() } else { s.to_string() }
+    match s {
+        ITEM => item.to_string(),
+        SOLD => crate::ocarina_hold::shown(item).unwrap_or_else(|| item.to_string()),
+        _ => s.to_string(),
+    }
 }
 
 fn bind_val(v: &Val, item: &str) -> Val {
@@ -78,7 +84,6 @@ impl Op {
             How::Query { from, to, params } => How::Query { from: from.clone(), to: to.clone(), params: bind_params(params, item) },
             How::Set { param, old, new } => How::Set { param: param.clone(), old: old.clone(), new: sub_item(new, item) },
             How::Rename { old, new } => How::Rename { old: old.clone(), new: sub_item(new, item) },
-            How::Clone { param, old, new } => How::Clone { param: param.clone(), old: old.clone(), new: sub_item(new, item) },
             How::Once(w) => How::Once(Once { params: bind_params(&w.params, item), ..w.clone() }),
             x => x.clone(),
         };
@@ -93,7 +98,6 @@ impl Op {
             How::Set { .. } => "set",
             How::Insert { .. } => "insert_set",
             How::Rename { .. } => "rename_actor",
-            How::Clone { .. } => "clone_sub",
             How::Once(_) => "once_grant",
             How::Next { .. } => "next",
             How::Backfill(_) => "backfill",
@@ -381,7 +385,6 @@ pub fn apply(b: &mut Bf, o: &Op) -> Res<()> {
         How::Query { from, to, params } => query(f, o, from, to, params),
         How::Insert { flag } => insert(f, o, flag),
         How::Rename { old, new } => rename(f, old, new),
-        How::Clone { param, old, new } => crate::flow_extra::clone::clone_sub(f, o.index, &o.event, param, old, new),
         How::Once(w) => once(f, o, w),
         How::Next { old, new } => next(f, o, *old, *new),
         How::Backfill(w) => backfill(f, o, w),

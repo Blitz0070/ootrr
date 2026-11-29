@@ -207,7 +207,7 @@ impl Plan {
         out.extend(self.qol.logic());
         out.extend(self.open.logic());
         out.extend(crate::open_world::trade::LOGIC);
-        if self.rewards.trade_items {
+        if self.rewards.trade {
             out.push(crate::open_world::trade_shuffle::LOGIC);
         }
         out.extend(self.trials.logic());
@@ -392,8 +392,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (endings, crate::story_skip::NOTE_ENDINGS),
         (hints, "Gossip stones give hints. Their text is replaced in every language."),
         (rewards.extra, "Kak 20 Gold Skulltula Reward, DMT Biggoron and GC Medigoron are shuffled with structural event edits."),
-        (rewards.trade && !rewards.trade_items, "The ten adult trade quest hand ins each give one extra shuffled item the first time. The trade items themselves stay in their chain."),
-        (rewards.trade_items, crate::open_world::trade_shuffle::NOTE),
+        (rewards.trade, crate::open_world::trade_shuffle::NOTE),
         (rewards.cows, crate::flow_extra::cows::NOTE),
         (rewards.cows_other, crate::flow_extra::cows::NOTE_OTHER),
         (rewards.frog_songs, crate::flow_extra::frogs::SONGS_NOTE),

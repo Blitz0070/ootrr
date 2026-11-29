@@ -47,7 +47,7 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
     let (mut changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     frogs_with_wraps(d, cs, wrapped, &mut changes)?;
     let mut by: BM<String, Work> = BM::new();
-    for c in changes.iter().filter(|c| crate::flow_extra::trade::plain(c)) {
+    for c in changes.iter().filter(|c| crate::flow_extra::plain(c)) {
         by.entry(c.file.clone()).or_default().reqs.push(Req {
             index: c.index,
             event: c.event.clone(),

@@ -235,7 +235,8 @@ pub fn stage_late(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::O
             Ok(())
         })?;
     }
-    Ok(())
+    crate::story_skip::stage_late(rf, late, work, GUIDE_FLOW, guide_waits)?;
+    super::kokiri::stage_plain(rf, late, work, &super::kokiri::schedule_path(MALON), malon_schedule)
 }
 
 // ---------------------------------------------------------------- the castle chain
@@ -280,6 +281,58 @@ pub fn malon_gift(b: &mut Bf) -> Res<()> {
         c.items.insert(0, ("Index".to_string(), Val::Int(-1)));
     }
     Ok(())
+}
+
+/// Leaving the Fire or Water Stone's dungeon with the Fire Stone quest done runs this entry. It
+/// brings Malon back to the castle, or to the market with both stones, to ask the player to the
+/// ranch ([`GUIDES`]). In the game she has long left the castle by then.
+pub const GUIDE_FLOW: &str = "SubEvent_GetEponaSong";
+pub const GUIDE_ENTRY: &str = "GetEponaSong_StepCheck";
+pub const GUIDE_PREFIX: &str = "OOTRRZeldaGuide";
+pub const GUIDES: [&str; 2] = ["IsMalonAppear_HyruleCastleSecondTime", "IsMalonAppear_Market"];
+pub const MALON: &str = "Npc_Hylia_Malon_Child";
+/// Malon is at the castle, with the talk that holds her gift, until the quest is past this step
+/// (Talon is awake).
+pub const MALON_LEFT: &str = "Goto_HyruleCastle_IsAfter_Step03_02_Exp";
+
+/// The ranch invitation waits until Malon has left the castle. With a stone's dungeon done first,
+/// its flags took over her castle talk (the last condition of her schedule that holds wins), so she
+/// never gave her gift. Hyrule Field only clears them once Talon is awake, and with the egg
+/// shuffled Talon waits for her gift, so neither could ever happen.
+pub fn guide_waits(b: &mut Bf) -> Res<()> {
+    use crate::error::Error;
+    let f = super::guard::flow_mut(b, GUIDE_FLOW)?;
+    if f.events.iter().any(|e| e.name.starts_with(GUIDE_PREFIX)) {
+        return Err(Error::Msg(format!("zelda: {GUIDE_FLOW} already waits for Malon to leave the castle")));
+    }
+    let i: usize = f.entries.iter().position(|e| e.name == GUIDE_ENTRY).ok_or_else(|| Error::Msg(format!("zelda: no {GUIDE_ENTRY} in {GUIDE_FLOW}")))?;
+    let main: u16 = f.entries[i].main;
+    // A switch never ends a flow in the game: the skipped check ends on a one-frame wait.
+    let end: u16 = wait(f, 1, crate::bfevfl::flow::NONE, format!("{GUIDE_PREFIX}End"))?;
+    f.entries[i].main = super::quest_order::ask(f, super::quest_order::EXP_QUERY, MALON_LEFT, main, end, format!("{GUIDE_PREFIX}Left"))?;
+    Ok(())
+}
+
+/// Malon's schedule with her castle condition last, so it wins over the ranch invitation while she
+/// is at the castle. This also repairs saves made before [`guide_waits`], whose flags are already
+/// set. Once she has left, the condition is false and the rest reads as before.
+pub fn malon_schedule(raw: &[u8]) -> Res<Vec<u8>> {
+    use super::kokiri::{CONDS, FLAG, REVERSE};
+    use crate::byml::{Byml, Node};
+    use crate::error::Error;
+    let mut y: Byml = Byml::parse(raw)?;
+    let mut list: Vec<Node> = y.root.get(CONDS).and_then(|c| c.as_arr()).map(|c| c.to_vec()).ok_or(Error::Format("zelda: Malon's schedule has no conditions, the game files differ"))?;
+    let hits: Vec<usize> = (0..list.len()).filter(|&i| list[i].get(FLAG).and_then(|f| f.as_str()) == Some(MALON_LEFT) && list[i].get(REVERSE) == Some(&Node::Bool(true))).collect();
+    let [i] = hits[..] else {
+        return Err(Error::Msg(format!("zelda: Malon's schedule has {} castle conditions, the game files differ", hits.len())));
+    };
+    if i + 1 == list.len() {
+        return Err(Error::Format("zelda: Malon's castle condition is already last"));
+    }
+    let castle: Node = list.remove(i);
+    list.push(castle);
+    y.root.set(CONDS, Node::Arr(list));
+    y.write()
 }
 
 /// With the egg shuffled, Malon's gift no longer starts the hatch (her gift may be anything), and
@@ -921,6 +974,95 @@ mod tests {
         let mark = f.events.iter().position(|e| e.kind.params().and_then(|c| c.get("GameDataName")) == Some(&Val::Str(MALON_DONE.to_string())) && matches!(e.kind, Kind::Action { .. })).unwrap();
         assert!(f.events.iter().any(|e| matches!(e.kind, Kind::Action { next, .. } if next as usize == mark)));
         Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    /// Her gift does not depend on the egg, the cucco or how far either moved the castle quest.
+    #[test]
+    fn malon_gives_whatever_the_player_holds_until_she_has_given() {
+        use crate::flow_extra::sim::{granted, run, sim, Scene};
+        let Some(root) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = load(&mut rf, CASTLE_FLOW);
+        order(&mut b, CASTLE_FLOW).unwrap();
+        malon_gift(&mut b).unwrap();
+        egg_flow(&mut b).unwrap();
+        let mut s = sim(&root, [(CASTLE_FLOW.to_string(), b.flows.remove(0))].into_iter().collect()).unwrap();
+        for step in ["Step02", "Step02_01", "Step03", "Step03_01", "Step03_02"] {
+            for own in [vec![], vec![("Item_WeirdEgg".to_string(), 1)], vec![("Item_AlarmCucco".to_string(), 1)]] {
+                for done in [false, true] {
+                    let set: Vec<(String, String)> = vec![
+                        ("Step_Goto_HyruleCastle".to_string(), step.to_string()),
+                        ("IsGet.Item_WeirdEgg".to_string(), (!own.is_empty()).to_string()),
+                        (MALON_DONE.to_string(), done.to_string()),
+                    ];
+                    let sc: Scene = Scene { flow: CASTLE_FLOW.to_string(), entry: "Goto_HyruleCastle_AfterMalonAppear".to_string(), set, own: own.clone() };
+                    let fins = run(&mut s, &sc).unwrap();
+                    // Her own gift is still the egg here: no location edit ran.
+                    assert_eq!(fins.iter().any(|f| granted(f, "Item_WeirdEgg") == 1), !done, "{step} {own:?} given {done}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_ranch_invitation_waits_until_malon_has_left_the_castle() {
+        use crate::flow_extra::sim::{run, sim, Scene};
+        let Some(root) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = load(&mut rf, GUIDE_FLOW);
+        guide_waits(&mut b).unwrap();
+        assert!(guide_waits(&mut b).is_err(), "a second guard is refused");
+        let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        assert_eq!(back, b);
+        let mut vanilla = sim(&root, Default::default()).unwrap();
+        let mut edited = sim(&root, [(GUIDE_FLOW.to_string(), b.flows.remove(0))].into_iter().collect()).unwrap();
+        for (water, flag) in [("Ready", GUIDES[0]), ("Complete", GUIDES[1])] {
+            for (step, left) in [("Step02", false), ("Step03", false), ("Step03_02", false), ("Step04", true), ("Complete", true)] {
+                let set = [("Step_Goto_HyruleCastle", step), ("Step_Get_StoneOfFire", "Complete"), ("Step_Get_StoneOfWater", water)];
+                let sc: Scene = Scene {
+                    flow: GUIDE_FLOW.to_string(),
+                    entry: GUIDE_ENTRY.to_string(),
+                    set: set.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                    own: vec![],
+                };
+                let sets = |s: &mut crate::flow_sim::run::Sim| run(s, &sc).unwrap().iter().any(|f| f.m.writes.get(flag).map(|v| v.as_str()) == Some("true"));
+                assert!(sets(&mut vanilla), "{flag} at {step}: the game sets it at any castle step");
+                assert_eq!(sets(&mut edited), left, "{flag} at {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn malons_castle_talk_wins_over_the_ranch_invitation() {
+        use super::super::kokiri::{schedule_path, CONDS, FLAG, REVERSE};
+        use crate::byml::{Byml, Node};
+        let Some(root) = real() else { return };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read(&schedule_path(MALON)).unwrap();
+        let out: Vec<u8> = malon_schedule(&raw).unwrap();
+        assert!(malon_schedule(&out).is_err(), "a second edit is refused");
+        let list = |raw: &[u8]| -> Vec<Node> { Byml::parse(raw).unwrap().root.get(CONDS).and_then(|c| c.as_arr()).unwrap().to_vec() };
+        // The last condition that holds picks her talk.
+        let talk = |list: &[Node], on: &[&str]| -> String {
+            let c = list.iter().rev().find(|c| {
+                let set: bool = on.contains(&c.get(FLAG).and_then(|f| f.as_str()).unwrap());
+                set != (c.get(REVERSE) == Some(&Node::Bool(true)))
+            });
+            let e = c.and_then(|c| c.get("EventEntry")).and_then(|e| e.as_arr()).and_then(|e| e.first()).and_then(|e| e.get("EventName")).and_then(|e| e.as_str()).unwrap();
+            e.rsplit('/').next().unwrap().split('.').next().unwrap().to_string()
+        };
+        let (a, b): (Vec<Node>, Vec<Node>) = (list(&raw), list(&out));
+        assert_eq!(a.len(), b.len());
+        assert!(a.iter().all(|c| b.contains(c)), "only the order changes");
+        let gift: &str = "Npc_Hylia_Malon_Child_C1_T";
+        assert_eq!(talk(&a, &[]), gift);
+        for g in GUIDES {
+            assert_ne!(talk(&a, &[g]), gift, "{g} takes her gift talk away in the game");
+            assert_eq!(talk(&b, &[g]), gift, "{g}");
+            assert_eq!(talk(&b, &[g, MALON_LEFT]), talk(&a, &[g, MALON_LEFT]), "{g} once she has left");
+        }
+        assert_eq!(talk(&b, &GUIDES), gift);
+        assert_eq!(talk(&b, &[MALON_LEFT]), talk(&a, &[MALON_LEFT]));
     }
 
     #[test]

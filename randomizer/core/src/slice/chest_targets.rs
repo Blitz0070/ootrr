@@ -124,7 +124,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if stripped {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
-        if pl.rewards.trade_items {
+        if pl.rewards.trade {
             crate::open_world::trade_shuffle::fit_actors(d, item, locs.len(), &mut acts);
         }
         if crate::slice::data::loose() && acts.len() != locs.len() {

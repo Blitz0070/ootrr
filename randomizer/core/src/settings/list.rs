@@ -4,11 +4,14 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// Setting numbers and ids that are gone. An old settings string or file that carries one
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
-/// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates.
-pub const RETIRED: [(u16, &str); 11] = [
+/// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
+/// ins gave one extra item, the trade items stayed) turns 171 on instead
+/// (crate::open_world::trade_shuffle::merge_old).
+pub const RETIRED: [(u16, &str); 12] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
+    crate::open_world::trade_shuffle::OLD,
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -541,15 +544,9 @@ pub fn build() -> Schema {
             .when("shuffle_rewards", "supported"),
     );
     s.push(
-        Setting::toggle(53, "shuffle_trade_checks", "shuffle", "Adult trade quest checks", false)
-            .tip("Each of the ten adult trade quest hand ins also gives one shuffled item the first time. The trade items themselves stay in their vanilla order.")
+        Setting::toggle(171, "adult_trade_shuffle", "shuffle", "Adult trade quest checks", false)
+            .tip("The ten adult trade items (Pocket Cucco to Claim Check) can be anywhere and the ten trade hand ins give only their shuffled item. There is no Pocket Egg: Anju's first gift is in the pool as the Pocket Cucco. You keep every trade item you find and hand any of them over whenever you like. Press A again on the menu's trade slot, or show a trade item where nobody takes it, to put the next one you hold on the item button.")
             .when("shuffle_rewards", "supported"),
-    );
-    s.push(
-        Setting::toggle(171, "adult_trade_shuffle", "shuffle", "Shuffle adult trade items", false)
-            .tip("The ten adult trade items (Pocket Cucco to Claim Check) can be anywhere and the ten trade hand ins give only their shuffled item. There is no Pocket Egg: Anju's first gift is in the pool as the Pocket Cucco. You keep every trade item you find and hand any of them over whenever you like. Press A again on the menu's trade slot, or show a trade item where nobody takes it, to put the next one you hold on the item button. Each age sees its own trade items in the slot, and the child switches between the Weird Egg, the cucco and Zelda's Letter the same way.")
-            .when("shuffle_rewards", "supported")
-            .when_on("shuffle_trade_checks"),
     );
     s.push(
         Setting::toggle(65, "shuffle_cows", "shuffle", "Link's House and Gerudo Valley cows", false)

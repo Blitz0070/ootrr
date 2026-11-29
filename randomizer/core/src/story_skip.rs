@@ -1893,8 +1893,8 @@ pub fn stage_sun_give(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Pat
 }
 
 /// The winning spin still plays the pot's Heart Piece scene (cut by patch_goron_pot_scene to
-/// the roulette and the camera reset, which stop the pot and end its spin; without them the pot
-/// kept spinning, ignored bombs and the HUD never came back). After the scene, the placed item
+/// the roulette, the prize drop and the camera reset, which stop the pot and end its spin; without
+/// them the pot kept spinning, ignored bombs and the HUD never came back). After the scene, the placed item
 /// is given once, while the drop flag is still unset.
 pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     use crate::bfevfl::Case;
@@ -1928,9 +1928,10 @@ pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     set_next(&mut f.events[scene].kind, check)
 }
 
-/// Cuts the Heart Piece out of the pot's win scene: the roulette (which stops the pot on its face
-/// and resets its prize holder) runs straight into the after-drop camera reset, so the pot never
-/// lets the vanilla Heart Piece out of its holder slot.
+/// Cuts the Heart Piece out of the pot's win scene: the pot still drops its prizes, which lets the
+/// Heart Piece out of its holder slot, then the Heart Piece deletes itself and the scene goes
+/// straight to the after-drop camera reset. Without the drop the pot kept the win's prizes: it
+/// played the normal roulette right after and dropped them, vanilla Heart Piece included.
 pub fn patch_goron_pot_scene(b: &mut Bf) -> Res<()> {
     use crate::flow_extra::goron_pot as pot;
     let f: &mut Flow = flow_mut(b, pot::SCENE)?;
@@ -1944,13 +1945,20 @@ pub fn patch_goron_pot_scene(b: &mut Bf) -> Res<()> {
     let roulette: usize = sub(f, "RoulettePot")?;
     let after: usize = sub(f, "AfterDrop")?;
     let to: u16 = idx(after)?;
-    if next_of(&f.events[roulette].kind) == Some(to) {
-        return Err(Error::Msg(format!("goron pot: {} was already patched", pot::SCENE)));
+    guard(f, "OOTRRPot")?;
+    // The roulette leads to a fork of the prize drop and a camera reset, whose join leads to the
+    // Heart Piece's own part of the scene.
+    let drop: usize = next_of(&f.events[roulette].kind).map(usize::from).unwrap_or(usize::from(NONE));
+    let join: usize = match f.events.get(drop).map(|e| &e.kind) {
+        Some(Kind::Fork { join, forks }) if forks.iter().any(|&i| action(f, usize::from(i)).as_deref() == Some(pot::DROP_PRIZE)) => usize::from(*join),
+        _ => return Err(Error::Msg(format!("goron pot: {} no longer drops the prizes after the roulette", pot::SCENE))),
+    };
+    if next_of(&f.events[join].kind).map(usize::from).and_then(|i| action(f, i)).as_deref() != Some(pot::HEART_WARP) {
+        return Err(Error::Msg(format!("goron pot: {} no longer moves the Heart Piece after the drop", pot::SCENE)));
     }
-    if !(0..f.events.len()).any(|i| action(f, i).as_deref() == Some(pot::DROP_PRIZE)) {
-        return Err(Error::Msg(format!("goron pot: {} no longer drops the Heart Piece", pot::SCENE)));
-    }
-    set_next(&mut f.events[roulette].kind, to)?;
+    let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, pot::HEART, pot::DELETE)?;
+    let gone: u16 = chain(f, "OOTRRPotHeart", vec![Kind::Action { next: NONE, actor: a, act: x, params: None }], to)?;
+    set_next(&mut f.events[join].kind, gone)?;
     set_next(&mut f.events[after].kind, NONE)
 }
 
@@ -2590,7 +2598,7 @@ mod tests {
     }
 
     #[test]
-    fn the_goron_pot_scene_keeps_the_roulette_but_never_drops_the_heart_piece() {
+    fn the_goron_pot_scene_drops_its_prizes_and_deletes_the_heart_piece() {
         use crate::flow_extra::goron_pot as pot;
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
@@ -2618,8 +2626,17 @@ mod tests {
         let sub = |i: usize, entry: &str| matches!(&f.events[i].kind, Kind::Sub { flow, entry: e, .. } if flow == pot::ROULETTE_FLOW && e == entry);
         assert!(runs(&|i| sub(i, "RoulettePot")));
         assert!(runs(&|i| sub(i, "AfterDrop")));
-        assert!(!runs(&|i| action(f, i).as_deref() == Some(pot::DROP_PRIZE)));
-        assert!(!runs(&|i| action(f, i).is_some_and(|a| a.starts_with("Obj_Heart_Piece."))));
+        // The prizes drop (else the pot plays again and drops them, Heart Piece included), then the
+        // Heart Piece only deletes itself, before the camera reset that ends the scene.
+        assert!(runs(&|i| action(f, i).as_deref() == Some(pot::DROP_PRIZE)));
+        let heart: Vec<usize> = (0..f.events.len()).filter(|&i| seen[i] && action(f, i).is_some_and(|a| a.starts_with("Obj_Heart_Piece."))).collect();
+        let [gone] = heart.as_slice() else { panic!("{heart:?}") };
+        assert_eq!(action(f, *gone).as_deref(), Some("Obj_Heart_Piece.EventTriggerDeleteSelf"));
+        let join: usize = (0..f.events.len()).find(|&i| seen[i] && matches!(&f.events[i].kind, Kind::Join { next } if usize::from(*next) == *gone)).unwrap();
+        let fork = f.events.iter().find_map(|e| match &e.kind { Kind::Fork { join: j, forks } if usize::from(*j) == join => Some(forks.clone()), _ => None }).unwrap();
+        assert!(fork.iter().any(|&i| action(f, usize::from(i)).as_deref() == Some(pot::DROP_PRIZE)), "the Heart Piece goes before the drop ends");
+        let end: usize = usize::from(next_of(&f.events[*gone].kind).unwrap());
+        assert!(sub(end, "AfterDrop") && next_of(&f.events[end].kind) == Some(NONE));
         let mut again: Bf = b.clone();
         assert!(patch_goron_pot_scene(&mut again).is_err());
     }

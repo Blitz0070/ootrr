@@ -688,7 +688,6 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_treasure_reward"),
             Entry::Plain("shuffle_potion_shop"),
             Entry::Plain("shuffle_weird_egg"),
-            Entry::Plain("shuffle_trade_checks"),
             Entry::Plain("adult_trade_shuffle"),
             Entry::View(&COWS),
             Entry::Plain("shuffle_frog_songs"),

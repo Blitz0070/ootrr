@@ -50,7 +50,7 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
     let d: Data = Data::load()?;
     let (changes, _, _): (Vec<Change>, usize, Vec<String>) = plan(&d, cs, o)?;
     let mut rs: BM<String, Vec<Req>> = BM::new();
-    for c in changes.iter().filter(|c| crate::flow_extra::trade::plain(c)) {
+    for c in changes.iter().filter(|c| crate::flow_extra::plain(c)) {
         rs.entry(c.file.clone()).or_default().push(Req {
             index: c.index,
             event: c.event.clone(),

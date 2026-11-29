@@ -20,9 +20,10 @@
 //!
 //! This covers the NPC gifts that hold the item up (slice::flow_rules::holds_up) and the reward
 //! scenes the story skips turn into the standard item get (story_skip::item_get, Sheik's songs
-//! included through the song triggers), for a placed item or the scene's own. The Great Fairies give
-//! with their own routine and Requiem keeps its scene's window, so the NPC gift rule covers them. The seed build writes the pickup packs
-//! all of those can hand out.
+//! included through the song triggers), for a placed item or the scene's own, and the checks with no
+//! NPC gift that use the same item get (LH Sun, the Goron City pot). The Great Fairies give with
+//! their own routine, which the NPC gift rule covers too. The seed build writes the pickup packs all
+//! of those can hand out.
 
 use std::sync::OnceLock;
 
@@ -238,7 +239,7 @@ pub fn sale_events(d: &Data, flows: &[crate::flow_locations::Choice], scrubs: &[
         let Some(l) = d.flow.by_name(&c.location) else {
             continue;
         };
-        for e in l.edits.iter().filter(|e| e.role == "grant") {
+        for e in l.edits.iter().filter(|e| e.role == "grant" || e.role == "offer") {
             for file in std::iter::once(&e.file).chain(e.also.iter()) {
                 out.push((file.clone(), e.index, e.event.clone()));
             }
@@ -292,19 +293,50 @@ pub fn stage_sales(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::
     Ok(())
 }
 
+/// The flow of Medigoron's sale and its question whether the pouch has room (0 sells, 1 asks
+/// again, 2 refuses). Only his sale reaches it.
+pub const SHOP: &str = "SimpleShop";
+pub const ROOM: (usize, &str) = (15, "Event120");
+const FITS: &str = "EventQueryCanAddToPorch";
+
+/// Whether Medigoron sells a song or an Ocarina.
+pub fn offered(d: &Data, seed: &SeedFile) -> bool {
+    seed.placements.get(crate::flow_extra::MEDIGORON).is_some_and(|i| !forms_in(d, i).is_empty())
+}
+
+/// Medigoron sells a song or an Ocarina whatever the pouch answers about its pickup actor. Neither
+/// needs room and he sells only once, while a refusal would keep the check out of reach.
+pub fn patch_room(f: &mut Flow) -> Res<()> {
+    let bad = || Error::Format("ocarina: Medigoron's sale no longer asks for pouch room, the game files differ");
+    let (actor, query, sell): (u16, u16, u16) = match f.events.get(ROOM.0) {
+        Some(crate::bfevfl::Event { name, kind: Kind::Switch { actor, query, cases, .. } }) if name == ROOM.1 => {
+            (*actor, *query, cases.iter().find(|c| c.val == 0).map(|c| c.ev).ok_or_else(bad)?)
+        }
+        _ => return Err(bad()),
+    };
+    if f.actors.get(usize::from(actor)).and_then(|a| a.queries.get(usize::from(query))).is_none_or(|q| q != FITS) {
+        return Err(bad());
+    }
+    if let Kind::Switch { cases, .. } = &mut f.events[ROOM.0].kind {
+        cases.iter_mut().for_each(|c| c.ev = sell);
+    }
+    Ok(())
+}
+
+pub fn stage_room(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, SHOP, |b| patch_room(b.flows.first_mut().ok_or(Error::Format("ocarina: SimpleShop holds no flow"))?))
+}
+
 fn forms_in(d: &Data, item: &str) -> Vec<String> {
     d.item(item).map(|i| i.actor.iter().chain(i.tiers.iter()).filter(|a| no_anim(a)).cloned().collect()).unwrap_or_default()
 }
 
-/// The reward scenes the story skips turn into the standard item get (story_skip), which holds the
-/// item up whatever the check holds.
+/// The checks given through the standard item get (story_skip::item_get), which holds the item up
+/// whatever the check holds: the reward scenes the story skips cut, LH Sun and the Goron City pot.
+/// A check missing here hands out a pickup actor whose pack is not built: Link reaches up for
+/// nothing until the game crashes (a Song of Time at the Goron City pot).
 pub fn scene_locs() -> Vec<String> {
-    let mut out: Vec<String> = vec![crate::lacs_key::LOC.to_string(), crate::slice::flow_rules::SARIA.to_string(), crate::story_skip::RAURU_LOC.to_string(), crate::story_skip::REQUIEM_LOC.to_string()];
-    out.extend(crate::story_skip::REWARD_SCENES.iter().map(|x| x.0.to_string()));
-    for t in &crate::story_skip::SONG_TRIGGERS {
-        out.push(t.loc.to_string());
-        out.extend(t.also.iter().map(|x| x.to_string()));
-    }
+    let mut out: Vec<String> = crate::story_skip::item_get_checks(true, true, true).into_iter().map(|l| l.to_string()).collect();
     out.sort();
     out.dedup();
     out
@@ -386,8 +418,11 @@ mod tests {
         assert_eq!(tier_of("Obj_Ocarina_TimeLand"), Some("Item_Ocarina_Time"));
         assert!(equip_key("Item_Melody_ForestMinuet").is_none() && equip_key("Item_Ocarina_Time") == Some(EQUIP));
         let scenes: Vec<String> = scene_locs();
-        for l in ["LW Gift from Saria", "Song from Impa", "ToT Reward from Rauru", "Sheik in Forest", "Queen Gohma"] {
+        for l in ["LW Gift from Saria", "Song from Impa", "ToT Reward from Rauru", "Sheik in Forest", "Queen Gohma", "LH Sun", "GC Pot Freestanding PoH"] {
             assert!(scenes.iter().any(|x| x == l), "{l}");
+        }
+        for l in crate::story_skip::item_get_checks(true, true, true) {
+            assert!(scenes.iter().any(|x| x == l), "{l} is given through the item get, but the pickups it hands out are not built");
         }
         assert!(scenes.iter().any(|l| l.starts_with("Sheik")), "{scenes:?}");
         assert_eq!(crate::slice::flow_pool::dest_form(&d, "Ocarina", "Kak Anju as Child", "Item_Ocarina_Fairy".to_string()), "Obj_Ocarina_Fairy");
@@ -426,6 +461,119 @@ mod tests {
         };
         assert!(gives("Item_Hookshot"), "the song skip does not hand out the placed Hookshot");
         assert!(!gives("Item_Ocarina_Time"), "the song skip still hands out the vanilla Ocarina");
+        let _ = std::fs::remove_dir_all(&load);
+    }
+
+    const SALE: &str = "Npc_Goron_Medigoron_Adult";
+
+    fn text<'a>(c: &'a Cont, k: &str) -> Option<&'a str> {
+        match c.get(k) {
+            Some(Val::Str(s) | Val::Actor(s, _)) => Some(s.as_str()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn medigoron_sells_the_pickup_actor_but_creates_no_pickup_as_his_display_model() {
+        use std::collections::{BTreeMap, BTreeSet};
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", root.display());
+            return;
+        }
+        let loc: &str = crate::flow_extra::MEDIGORON;
+        let d: Data = Data::load().unwrap();
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let o = crate::flow_locations::Opts::default();
+        let flow = |rf: &mut crate::romfs::Romfs, st: &crate::flow_locations::Stage| -> Flow {
+            let z: &[u8] = &st.files.iter().find(|f| f.path.contains(SALE)).unwrap().z;
+            crate::bfevfl::Bf::parse(&rf.zs.decompress(z).unwrap()).unwrap().flows.remove(0)
+        };
+        let sales = |f: &Flow| -> Vec<(String, String)> {
+            let sale = |e: &crate::bfevfl::Event| match &e.kind {
+                Kind::Sub { flow, params: Some(c), .. } if flow == SHOP => Some((text(c, "ActorName")?.to_string(), text(c, "DisplayItemActor")?.to_string())),
+                _ => None,
+            };
+            f.events.iter().filter_map(sale).collect()
+        };
+        // Plain sales: a song, a fixed Ocarina tier, and an item Link can hold up as it is.
+        for (item, model) in [("Obj_Melody_TimeSong", "Item_Melody_TimeSong"), ("Obj_Ocarina_Fairy", "Item_Ocarina_Fairy"), ("Item_Longshot", "Item_Longshot")] {
+            let cs = [crate::flow_locations::Choice { location: loc.to_string(), item: item.to_string() }];
+            let st = crate::flow_locations::stage_merged(&mut rf, &d.flow, &cs, &[], &BTreeMap::new(), &o).unwrap();
+            let f: Flow = flow(&mut rf, &st);
+            assert_eq!(sales(&f), [(item.to_string(), model.to_string())]);
+            assert!(f.actors.iter().any(|a| a.name == model), "{item}: {model} is not an actor of the event");
+            assert!(!f.actors.iter().any(|a| is_form(&a.name)), "{item}: the event creates a pickup");
+            assert_eq!(sale_events(&d, &cs, &[]).len(), usize::from(item.contains("Ocarina")), "{item}");
+        }
+        // A tiered Ocarina sells each tier's pickup actor.
+        let m: BTreeMap<String, String> = BTreeMap::from([(loc.to_string(), FAMILY.to_string())]);
+        let s: SeedFile = SeedFile::new("t", &crate::settings::Settings::default(), &d.scan.game, m).unwrap();
+        assert!(offered(&d, &s) && spots(&d, &s).iter().any(|x| x.0 == loc));
+        let w: BTreeMap<String, &'static str> = BTreeMap::from([(loc.to_string(), FAMILY)]);
+        let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&d, &s, &BTreeSet::new(), &w).into_iter().filter(|g| g.file.contains(SALE)).collect();
+        assert_eq!(gs.len(), 1);
+        let st = crate::flow_locations::stage_merged(&mut rf, &d.flow, &[], &gs, &w, &o).unwrap();
+        let f: Flow = flow(&mut rf, &st);
+        let mut sold: Vec<(String, String)> = sales(&f);
+        sold.sort();
+        let want: Vec<(String, String)> = OCARINAS.iter().map(|a| (shown(a).unwrap(), a.to_string())).collect();
+        assert_eq!(sold, want);
+        assert!(!f.actors.iter().any(|a| is_form(&a.name)), "the event creates a pickup");
+        // The pouch room question sells on every answer.
+        let mut shop: Flow = crate::bfevfl::Bf::parse(&rf.read_zs("Event/EventFlow/SimpleShop.bfevfl.zs").unwrap()).unwrap().flows.remove(0);
+        patch_room(&mut shop).unwrap();
+        let Kind::Switch { cases, .. } = &shop.events[ROOM.0].kind else { panic!() };
+        assert_eq!(cases.iter().map(|c| (c.val, c.ev)).collect::<Vec<_>>(), [(0, 18), (1, 18), (2, 18)]);
+    }
+
+    /// The pot and the sun have no flow edits of their own, so only scene_locs covers them. A Song
+    /// of Time at the pot was handed out as Obj_Melody_TimeSong with no such actor in the mod, and
+    /// Link held up nothing until the game crashed.
+    #[test]
+    fn a_song_at_the_goron_pot_the_sun_or_medigoron_has_its_pickup_built() {
+        use crate::flow_extra::{goron_pot, sun};
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", root.display());
+            return;
+        }
+        let d: Data = Data::load().unwrap();
+        let mut s: crate::settings::Settings = crate::settings::Settings::default();
+        s.set("shuffle_songs", crate::settings::Value::Str("anywhere".to_string())).unwrap();
+        s.set(crate::flow_extra::MERCHANTS_SETTING, crate::settings::Value::Str("no_beans".to_string())).unwrap();
+        let spots: [(&str, &str, &str, &str); 3] = [
+            (goron_pot::LOC, goron_pot::FLOW, "Song of Time", "Item_Melody_TimeSong"),
+            (sun::LOC, sun::FLOW, "Song of Storms", "Item_Melody_StormSong"),
+            (crate::flow_extra::MEDIGORON, SALE, "Suns Song", "Item_Melody_SunSong"),
+        ];
+        let mut g = crate::slice::generate::generate_data(&d, &s, "songs at the pot and the sun", &crate::slice::GenOpts::default()).unwrap();
+        // Trade each song with the spot's item; only the build is tested here.
+        let p = &mut g.seed_file.placements;
+        for (loc, _, song, _) in spots {
+            let at: String = p.iter().find(|(_, i)| i.as_str() == song).map(|(l, _)| l.clone()).unwrap();
+            let there: String = p[loc].clone();
+            p.insert(at, there);
+            p.insert(loc.to_string(), song.to_string());
+        }
+        let load: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_pot_song_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&load);
+        let b = crate::slice::edit::build(&g.seed_file, &root, &load, "pot song").unwrap();
+        let romfs: std::path::PathBuf = b.root.join("romfs");
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
+        let file = |p: &str| -> Vec<u8> { std::fs::read(p.split('/').fold(romfs.clone(), |x, s| x.join(s))).unwrap_or_else(|e| panic!("{p}: {e}")) };
+        let rows = crate::byml::Byml::parse(&rf.zs.decompress(&file(crate::pickup_pack::rows::POUCH_INFO)).unwrap()).unwrap();
+        for (loc, flow, _, item) in spots {
+            let form: String = shown(item).unwrap();
+            let bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&file(&format!("Event/EventFlow/{flow}.bfevfl.zs"))).unwrap()).unwrap();
+            let gives: bool = bf.flows.iter().flat_map(|f| f.events.iter()).any(|e| matches!(&e.kind, Kind::Sub { flow, params: Some(c), .. } if (flow == crate::story_skip::ITEM_GET.0 || flow == SHOP) && c.get("ActorName") == Some(&Val::Str(form.clone()))));
+            assert!(gives, "{loc} does not hand out {form}");
+            assert!(!file(&crate::pickup_pack::pack_of(&form)).is_empty(), "{form} has no pack");
+            assert!(rows.root.as_arr().unwrap().iter().any(|r| crate::pickup_pack::rows::id(r) == Some(form.as_str())), "{form} has no pouch row");
+        }
+        let shop = crate::bfevfl::Bf::parse(&rf.zs.decompress(&file("Event/EventFlow/SimpleShop.bfevfl.zs")).unwrap()).unwrap();
+        let Kind::Switch { cases, .. } = &shop.flows[0].events[ROOM.0].kind else { panic!() };
+        assert!(cases.iter().all(|c| c.ev == cases[0].ev), "Medigoron can refuse the song: {cases:?}");
         let _ = std::fs::remove_dir_all(&load);
     }
 

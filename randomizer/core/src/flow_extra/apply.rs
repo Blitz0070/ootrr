@@ -26,11 +26,6 @@ pub fn ops_for(changes: &[Change]) -> Res<BM<String, Vec<Op>>> {
             continue;
         }
         seen.push(&c.location);
-        // Adult trade shuffle replaces a trade spot's gifts like any NPC gift (role grant): its
-        // clone edit is for the unshuffled chain only.
-        if crate::flow_extra::trade::is(&c.location) && c.role != crate::flow_extra::trade::ROLE {
-            continue;
-        }
         let Some(s) = x.by_name(&c.location) else {
             continue;
         };
@@ -53,7 +48,7 @@ pub fn wrapped_ops(wrapped: &BM<String, &'static str>) -> Res<BM<String, Vec<Op>
             continue;
         };
         let first: &str = crate::progressive::tiers(family)?.first().copied().ok_or(E::Format("flow extra: a progressive family has no tiers"))?;
-        for o in s.ops.iter().filter(|o| !matches!(o.how, How::Once(_) | How::Clone { .. })) {
+        for o in s.ops.iter().filter(|o| !matches!(o.how, How::Once(_))) {
             let b: Op = o.bind(first);
             let list: &mut Vec<Op> = out.entry(o.file.clone()).or_default();
             if !list.contains(&b) {

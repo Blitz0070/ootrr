@@ -368,7 +368,8 @@ fn with_param(k: &Kind, param: &str, value: &str) -> Res<Kind> {
 
 /// The parameters of one give that name the item it hands out. A shop call names both the sold
 /// actor and its display model (SimpleShop's ActorName and DisplayItemActor, as at GC Medigoron).
-const ITEM_PARAMS: [&str; 2] = ["ActorName", "DisplayItemActor"];
+const ITEM_PARAMS: [&str; 2] = ["ActorName", MODEL];
+const MODEL: &str = "DisplayItemActor";
 
 /// with_param for a tier's give: the other item parameter follows the tier too when it named the
 /// same item or any of `chain` (the family's tiers and their forms), so a sale wrapped on its
@@ -430,6 +431,10 @@ fn wrap_with(f: &mut Flow, index: usize, event: &str, param: &str, family: &str,
     let mut gives: Vec<u16> = Vec::new();
     for (k, (x, tier)) in t.iter().zip(tiers_of).enumerate() {
         let mut give: Kind = with_item(&base, param, x, &named)?;
+        // Only the sold actor is the pickup form; the display model stays the tier item.
+        if x != tier && give.params().is_some_and(|c| c.get(MODEL).is_some()) {
+            give = with_param(&give, MODEL, tier)?;
+        }
         let then: Option<u16> = next_of(&give);
         // A pickup actor handed out in place of a tier with no animation (crate::ocarina_hold) is
         // followed by the tier item added like Saria's gift.

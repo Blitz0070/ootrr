@@ -69,10 +69,10 @@ pub const PINS: [(&str, u32); 4] = [
 ];
 const BOOL_QUERIES: [&str; 2] = ["EventQueryIsGameDataBoolExp", "EventQueryIsGameDataBool"];
 
-const CONDS: &str = "ConditionalSchedule";
+pub const CONDS: &str = "ConditionalSchedule";
 const DEFAULT: &str = "DefaultSchedule";
-const FLAG: &str = "ConditionFlag";
-const REVERSE: &str = "IsReverseCondition";
+pub const FLAG: &str = "ConditionFlag";
+pub const REVERSE: &str = "IsReverseCondition";
 const ACTION: &str = "ActionSchedule";
 
 const BLOCKER_INIT: &str = "InitTalk_Blocker";
@@ -255,7 +255,7 @@ pub fn mido_flow(b: &mut Bf) -> Res<(usize, usize, usize)> {
     Ok((steps.len(), blockers.len(), opens))
 }
 
-fn stage_plain(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, path: &str, edit: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
+pub fn stage_plain(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, path: &str, edit: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
     if let Some(o) = late.iter_mut().find(|o| o.path == path) {
         let b: Vec<u8> = edit(&o.z)?;
         o.new = b.len();

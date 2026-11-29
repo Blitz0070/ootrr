@@ -79,10 +79,9 @@ pub fn is_song(actor: &str) -> bool {
 pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
     let name: &str = &w.locs[l].name;
     let item: &str = &w.items.names[it];
-    // The adult trade sequence is not shuffled: its spots clone their chain event, and a trade
-    // quest item shares the menu slot with the chain. With adult trade shuffle every trade item is
-    // a plain item (crate::open_world::trade_shuffle).
-    if !p.rewards.trade_items && crate::flow_extra::trade::is(name) && d.item(item).and_then(|i| i.actor.as_deref()).is_some_and(crate::flow_extra::trade::chain) && d.vanilla_of(name) != Some(item) {
+    // Without the adult trade quest checks the trade sequence is the game's: no trade quest item
+    // may take another's place in it.
+    if !p.rewards.trade && crate::flow_extra::trade::is(name) && d.item(item).and_then(|i| i.actor.as_deref()).is_some_and(crate::flow_extra::trade::chain) && d.vanilla_of(name) != Some(item) {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
@@ -305,7 +304,7 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
     let pooled: Placement = restore_upgrades(&w, d, &vanilla, &pk.free, &|it: ItemId, l: LocId| allowed(d, &w, &p, it, l));
     let (mut base, gone): (Placement, Vec<String>) = crate::start_items::pool::base(d, &w, &p, &pooled, &pk.free)?;
     p.notes.extend(gone);
-    if p.rewards.trade_items {
+    if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, &w, &pk.free, &mut base)?;
         p.notes.extend(n);
     }

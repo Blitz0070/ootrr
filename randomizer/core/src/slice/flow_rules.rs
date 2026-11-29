@@ -167,9 +167,9 @@ pub const WINDOW: [&str; 3] = ["PouchSystemActor.EventTriggerAddOrRemovePouchCon
 /// Whether the location's gift has Link hold the item up (Dm_SY_GetInEvent :Item_Position plays
 /// Rotate_GetDemo on the item). Items with no animation of their own (the Ocarinas and the
 /// songs) are handed out there as their pickup actor (crate::ocarina_hold). The menu scrubs sell through the one
-/// time scrub sale, which holds it up too.
+/// time scrub sale, which holds it up too, and so does Medigoron's sale (role offer).
 pub fn holds_up(l: &Loc) -> bool {
-    l.cat == "scrub_menu" || l.edits.iter().any(|e| e.role == "grant" && !WINDOW.contains(&e.via.as_str()))
+    l.cat == "scrub_menu" || l.edits.iter().any(|e| (e.role == "grant" || e.role == "offer") && !WINDOW.contains(&e.via.as_str()))
 }
 
 pub fn allows(d: &Data, name: &str, i: &Item) -> bool {
@@ -242,6 +242,9 @@ mod tests {
         }
         assert!(allows(&d, DARUNIA, ocarina) && allows(&d, SARIA, ocarina));
         assert!(!holds_up(d.flow.by_name(SARIA).unwrap()));
+        // Medigoron's sale runs GetInEventItemSwordMedigoron, which holds the item up.
+        assert!(holds_up(d.flow.by_name("GC Medigoron").unwrap()));
+        assert_eq!(crate::slice::flow_pool::dest_form(&d, "Minuet of Forest", "GC Medigoron", "Item_Melody_ForestMinuet".to_string()), "Obj_Melody_ForestMinuet");
     }
 
     #[test]

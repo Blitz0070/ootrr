@@ -1,9 +1,19 @@
-//! Adult trade shuffle (setting `adult_trade_shuffle`, Ship of Harkinian style): every adult trade
-//! item is its own item, found anywhere, kept until its NPC takes it. Design and the dump findings
-//! behind it: docs/adult-trade-shuffle.md.
+//! The trade items: the slot they share (every seed) and the adult trade quest checks (setting
+//! `adult_trade_shuffle`, Ship of Harkinian style), where every adult trade item is its own item,
+//! found anywhere, kept until its NPC takes it. Design and the dump findings behind it:
+//! docs/adult-trade-shuffle.md.
+//!
+//! In every seed each age sees its own trade items in the slot and switches between the held ones
+//! (parking, the era change, the item menu, showing one to nobody and the egg hatches, below). With
+//! the checks off the adult trade chain is the game's, one item at a time, so an adult has nothing
+//! to switch to: nothing settles, the NPCs keep their own gifts and step requests, and only a child
+//! parks adult trade items. An adult never does on a get: an NPC may give the next item before he
+//! takes the last, and his flow would not bring it back out.
+//!
+//! With the adult trade quest checks on:
 //!
 //! - The ten trade spots give only their shuffled item: crate::flow_locations::plan replaces their
-//!   chain gifts like any NPC gift (Opts::trades) instead of cloning them.
+//!   chain gifts like any NPC gift.
 //! - The hand ins are item driven and run at any quest step (checked with the flow simulator), but
 //!   Grog and Fado stand only at some steps, Anju offers her first gift only at Ready, and
 //!   Biggoron's sword would end the quest. So the quest step goes by the trade item that is out
@@ -46,6 +56,11 @@ use crate::staging::Out;
 use crate::world::{LocId, Placement, World};
 
 pub const SETTING: &str = "adult_trade_shuffle";
+pub const NUM: u16 = 171;
+/// The retired setting the checks were on before: each hand in gave one extra item and the trade
+/// items stayed in their chain, unless [`SETTING`], then a setting under it, was on too.
+pub const OLD: (u16, &str) = (53, "shuffle_trade_checks");
+pub const MERGED: &str = "Adult trade quest checks now always shuffle the adult trade items";
 pub const LOGIC: (&str, &str) = ("adult_trade_shuffle", "true");
 
 pub const QUEST: &str = "SubEvent_GetSwordBigGoron";
@@ -156,6 +171,27 @@ pub const POUCH_UI: &str = "UI/Pouch/PouchTable/PouchTable.game__ui__PouchTable.
 pub const TRADE_BUTTON: &str = "Pa_ItemIcon_23";
 
 pub const NOTE: &str = "Adult trade shuffle: the ten adult trade items, Pocket Cucco to Claim Check, are shuffled and the ten trade hand ins give only their shuffled item (Anju's first gift is in the pool as the Pocket Cucco, there is no Pocket Egg). Every trade item you find stays until its NPC takes it, so you can hand them over in any order. The quest follows the trade item you picked (Grog and Fado stand for it, swapping as soon as you unpause, and every trade NPC talks to it), and only the trade item you picked shows in the menu, the L/R list and on the item button. To switch, press A on the menu's trade slot again, or show the trade item where nobody takes it: the next one you hold comes up. Each age sees its own trade items: as a child the slot holds the Weird Egg, the cucco and Zelda's Letter (switched the same way) and the adult trade items wait for adult Link.";
+
+/// Moves a settings string or file that still has [`OLD`] (its value) to [`SETTING`], which only
+/// counted while OLD was on.
+pub fn merge_old(v: &mut crate::settings::Vals, old: Option<bool>, warn: &mut Vec<String>) {
+    use crate::settings::Value;
+    let Some(on) = old else { return };
+    if on && v.get(SETTING) != Some(&Value::Bool(true)) {
+        warn.push(MERGED.to_string());
+    }
+    v.insert(SETTING.to_string(), Value::Bool(on));
+}
+
+/// Refuses a seed made while [`OLD`] gave extra items: `settings` is the settings string it was
+/// made with. Its trade items are placed nowhere, so with today's hand ins it could not be won.
+/// Seeds made with both settings on are the same as today's.
+pub fn refuse_old(settings: &str) -> Res<()> {
+    match crate::settings::Schema::writes(settings, [OLD.0, NUM]) {
+        Some([true, false]) => Err(Error::Format("this seed was made with the old adult trade quest checks, which gave extra items and left the trade items in their chain. That mode is gone, generate the seed again with this build")),
+        _ => Ok(()),
+    }
+}
 
 const PROGRESS: &str = "EventExecuteProgressChallengeStep";
 const ROLLBACK: &str = "EventExecuteRollbackChallengeStep";
@@ -434,9 +470,10 @@ fn turn(f: &mut Flow, g: &Group, end: u16) -> Res<u16> {
 }
 
 /// Appends the button switch and returns its first event, ending at `then`: Link's own trade
-/// items take turns ([`turn`]): the adult's, followed by a settle, or the child's.
-pub fn cycle(f: &mut Flow, then: u16) -> Res<u16> {
-    let end: u16 = settle(f, then)?;
+/// items take turns ([`turn`]): the adult's, followed by a settle with the checks on, or the
+/// child's.
+pub fn cycle(f: &mut Flow, checks: bool, then: u16) -> Res<u16> {
+    let end: u16 = if checks { settle(f, then)? } else { then };
     let adult: u16 = turn(f, &ADULT, end)?;
     let kid: u16 = turn(f, &CHILD, then)?;
     ask(f, PLAYER, "EventQueryPlayerIsChild", None, kid, adult)
@@ -559,11 +596,7 @@ pub fn npc_bf(b: &mut Bf, flow: &str) -> Res<usize> {
 }
 
 /// ShowItem:EntryPoint0 ends with the button switch.
-pub fn show(b: &mut Bf) -> Res<()> {
-    show_with(b, false)
-}
-
-fn show_with(b: &mut Bf, kids_only: bool) -> Res<()> {
+pub fn show(b: &mut Bf, checks: bool) -> Res<()> {
     let f: &mut Flow = crate::open_world::guard::flow_mut(b, SHOW_FLOW)?;
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
         return Err(Error::Format("trade shuffle: ShowItem is already patched"));
@@ -596,67 +629,18 @@ fn show_with(b: &mut Bf, kids_only: bool) -> Res<()> {
     };
     let end: usize = *end;
     let stop: u16 = wait(f, NONE)?;
-    let first: u16 = if kids_only {
-        let kid: u16 = turn(f, &CHILD, stop)?;
-        ask(f, PLAYER, "EventQueryPlayerIsChild", None, kid, stop)?
-    } else {
-        cycle(f, stop)?
-    };
+    let first: u16 = cycle(f, checks, stop)?;
     if let Kind::Sub { next, .. } = &mut f.events[end].kind {
         *next = first;
     }
     Ok(())
 }
 
-/// The child switch alone (no adult trade shuffle): showing a child trade item where nobody takes
-/// it puts the next held one on the child's button; an adult's show stays the game's.
-pub fn show_kid(b: &mut Bf) -> Res<()> {
-    show_with(b, true)
-}
-
-/// The child's gets alone: a new child trade item is parked while the button's own is out, at
-/// either age. Adult trade items stay the game's (one at a time, in the chain).
-pub fn get_kid(b: &mut Bf) -> Res<()> {
-    let f: &mut Flow = crate::open_world::guard::flow_mut(b, GET_FLOW)?;
-    if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
-        return Err(Error::Format("trade shuffle: GetPouchContent is already patched"));
-    }
-    let (i, name) = GET_ADD;
-    let then: u16 = match f.events.get(i) {
-        Some(Event { name: n, kind: Kind::Action { next, .. } }) if n == name => *next,
-        _ => return Err(Error::Msg(format!("trade shuffle: event {i} of GetPouchContent is not the pouch add {name}, the game files differ"))),
-    };
-    let then: u16 = if then == NONE { wait(f, NONE)? } else { then };
-    let first: u16 = park_others(f, &CHILD, then)?;
-    if let Kind::Action { next, .. } = &mut f.events[i].kind {
-        *next = first;
-    }
-    Ok(())
-}
-
-/// The child's switch between the Weird Egg, the cucco and Zelda's Letter without adult trade
-/// shuffle: the same one-out rule, the A press on the menu's trade slot and the show-to-nobody
-/// switch, the guard and Talon putting the other one on the button after their take, a parked egg
-/// coming out for its hatch, and the menu hint on the three captions.
-pub fn stage_kid(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, SHOW_FLOW, show_kid)?;
-    crate::story_skip::stage_late(rf, late, work, GET_FLOW, get_kid)?;
-    crate::story_skip::stage_late(rf, late, work, KID_QUEST, kid_hatch)?;
-    for flow in KID_NPCS {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| kid_npc_bf(b, flow).map(|_| ()))?;
-    }
-    late_plain(rf, late, work, menu::FILE, menu::patch_kid)?;
-    for l in crate::hints::languages(rf)? {
-        crate::story_skip::stage_late_file(rf, late, work, &l, text::archive_kid)?;
-    }
-    Ok(())
-}
-
 /// The item gets, right after GetPouchContent's pouch add. A child parks every adult trade item
-/// that is out, so a new one never shows in the child's slot; an adult parks a new adult trade
-/// item when the button's own is out. The child's own trade items follow the same rule with the
-/// child's button, at either age. Then a settle.
-pub fn get(b: &mut Bf) -> Res<()> {
+/// that is out, so a new one never shows in the child's slot. The child's own trade items are
+/// parked while the child's button's own is out, at either age. With the checks on, an adult does
+/// the same for a new adult trade item, and a settle follows.
+pub fn get(b: &mut Bf, checks: bool) -> Res<()> {
     let f: &mut Flow = crate::open_world::guard::flow_mut(b, GET_FLOW)?;
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
         return Err(Error::Format("trade shuffle: GetPouchContent is already patched"));
@@ -667,9 +651,9 @@ pub fn get(b: &mut Bf) -> Res<()> {
         _ => return Err(Error::Msg(format!("trade shuffle: event {i} of GetPouchContent is not the pouch add {name}, the game files differ"))),
     };
     let then: u16 = if then == NONE { wait(f, NONE)? } else { then };
-    let settled: u16 = settle(f, then)?;
+    let settled: u16 = if checks { settle(f, then)? } else { then };
     let own: u16 = park_others(f, &CHILD, settled)?;
-    let adult: u16 = park_others(f, &ADULT, own)?;
+    let adult: u16 = if checks { park_others(f, &ADULT, own)? } else { own };
     let kid: u16 = park_all(f, &ADULT, own)?;
     let first: u16 = child(f, kid, adult)?;
     if let Kind::Action { next, .. } = &mut f.events[i].kind {
@@ -751,9 +735,9 @@ pub fn kid_hatch(b: &mut Bf) -> Res<()> {
 }
 
 /// The egg hatch runs only for a held Pocket Egg and no held Pocket Cucco (else the quest flow
-/// would hand out a free Pocket Cucco); otherwise it settles instead. A parked egg comes out
-/// first, so the hatch takes it from a count of 1.
-pub fn egg(b: &mut Bf) -> Res<()> {
+/// would hand out a free Pocket Cucco); otherwise it settles instead (with the checks on). A
+/// parked egg comes out first, so the hatch takes it from a count of 1.
+pub fn egg(b: &mut Bf, checks: bool) -> Res<()> {
     let f: &mut Flow = crate::open_world::guard::flow_mut(b, QUEST)?;
     if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
         return Err(Error::Format("trade shuffle: the quest flow is already patched"));
@@ -761,7 +745,7 @@ pub fn egg(b: &mut Bf) -> Res<()> {
     let k: usize = f.entries.iter().position(|e| e.name == EGG_ENTRY).ok_or(Error::Format("trade shuffle: the quest flow has no egg hatch entry"))?;
     let hatch: u16 = f.entries[k].main;
     let stop: u16 = wait(f, NONE)?;
-    let skip: u16 = settle(f, stop)?;
+    let skip: u16 = if checks { settle(f, stop)? } else { stop };
     let out: u16 = set_count(f, ORDER[0].actor, 1, hatch)?;
     let cucco: u16 = holds(f, ORDER[1].actor, skip, out)?;
     let first: u16 = holds(f, ORDER[0].actor, cucco, skip)?;
@@ -845,25 +829,33 @@ pub fn fit_actors(d: &Data, item: &str, want: usize, acts: &mut Vec<String>) {
     }
 }
 
-/// Stages every flow edit and the menu order on top of what the build already wrote (`work`).
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -> Res<()> {
-    for flow in NPCS {
-        crate::story_skip::stage_late(rf, late, work, flow, |b| npc_bf(b, flow).map(|_| ()))?;
+/// Stages every edit on top of what the build already wrote (`work`): the slot each age has to
+/// itself and the switch between held trade items in every seed, and with the checks on what makes
+/// the NPCs, the quest, the Lost Woods and the slot's order follow the trade items.
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, checks: bool) -> Res<()> {
+    if checks {
+        for flow in NPCS {
+            crate::story_skip::stage_late(rf, late, work, flow, |b| npc_bf(b, flow).map(|_| ()))?;
+        }
     }
-    crate::story_skip::stage_late(rf, late, work, SHOW_FLOW, show)?;
-    crate::story_skip::stage_late(rf, late, work, GET_FLOW, get)?;
-    crate::story_skip::stage_late(rf, late, work, QUEST, egg)?;
+    crate::story_skip::stage_late(rf, late, work, SHOW_FLOW, |b| show(b, checks))?;
+    crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| get(b, checks))?;
+    crate::story_skip::stage_late(rf, late, work, QUEST, |b| egg(b, checks))?;
     crate::story_skip::stage_late(rf, late, work, ERA_FLOW, era)?;
     crate::story_skip::stage_late(rf, late, work, KID_QUEST, kid_hatch)?;
     for flow in KID_NPCS {
         crate::story_skip::stage_late(rf, late, work, flow, |b| kid_npc_bf(b, flow).map(|_| ()))?;
     }
-    late_plain(rf, late, work, POUCH_UI, pouch_order)?;
     late_plain(rf, late, work, menu::FILE, menu::patch)?;
-    late_plain(rf, late, work, woods::MODULE, woods::module)?;
-    crate::story_skip::stage_late_file(rf, late, work, woods::MAP, woods::map)?;
+    if checks {
+        late_plain(rf, late, work, POUCH_UI, pouch_order)?;
+        late_plain(rf, late, work, woods::MODULE, woods::module)?;
+        crate::story_skip::stage_late_file(rf, late, work, woods::MAP, woods::map)?;
+    }
     for l in crate::hints::languages(rf)? {
-        crate::story_skip::stage_late_file(rf, late, work, &l, text::archive)?;
+        // With the checks off an adult has one trade item at a time: only the child's say how to
+        // switch.
+        crate::story_skip::stage_late_file(rf, late, work, &l, |raw| if checks { text::archive(raw) } else { text::archive_kid(raw) })?;
     }
     Ok(())
 }
