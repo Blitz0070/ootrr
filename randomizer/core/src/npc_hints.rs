@@ -678,6 +678,7 @@ mod tests {
             tiers: BTreeMap::new(),
             drops: BTreeMap::new(),
             kits: BTreeMap::new(),
+            giver_test: None,
             cold: Default::default(),
         }
     }

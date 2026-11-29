@@ -53,6 +53,7 @@ pub mod full_wallet;
 pub mod hints;
 pub mod intro_skip;
 pub mod gift_keys;
+pub mod giver_test;
 pub mod item_window;
 pub mod lacs_key;
 pub mod medal_gate;

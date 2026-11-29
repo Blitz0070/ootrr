@@ -70,6 +70,8 @@ pub fn generate(a: &[String]) -> Res<()> {
                     o.plando.push(plando::parse(line)?);
                 }
             }
+            x if x == ootrr_core::giver_test::FLAG => return Err(ootrr_core::giver_test::bare_flag()),
+            x if x.starts_with(&format!("{}=", ootrr_core::giver_test::FLAG)) => o.giver = Some(x[ootrr_core::giver_test::FLAG.len() + 1..].to_string()),
             other => return Err(Error::Msg(format!("unknown option {other}"))),
         }
         i += 1;
