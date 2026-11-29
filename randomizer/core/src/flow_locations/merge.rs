@@ -5,7 +5,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::build::{plan, Change, Choice, Opts, Stage, StagedFile, FRAME_DICT};
 use crate::flow_locations::data::{path_of, Data};
 use crate::flow_locations::edit::{set_param, Req};
-use crate::flow_extra::{apply_op, ops_for, wrapped_ops, Op};
+use crate::flow_extra::{apply_op, ops_with, wrapped_ops, Op};
 use crate::progressive::Grant;
 use crate::romfs::Romfs;
 use crate::zs;
@@ -15,6 +15,7 @@ struct Work<'a> {
     reqs: Vec<Req>,
     ops: Vec<Op>,
     grants: Vec<&'a Grant>,
+    cow_grants: Vec<&'a crate::flow_extra::cows::ProgressiveGrant>,
     ammo: Vec<(usize, String, String)>,
     shown: Vec<(usize, String, String)>,
     bags: Vec<(usize, String)>,
@@ -45,7 +46,7 @@ fn frogs_with_wraps(d: &Data, cs: &[Choice], wrapped: &BM<String, &'static str>,
     Ok(())
 }
 
-pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapped: &BM<String, &'static str>, o: &Opts) -> Res<Stage> {
+pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows: &[crate::flow_extra::cows::ProgressiveGrant], wrapped: &BM<String, &'static str>, o: &Opts) -> Res<Stage> {
     let (mut changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     frogs_with_wraps(d, cs, wrapped, &mut changes)?;
     let mut by: BM<String, Work> = BM::new();
@@ -67,8 +68,8 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
             by.entry(c.file.clone()).or_default().bags.push((c.index, c.new.clone()));
         }
     }
-    for (file, os) in ops_for(&changes)? {
-        by.entry(file).or_default().ops.extend(os);
+    for (f, os) in ops_with(&changes, o.cuts)? {
+        by.entry(f).or_default().ops.extend(os);
     }
     for (file, os) in wrapped_ops(wrapped)? {
         let list: &mut Vec<Op> = &mut by.entry(file).or_default().ops;
@@ -81,6 +82,9 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
     for g in gs {
         by.entry(g.file.clone()).or_default().grants.push(g);
     }
+    for g in cows {
+        by.entry(g.op.file.clone()).or_default().cow_grants.push(g);
+    }
     let mut files: Vec<StagedFile> = Vec::new();
     for (file, w) in &by {
         let path: String = path_of(file);
@@ -91,6 +95,10 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
         }
         for x in &w.ops {
             apply_op(&mut b, x).map_err(|e| E::Msg(format!("{} edit on {}: {e}", x.kind(), x.file)))?;
+        }
+        for g in &w.cow_grants {
+            crate::flow_extra::progressive_once(&mut b, &g.op, g.family, &g.forms)
+                .map_err(|e| E::Msg(format!("progressive cow edit on {}: {e}", g.op.file)))?;
         }
         for g in &w.grants {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
@@ -114,7 +122,7 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], wrapp
         if Bf::parse(&out)? != b {
             return Err(E::Format("flow_locations: the written flow does not parse back to the edited model"));
         }
-        let dict: Option<u32> = if w.reqs.is_empty() && w.ops.is_empty() && w.ammo.is_empty() && w.shown.is_empty() && w.bags.is_empty() { id } else { Some(id.unwrap_or(FRAME_DICT)) };
+        let dict: Option<u32> = if w.reqs.is_empty() && w.ops.is_empty() && w.cow_grants.is_empty() && w.ammo.is_empty() && w.shown.is_empty() && w.bags.is_empty() { id } else { Some(id.unwrap_or(FRAME_DICT)) };
         files.push(StagedFile { path, z: zs::compress_raw(&out, dict)?, old: raw.len(), new: out.len() });
     }
     Ok(Stage { files, changes, same, untested })
@@ -208,6 +216,42 @@ mod tests {
         println!("{} of {seen} events that show a placed ammo give do not ask for its bag: {bare:?}", bare.len());
         assert_eq!(seen, 6);
         assert_eq!(bare, Vec::<String>::new());
+    }
+  
+    #[test]
+    fn progressive_cow_grants_are_staged_without_replacing_the_milk() {
+        let r = ootrr_game::test_romfs::path();
+        if !r.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let d = crate::slice::data::Data::load().unwrap();
+        let placed: BM<String, &'static str> = crate::flow_extra::cows::LOCS.iter()
+            .chain(crate::flow_extra::cows::OTHER.iter())
+            .filter(|name| **name != "GF Cow")
+            .map(|name| (name.to_string(), "BombBag"))
+            .collect();
+        let cows = crate::flow_extra::cows::progressive_grants(&d, &placed).unwrap();
+        let cs = vec![Choice { location: "GF Cow".to_string(), item: "Item_HoverBoot".to_string() }];
+        let mut rf = Romfs::open(&r).unwrap();
+        let stage = stage_merged(&mut rf, &d.flow, &cs, &[], &cows, &Opts { untested: true, ..Opts::default() }).unwrap();
+        for loc in placed.keys() {
+            let l = d.flow.by_name(loc).unwrap();
+            let e = &l.edits[0];
+            let original = Bf::parse(&crate::cow_clone::read(&mut rf, &e.file).unwrap().0).unwrap();
+            let path = path_of(&e.file);
+            let staged = stage.files.iter().find(|f| f.path == path).unwrap();
+            let changed = Bf::parse(&rf.zs.decompress(&staged.z).unwrap()).unwrap();
+            let f = &changed.flows[0];
+            assert_eq!(f.events[e.index], original.flows[0].events[e.index], "{loc} milk");
+            let flag = crate::flow_extra::cows::flag_of(loc).unwrap();
+            assert!(f.events.iter().any(|e| e.kind.params().and_then(|p| p.get("GameDataName")) == Some(&Val::Str(flag.clone()))), "{loc} gate");
+            for tier in crate::progressive::tiers("BombBag").unwrap() {
+                assert!(f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { flow, entry, params, .. }
+                    if flow == "Dm_SY_GetInEvent" && entry == "GetInEvent_NotTurn_NotNpc"
+                    && params.as_ref().and_then(|p| p.get("ActorName")) == Some(&Val::Str(tier.to_string())))), "{loc} {tier}");
+            }
+        }
     }
 
     #[test]

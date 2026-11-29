@@ -56,7 +56,7 @@ impl Tables {
         Tables { q: COLOR_LEVELS.iter().map(|lv| quant(*lv)).collect() }
     }
 
-    fn of(&self, lv: u32) -> Option<&Quant> {
+    pub(super) fn of(&self, lv: u32) -> Option<&Quant> {
         COLOR_LEVELS.iter().position(|l| *l == lv).map(|i| &self.q[i])
     }
 }
@@ -68,11 +68,15 @@ impl Default for Tables {
 }
 
 impl Quant {
+    pub(super) fn value(&self, i: usize) -> (i32, Pair) {
+        self.vals[i]
+    }
+
     fn find(&self, p: Pair) -> usize {
         self.vals.iter().position(|v| v.1 == p).unwrap_or(0)
     }
 
-    fn pick(&self, want: i32) -> usize {
+    pub(super) fn pick(&self, want: i32) -> usize {
         self.near[want.clamp(0, 255) as usize]
     }
 }
@@ -84,7 +88,7 @@ fn put(out: &mut u128, pos: &mut u32, v: u32, n: u32) {
     *pos += n;
 }
 
-fn pack(ps: &[Pair], lv: u32) -> Option<u128> {
+pub(super) fn pack(ps: &[Pair], lv: u32) -> Option<u128> {
     let (b, k): (u32, Kind) = level(lv);
     let mut out: u128 = 0;
     let mut pos: u32 = 0;
@@ -242,7 +246,7 @@ fn refine(cem: u32, q: &Quant, idx: &mut [usize], w: &Ends) -> u32 {
     best
 }
 
-fn fit(cem: u32, q: &Quant, cur: &[usize], w: &Ends, keep: bool) -> (u32, [usize; 8]) {
+pub(super) fn fit(cem: u32, q: &Quant, cur: &[usize], w: &Ends, keep: bool) -> (u32, [usize; 8]) {
     let n: usize = cur.len();
     let mut out: [usize; 8] = [0; 8];
     let mut best: u32 = u32::MAX;

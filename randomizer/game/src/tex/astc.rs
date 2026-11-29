@@ -1,3 +1,4 @@
+pub mod encode;
 pub mod recolor;
 
 pub const BAD: [u8; 4] = [255, 0, 255, 255];
@@ -448,6 +449,12 @@ fn infill(wts: &[u32], plane: usize, planes: usize, xw: usize, yw: usize, bw: us
     }
 }
 
+/// One channel of a texel: two end values mixed by a weight from 0 to 64.
+fn blend(a: i32, b: i32, w: u32, srgb: bool) -> u8 {
+    let wide = |c: i32| if srgb { ((c as u32) << 8) | 0x80 } else { c as u32 * 257 };
+    (((wide(a) * (64 - w) + wide(b) * w + 32) >> 6) >> 8) as u8
+}
+
 pub fn decode_block(data: &[u8; 16], bw: usize, bh: usize, srgb: bool, out: &mut [[u8; 4]]) -> bool {
     let texels: usize = bw * bh;
     if bw < 2 || bh < 2 || texels > MAX_TEXELS || out.len() < texels {
@@ -550,8 +557,7 @@ pub fn decode_block(data: &[u8; 16], bw: usize, bh: usize, srgb: bool, out: &mut
         let mut px: [u8; 4] = [0; 4];
         for ch in 0..4 {
             let w: u32 = if dual && ch == ccs { w1[i] } else { w0[i] };
-            let wide = |c: i32| if srgb && ch < 3 { ((c as u32) << 8) | 0x80 } else { c as u32 * 257 };
-            px[ch] = (((wide(e0[ch]) * (64 - w) + wide(e1[ch]) * w + 32) >> 6) >> 8) as u8;
+            px[ch] = blend(e0[ch], e1[ch], w, srgb && ch < 3);
         }
         out[i] = px;
     }

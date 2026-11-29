@@ -6,11 +6,11 @@ use crate::shelf::actor::int;
 
 pub const FOR_SALE: &str = "ForSale";
 
-fn actors(y: &Byml) -> &[Node] {
+pub fn actors(y: &Byml) -> &[Node] {
     y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[])
 }
 
-fn gyaml(n: &Node) -> &str {
+pub fn gyaml(n: &Node) -> &str {
     n.get("Gyaml").and_then(|v| v.as_str()).unwrap_or("")
 }
 
@@ -85,63 +85,6 @@ pub fn seat(y: &mut Byml, stock: &Byml, keeper: &str, slot: usize, dy: f32) -> u
     n
 }
 
-pub const BOARD: &str = "Shop_Board_Bundle";
-pub const REFERENCE: &str = "Reference";
-
-fn refs(n: &Node) -> Vec<u64> {
-    n.get("Links")
-        .and_then(|l| l.as_arr())
-        .unwrap_or(&[])
-        .iter()
-        .filter(|l| l.get("Name").and_then(|v| v.as_str()) == Some(REFERENCE))
-        .filter_map(|l| match l.get("Dst") {
-            Some(Node::U64(d)) => Some(*d),
-            _ => None,
-        })
-        .collect()
-}
-
-pub fn board_map(ys: &[Byml]) -> BM<String, String> {
-    let mut out: BM<String, String> = BM::new();
-    let mut odd: Vec<String> = Vec::new();
-    for y in ys {
-        let list: &[Node] = actors(y);
-        let by: BM<u64, &Node> = list.iter().filter_map(|n| hash_of(n).map(|h| (h, n))).collect();
-        for n in list.iter().filter(|n| gyaml(n).starts_with("Shop_") && !gyaml(n).starts_with("Shop_Board")) {
-            for d in refs(n) {
-                let Some(b) = by.get(&d).map(|t| gyaml(t)).filter(|g| g.starts_with(BOARD)) else {
-                    continue;
-                };
-                match out.get(gyaml(n)) {
-                    Some(x) if x != b => odd.push(gyaml(n).to_string()),
-                    _ => {
-                        out.insert(gyaml(n).to_string(), b.to_string());
-                    }
-                }
-            }
-        }
-    }
-    for o in odd {
-        out.remove(&o);
-    }
-    out
-}
-
-pub fn boards(y: &mut Byml, keeper: &str, slot: usize, want: &str) -> usize {
-    let hs: Vec<u64> = shelves(y, keeper, slot);
-    let list: &[Node] = actors(y);
-    let bs: Vec<u64> = list.iter().filter(|n| hash_of(n).is_some_and(|h| hs.contains(&h))).flat_map(refs).collect();
-    let mut n: usize = 0;
-    if let Some(list) = y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()) {
-        for a in list.iter_mut() {
-            if hash_of(a).is_some_and(|h| bs.contains(&h)) && gyaml(a).starts_with(BOARD) && gyaml(a) != want {
-                a.set("Gyaml", Node::Str(want.to_string()));
-                n += 1;
-            }
-        }
-    }
-    n
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,12 +99,6 @@ mod tests {
             m.push(("Links".to_string(), Node::Arr(ls)));
         }
         Node::Map(m)
-    }
-
-    fn refd(hash: u64, g: &str, slot: i32, board: u64) -> Node {
-        let mut n: Node = actor(hash, g, Some(slot), &[]);
-        n.set("Links", Node::Arr(vec![Node::Map(vec![("Dst".to_string(), Node::U64(board)), ("Name".to_string(), Node::Str(REFERENCE.into()))])]));
-        n
     }
 
     #[test]
@@ -195,9 +132,5 @@ mod tests {
         assert_eq!(seat(&mut lifted, &stock, "Npc_Kokiri_001_Shop_Child", 6, 0.25), 1);
         assert_eq!(seat(&mut lifted, &stock, "Npc_Kokiri_001_Shop_Child", 6, 0.25), 1);
         assert_eq!((at(&lifted, 11), at(&lifted, 20), at(&lifted, 10)), (Some(100.25), Some(100.0), Some(100.0)));
-        let mut z: Byml = Byml { root: Node::Map(vec![("Actors".to_string(), Node::Arr(vec![actor(1, "Npc_K", None, &[10]), refd(10, "Shop_DekuNutBundle_02", 0, 30), actor(30, "Shop_Board_Bundle_10", None, &[])]))]), version: 7, big: false };
-        assert_eq!(board_map(&[z.clone()]).get("Shop_DekuNutBundle_02").map(|s| s.as_str()), Some("Shop_Board_Bundle_10"));
-        assert_eq!(boards(&mut z, "Npc_K", 0, "Shop_Board_Bundle_05"), 1);
-        assert_eq!(board_map(&[z]).get("Shop_DekuNutBundle_02").map(|s| s.as_str()), Some("Shop_Board_Bundle_05"));
     }
 }

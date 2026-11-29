@@ -721,10 +721,10 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(70, crate::qol::SKIP, "world", "Skippable cutscenes", "off")
-            .tip("Removes the lock that stops the player from skipping some cutscenes. Most cutscenes can already be skipped by holding the skip button, only eight are locked.")
+            .tip("Removes the lock that stops the player from skipping some cutscenes. Most cutscenes can already be skipped by holding the skip button, only eight are locked. The last choice also cuts a few long talks.")
             .opt("off", "Vanilla", "The locked cutscenes stay locked.")
             .opt("story", "Opening and credits", "The opening movie and the first credits movie can be skipped. The six title screen demos stay locked.")
-            .opt("all", "All locks", "Also unlocks the six title screen demos. Pressing the skip button on the title screen may then skip a demo."),
+            .opt("all", "All locks, fewer talks", "Also unlocks the six title screen demos, which the skip button may then skip. Cuts the first bean sale's planting talk, the Kokiri Shop shield lesson on a new game, and the speeches after the Silver Scale, Weird Egg, Pocket Egg and milk gifts."),
     );
     s.push(
         Setting::toggle(71, crate::qol::ANJU, "world", "Anju needs one cucco", false)

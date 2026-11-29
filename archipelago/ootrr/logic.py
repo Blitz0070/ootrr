@@ -430,6 +430,7 @@ class Bundle:
         if raw.get("format") != "ootrr-ap-bundle":
             raise ValueError("not an OOTRR Archipelago bundle")
         self.raw = raw
+        self.app: str = str(raw.get("app", ""))
         self.preset: str = raw["preset"]
         self.settings: str = raw["settings"]
         self.seed: str = raw["seed"]

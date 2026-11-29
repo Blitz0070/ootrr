@@ -2,6 +2,7 @@ pub mod astc;
 pub mod bc7;
 pub mod bcn;
 pub mod bntx;
+pub mod fit;
 pub mod image;
 pub mod png;
 pub mod repaint;
