@@ -17,11 +17,13 @@ struct Work<'a> {
     grants: Vec<&'a Grant>,
     cow_grants: Vec<&'a crate::flow_extra::cows::ProgressiveGrant>,
     ammo: Vec<(usize, String, String)>,
+    shown: Vec<(usize, String, String)>,
     bags: Vec<(usize, String)>,
 }
 
 /// The roles whose change hands the placed item to the player.
 const GIVES: [&str; 2] = ["grant", "give"];
+const SHOWS: &str = "display";
 
 /// Once one frog song's payout is edited, every song's payout caller must pass an actor
 /// (flow_locations::build::plan completes the unchosen ones). A song wrapped as a tier chain makes
@@ -58,6 +60,9 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
         });
         if GIVES.contains(&c.role.as_str()) && crate::progressive::guarded(&c.new) && !d.by_name(&c.location).is_some_and(crate::scrubs_b::is_b) && !crate::scrubs_b::flow::is_sale(c.index, &c.event) {
             by.entry(c.file.clone()).or_default().ammo.push((c.index, c.event.clone(), c.param.clone()));
+        }
+        if c.role == SHOWS && crate::progressive::guarded(&c.new) {
+            by.entry(c.file.clone()).or_default().shown.push((c.index, c.event.clone(), c.param.clone()));
         }
         if GIVES.contains(&c.role.as_str()) && crate::starter_bags::bag_for(&c.new).is_some() {
             by.entry(c.file.clone()).or_default().bags.push((c.index, c.new.clone()));
@@ -104,6 +109,10 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
             crate::progressive::ammo_guard(f, *index, event, param)?;
         }
+        for (index, event, param) in &w.shown {
+            let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
+            crate::progressive::ammo_shown(f, *index, event, param)?;
+        }
         // A plain give of the Bow or Slingshot then adds its starting bag (crate::starter_bags).
         for (index, tier) in &w.bags {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
@@ -113,7 +122,7 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
         if Bf::parse(&out)? != b {
             return Err(E::Format("flow_locations: the written flow does not parse back to the edited model"));
         }
-        let dict: Option<u32> = if w.reqs.is_empty() && w.ops.is_empty() && w.cow_grants.is_empty() && w.ammo.is_empty() && w.bags.is_empty() { id } else { Some(id.unwrap_or(FRAME_DICT)) };
+        let dict: Option<u32> = if w.reqs.is_empty() && w.ops.is_empty() && w.cow_grants.is_empty() && w.ammo.is_empty() && w.shown.is_empty() && w.bags.is_empty() { id } else { Some(id.unwrap_or(FRAME_DICT)) };
         files.push(StagedFile { path, z: zs::compress_raw(&out, dict)?, old: raw.len(), new: out.len() });
     }
     Ok(Stage { files, changes, same, untested })
@@ -176,6 +185,39 @@ mod tests {
         assert_eq!(p, Some(Val::Str("Item_Longshot".to_string())));
     }
 
+    #[test]
+    fn a_scene_that_shows_a_guarded_give_asks_for_the_bag_too() {
+        use std::path::PathBuf as PB;
+        let r: PB = ootrr_game::test_romfs::path();
+        if !r.join("Event/EventFlow").is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let spots: Vec<&str> = sd.flow.locs.iter().filter(|l| l.edits.iter().any(|e| e.role == SHOWS)).map(|l| l.name.as_str()).collect();
+        let arrows: &str = "TBox_ArrowBundle_Medium";
+        let o: Opts = Opts { untested: true, ..Opts::default() };
+        let mut seen: usize = 0;
+        let mut bare: Vec<String> = Vec::new();
+        for spot in &spots {
+            let cs: Vec<Choice> = vec![Choice { location: spot.to_string(), item: arrows.to_string() }];
+            let (changes, _, _): (Vec<Change>, usize, Vec<String>) = plan(&sd.flow, &cs, &o).unwrap();
+            let staged: Stage = stage_merged(&mut rf, &sd.flow, &cs, &[], &BM::new(), &o).unwrap();
+            for c in changes.iter().filter(|c| c.role == SHOWS && c.new == arrows) {
+                let f: &StagedFile = staged.files.iter().find(|f| f.path == path_of(&c.file)).unwrap();
+                let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
+                seen += 1;
+                if !matches!(b.flows[0].events[c.index].kind, Kind::Switch { .. }) {
+                    bare.push(format!("{spot} {}", c.event));
+                }
+            }
+        }
+        println!("{} of {seen} events that show a placed ammo give do not ask for its bag: {bare:?}", bare.len());
+        assert_eq!(seen, 6);
+        assert_eq!(bare, Vec::<String>::new());
+    }
+  
     #[test]
     fn progressive_cow_grants_are_staged_without_replacing_the_milk() {
         let r = ootrr_game::test_romfs::path();

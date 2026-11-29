@@ -71,6 +71,7 @@ pub mod pregrant;
 pub mod qol;
 pub mod race;
 pub mod progressive;
+pub mod no_bag_view;
 pub mod required;
 pub mod bomb_lift;
 pub mod bomb_pickup;
