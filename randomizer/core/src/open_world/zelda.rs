@@ -827,7 +827,7 @@ mod tests {
         let mut b: Bf = load(&mut rf, CASTLE_FLOW);
         order(&mut b, CASTLE_FLOW).unwrap();
         malon_gift(&mut b).unwrap();
-        let g = |a: &str| crate::story_skip::SceneGive { actor: a.to_string(), family: None, key: None, line: None };
+        let g = |a: &str| crate::story_skip::SceneGive { actor: a.to_string(), family: None, key: None, line: None, mark: None };
         meeting(&mut b, &g("Item_Boomerang"), &g("Item_Melody_ZeldaLullaby")).unwrap();
         assert!(meeting(&mut b, &g("Item_Boomerang"), &g("Item_Melody_ZeldaLullaby")).is_err(), "a second cut is refused");
         let back: Bf = Bf::parse(&b.write().unwrap()).unwrap();

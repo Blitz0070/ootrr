@@ -11,7 +11,7 @@ import { go } from "./nav.js";
 const KEY = "ootrr.ap";
 const NAME_MAX = 16;
 
-const ap = { folder: "", name: "", address: "", loaded: false, setup: null, checking: false, setup_error: "", installing: false, text: "", file: "", sum: null, phase: "idle", job: null, error: "", target: "" };
+const ap = { folder: "", name: "", address: "", loaded: false, setup: null, checking: false, setup_error: "", installing: false, data: "", file: "", sum: null, phase: "idle", job: null, error: "", target: "" };
 let subs = [];
 
 function changed() {
@@ -231,7 +231,7 @@ async function build() {
   changed();
   try {
     const r = await post("/api/ap/build", {
-      patch_text: ap.text,
+      patch_b64: ap.data,
       game_dir: p.game.trim(),
       update_dir: p.update.trim(),
       include_update: update_used() && state.include_update,
@@ -264,6 +264,12 @@ async function build() {
   }
 }
 
+function base64(raw) {
+  let s = "";
+  for (let i = 0; i < raw.length; i += 0x8000) s += String.fromCharCode(...raw.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
 async function open_patch(pick) {
   const f = pick.files && pick.files[0];
   pick.value = "";
@@ -272,10 +278,11 @@ async function open_patch(pick) {
     Object.assign(ap, { phase: "failed", error: "That file is too large to be an Archipelago patch.", job: null });
     return changed();
   }
-  const text = await f.text();
   try {
-    const sum = await post("/api/ap/read", { patch_text: text });
-    Object.assign(ap, { text, file: f.name, sum, phase: "idle", job: null, error: "", target: "" });
+    // The file is a zip. Older rooms wrote plain text, and the app reads both.
+    const data = base64(new Uint8Array(await f.arrayBuffer()));
+    const sum = await post("/api/ap/read", { patch_b64: data });
+    Object.assign(ap, { data, file: f.name, sum, phase: "idle", job: null, error: "", target: "" });
   } catch (e) {
     Object.assign(ap, { phase: "failed", error: e.message, job: null });
     return changed();
@@ -330,8 +337,9 @@ function build_section() {
     "div",
     { class: "msec" },
     h("h4", null, "3. Build your mod"),
-    h("p", null, "When the host has generated the room, they send you a file that ends in .apootrr. It builds your mod the same way Generate does, into the mod folder on the Configuration page."),
+    h("p", null, "When the host has generated the room, they send you a file that ends in .apootrr. A room on archipelago.gg also offers it for download. It builds your mod the same way Generate does, into the mod folder on the Configuration page."),
     miss ? notice("warn", `Fill in ${miss} on the `, h("a", { href: "#/config", onclick: (e) => (e.preventDefault(), go("config")) }, "Configuration"), " page first.") : null,
+    state.paths.host === "longshot" ? null : notice("warn", "The Archipelago client can only link to Longshot. Choose Longshot on the Configuration page, or no checks are sent and no items arrive."),
     h("div", { class: "row" }, btn, pick),
     out,
   );
@@ -375,7 +383,7 @@ function play_section() {
     h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_address" }, "Room address")), addr),
     h("div", { class: "w" }, h("div", { class: "wl" }, h("label", { for: "ap_name2" }, "Player name")), name_input("ap_name2")),
     h("div", { class: "row" }, btn),
-    h("p", { class: "muted" }, "Start the game with the mod, then connect. Items from other players arrive with their normal item get. Loading an older save gives back only what that save is missing."),
+    h("p", { class: "muted" }, "Start the game with the mod, then connect. Items from other players arrive with their normal item get, and rupees are added at once. In the client, /ootrr queue, pause and skip manage the items that are waiting. Loading an older save gives back only what that save is missing."),
     out,
   );
 }
@@ -393,7 +401,7 @@ function hosting() {
       h("li", null, "Start Generate from the Archipelago Launcher. The zip it writes to the output folder holds one .apootrr file for each OOTRR player. Send each player theirs."),
       h("li", null, "Host the room: upload the zip on archipelago.gg, or start Host from the Launcher. Give the players the room's address."),
     ),
-    h("p", { class: "muted" }, "A player whose file carries a settings string instead of a preset needs this app on the computer that generates: step 1 takes care of it. Entrance shuffle is refused, and dungeon items stay in their own world. Archipelago support is experimental."),
+    h("p", { class: "muted" }, "A player whose file carries a settings string instead of a preset needs this app on the computer that generates: step 1 takes care of it. Entrance shuffle is refused, and dungeon items stay in their own world unless their setting is Anywhere. Archipelago support is experimental."),
   );
 }
 
