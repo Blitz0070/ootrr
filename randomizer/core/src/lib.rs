@@ -78,6 +78,7 @@ pub mod bomb_pickup;
 pub mod fairy_prices;
 pub mod fire_gorons;
 pub mod merchant_prices;
+pub mod bean_text;
 pub mod scrub_prices;
 pub mod scrubs_a;
 pub mod scrubs_b;
