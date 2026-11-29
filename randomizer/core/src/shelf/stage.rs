@@ -16,7 +16,7 @@ use crate::rsizetable::{self, Rst, TABLE_PATH};
 use crate::sarc::{self, Entry};
 use crate::shelf::actor::{self, int, Shelf};
 use crate::shelf::goods::{self, Edit};
-use crate::shelf::{banc, counters, hook, inner, split, text, Job, What, BASE, KEEPER_PACKS};
+use crate::shelf::{banc, counters, hook, inner, signs, split, text, Job, What, BASE, KEEPER_PACKS};
 use crate::staging::{BANC_DICT, MARGIN};
 use crate::zs;
 use crate::TITLE_ID;
@@ -186,13 +186,30 @@ fn seats(rf: &mut Romfs, made: &[Shelf]) -> Res<BM<String, f32>> {
     Ok(made.iter().map(|s| (s.name.clone(), rows::find(&t, &s.look).and_then(crate::pickup_pack::lift::below_of).unwrap_or(0.0))).collect())
 }
 
+fn counts(rf: &mut Romfs, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, String>> {
+    let pouch: Byml = rf.read_byml(POUCH_INFO)?;
+    let mut out: BM<String, String> = BM::new();
+    for j in jobs {
+        let name: String = j.shelf_actor();
+        let who: &str = made.iter().find(|s| s.name == name).map(|s| s.who.as_str()).unwrap_or(&name);
+        let Some(sign) = signs::of(&pouch, who) else {
+            continue;
+        };
+        if !rf.root.join(pack_of(&sign)).is_file() {
+            return Err(E::Msg(format!("the game has no {sign} for the count of {who}")));
+        }
+        out.insert(name, sign);
+    }
+    Ok(out)
+}
+
 fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
     let mut bancs: BS<String> = BS::new();
     for j in jobs {
         bancs.extend(j.bancs.iter().cloned());
     }
     let stock: Vec<Byml> = bancs.iter().map(|b| Byml::parse(&c.rf.read_zs(b)?)).collect::<Res<Vec<Byml>>>()?;
-    let map: BM<String, String> = banc::board_map(&stock);
+    let count: BM<String, String> = counts(&mut c.rf, jobs, made)?;
     let lift: BM<String, f32> = seats(&mut c.rf, made)?;
     let mut hits: BM<(String, usize), usize> = BM::new();
     let mut out: Vec<File> = Vec::new();
@@ -206,9 +223,7 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
                     if let Some(dy) = lift.get(&j.shelf_actor()) {
                         banc::seat(&mut y, vanilla, k, j.slot, *dy);
                     }
-                    if let Some(w) = map.get(&j.shelf_actor()) {
-                        n += banc::boards(&mut y, k, j.slot, w);
-                    }
+                    n += signs::set(&mut y, vanilla, &j.keepers, k, j.slot, count.get(&j.shelf_actor()).map(|s| s.as_str()))?;
                     *hits.entry((k.clone(), j.slot)).or_insert(0) += h;
                     n += h;
                 }
@@ -420,6 +435,148 @@ mod tests {
         assert_eq!(again.root, done.root);
         let both: Vec<Job> = jobs(&d, &["KF Shop Right Side Bottom Left=Boomerang@20", "Market Bazaar Right Side Bottom Left=Iron Boots@60"]);
         audit::run(&root, &back, &both).unwrap();
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    fn signs(rf: &mut Romfs, back: &PB, j: &Job) -> Vec<Vec<String>> {
+        let mut out: Vec<Vec<String>> = Vec::new();
+        for b in &j.bancs {
+            let y: Byml = Byml::parse(&rf.zs.decompress(&fs::read(back.join(b)).unwrap()).unwrap()).unwrap();
+            let list: &[crate::byml::Node] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap();
+            let find = |h: u64| list.iter().find(|n| crate::placement::hash_of(n) == Some(h));
+            for k in &j.keepers {
+                for h in banc::shelves(&y, k, j.slot) {
+                    let links: &[crate::byml::Node] = find(h).unwrap().get("Links").and_then(|l| l.as_arr()).unwrap_or(&[]);
+                    let mut found: Vec<String> = Vec::new();
+                    for l in links {
+                        let Some(crate::byml::Node::U64(d)) = l.get("Dst") else {
+                            continue;
+                        };
+                        let n: &crate::byml::Node = find(*d).unwrap_or_else(|| panic!("{} links a missing actor", j.label));
+                        let Some(g) = n.get("Gyaml").and_then(|v| v.as_str()).filter(|g| g.starts_with("Shop_Board_Bundle")) else {
+                            continue;
+                        };
+                        found.push(g.to_string());
+                        for key in ["FarDeleteGroups", "SimultaneousGroups"] {
+                            for group in y.root.get(key).and_then(|l| l.as_arr()).unwrap_or(&[]) {
+                                let members: &[crate::byml::Node] = group.as_arr().unwrap();
+                                assert_eq!(members.contains(&crate::byml::Node::U64(h)), members.contains(&crate::byml::Node::U64(*d)), "{} {b} {key}", j.label);
+                            }
+                        }
+                    }
+                    out.push(found);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_shelf_shows_the_count_of_what_it_sells_and_none_for_a_single_item() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let cases: [(&str, Option<u8>); 13] = [
+            ("KF Shop Right Side Top Right=Bottle@85", None),
+            ("KF Shop Right Side Top Left=Buy Heart@5", None),
+            ("KF Shop Left Side Top Right=Buy Deku Nut (5)@15", Some(5)),
+            ("GC Shop Left Side Top Right=Buy Deku Seeds (10)@15", Some(10)),
+            ("Kak Potion Shop Right Side Bottom Left=Bombs (20)@30", Some(20)),
+            ("Market Bombchu Shop Right Side Top Right=Bombchus (20)@5", Some(20)),
+            ("Market Bazaar Right Side Bottom Right=Deku Nuts (5)@30", Some(5)),
+            ("ZD Shop Right Side Top Right=Rupee (1)@50", None),
+            ("ZD Shop Right Side Top Left=Rupees (20)@40", None),
+            ("Market Bazaar Left Side Bottom Left=Buy Deku Seeds (10)@15", Some(10)),
+            ("KF Shop Right Side Bottom Left=Piece of Heart@80", None),
+            ("Market Bombchu Shop Left Side Top Left=Buy Bombchu (3)@45", Some(3)),
+            ("KF Shop Left Side Bottom Right=Buy Deku Nut (10)@30", Some(10)),
+        ];
+        let js: Vec<Job> = jobs(&d, &cases.map(|c| c.0));
+        let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_signs_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let done: Done = run(&root, None, &load, "signs", Host::Hookshot, &js).unwrap();
+        let back: PB = done.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for (j, (spec, count)) in js.iter().zip(cases) {
+            let want: Vec<String> = count.map(|n| format!("Shop_Board_Bundle_{n:02}")).into_iter().collect();
+            let got: Vec<Vec<String>> = signs(&mut rf, &back, j);
+            assert!(!got.is_empty(), "{spec}");
+            if got.iter().any(|g| *g != want) {
+                bad.push(format!("{spec}: shows {got:?}, wants {want:?}"));
+            }
+        }
+        println!("{} of {} shelves show a wrong count", bad.len(), cases.len());
+        assert!(bad.is_empty(), "{bad:#?}");
+        audit::run(&root, &back, &js).unwrap();
+        for b in js.iter().flat_map(|j| j.bancs.iter()) {
+            let hashes = |y: &Byml| -> std::collections::BTreeSet<u64> { y.root.get("Actors").and_then(|l| l.as_arr()).unwrap().iter().filter_map(crate::placement::hash_of).collect() };
+            let built: Byml = Byml::parse(&rf.zs.decompress(&fs::read(back.join(b)).unwrap()).unwrap()).unwrap();
+            let gone: Vec<u64> = hashes(&Byml::parse(&rf.read_zs(b).unwrap()).unwrap()).difference(&hashes(&built)).copied().collect();
+            for key in ["FarDeleteGroups", "SimultaneousGroups"] {
+                for group in built.root.get(key).and_then(|l| l.as_arr()).unwrap_or(&[]) {
+                    assert!(!gone.iter().any(|h| group.as_arr().unwrap().contains(&crate::byml::Node::U64(*h))), "{b} {key}");
+                }
+            }
+        }
+        let home: Vec<Job> = jobs(&d, &["KF Shop Right Side Top Right=Buy Deku Stick (5)@20"]);
+        run(&root, Some(&back), &load, "signs", Host::Hookshot, &home).unwrap();
+        let again: Vec<Vec<String>> = signs(&mut rf, &back, &home[0]);
+        assert!(again.iter().filter(|g| **g == vec!["Shop_Board_Bundle_05".to_string()]).count() >= 2, "{again:?}");
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    fn without_new(mut y: Byml, stock: &Byml) -> (Byml, Vec<String>) {
+        use crate::byml::Node;
+        let old: std::collections::BTreeSet<u64> = banc::actors(stock).iter().filter_map(crate::placement::hash_of).collect();
+        let new: Vec<(u64, String)> = banc::actors(&y).iter().filter_map(|n| Some((crate::placement::hash_of(n)?, banc::gyaml(n).to_string()))).filter(|(h, _)| !old.contains(h)).collect();
+        let gone = |n: &Node| new.iter().any(|(h, _)| *n == Node::U64(*h));
+        for a in y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()).unwrap().iter_mut() {
+            if let Some(Node::Arr(l)) = a.get_mut("Links") {
+                l.retain(|x| !x.get("Dst").is_some_and(gone));
+                if l.is_empty() {
+                    a.remove("Links");
+                }
+            }
+        }
+        y.root.get_mut("Actors").and_then(|l| l.as_arr_mut()).unwrap().retain(|n| !crate::placement::hash_of(n).is_some_and(|h| gone(&Node::U64(h))));
+        for key in ["FarDeleteGroups", "SimultaneousGroups"] {
+            for group in y.root.get_mut(key).and_then(|l| l.as_arr_mut()).unwrap().iter_mut() {
+                group.as_arr_mut().unwrap().retain(|n| !gone(n));
+            }
+        }
+        (y, new.into_iter().map(|x| x.1).collect())
+    }
+
+    #[test]
+    fn own_goods_keep_the_stock_maps_but_for_the_four_bare_bundles_of_the_early_kokiri_shop() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let t: &crate::shops::Table = crate::shops::table().unwrap();
+        let js: Vec<Job> = crate::shops::jobs::of(&d, &crate::shops::layout::home().unwrap()).unwrap();
+        let load: PB = std::env::temp_dir().join(format!("ootrr_shelf_home_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let done: Done = run(&root, None, &load, "home", Host::Hookshot, &js).unwrap();
+        let back: PB = done.root.join("romfs");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut seen: usize = 0;
+        for b in t.shops.iter().flat_map(|s| s.bancs.iter()) {
+            let built: Byml = Byml::parse(&rf.zs.decompress(&fs::read(back.join(b)).unwrap()).unwrap()).unwrap();
+            let stock: Byml = Byml::parse(&rf.read_zs(b).unwrap()).unwrap();
+            if b.ends_with("KokiriForest_Child_Static.bcett.byml.zs") {
+                let (rest, mut added): (Byml, Vec<String>) = without_new(built, &stock);
+                added.sort();
+                assert_eq!(added, ["05", "10", "10", "30"].map(|n| format!("Shop_Board_Bundle_{n}")).to_vec());
+                assert!(rest == stock, "{b} changed beyond its new signs");
+            } else {
+                assert!(built == stock, "{b} changed");
+            }
+            seen += 1;
+        }
+        assert!(seen > 8, "{seen}");
         let _ = fs::remove_dir_all(&load);
     }
 

@@ -4,6 +4,8 @@
 //! endpoints, so the block's pattern stays and only its colours change, as BC1 recolouring
 //! does. Link's adult hair albedo is BC7.
 
+use crate::tex::fit::{GOOD, Px, Vec4, dot, gap, line, refit, sub, whole};
+
 struct Mode {
     subsets: usize,
     part_bits: u32,
@@ -264,6 +266,81 @@ pub fn recolor(b: &mut [u8], f: &dyn Fn([u8; 3]) -> [u8; 3]) -> bool {
     true
 }
 
+/// Rounds of fitting the indices and the endpoints of a mode 6 block in turn.
+const ROUNDS: usize = 3;
+
+/// A mode 6 block (one line through the texels, sixteen steps along it) close to `want`.
+fn six(want: &[Px; 16]) -> Option<[u8; 16]> {
+    let px: [Vec4; 16] = want.map(|w| w.map(|v| v as f32));
+    let mut ends: (Vec4, Vec4) = line(&px, &[0; 16], 0, false)?;
+    let mut best: (u32, [u8; 16]) = (u32::MAX, [0; 16]);
+    for _ in 0..ROUNDS {
+        let mut stored: [([u32; 4], u32); 2] = [([0; 4], 0); 2];
+        for (s, e) in stored.iter_mut().zip([&ends.0, &ends.1]) {
+            let aim: [u32; 4] = whole(e).map(|v| v as u32);
+            let miss = |p: u32| -> u32 { aim.iter().map(|v| widen(narrow(*v, 7, Some(p)), 7, Some(p)).abs_diff(*v).pow(2)).sum() };
+            let p: u32 = (miss(1) < miss(0)) as u32;
+            *s = (aim.map(|v| narrow(v, 7, Some(p))), p);
+        }
+        let real = |s: &([u32; 4], u32)| -> Vec4 { s.0.map(|v| widen(v, 7, Some(s.1)) as f32) };
+        let (a, b): (Vec4, Vec4) = (real(&stored[0]), real(&stored[1]));
+        let d: Vec4 = sub(&b, &a);
+        let n: f32 = dot(&d, &d);
+        let mut idx: [u32; 16] = px.map(|p| {
+            let t: f32 = if n > 0.0 { (dot(&sub(&p, &a), &d) / n).clamp(0.0, 1.0) } else { 0.0 };
+            (0..16u32).min_by_key(|i| W4[*i as usize].abs_diff((t * 64.0 + 0.5) as u32)).unwrap_or(0)
+        });
+        ends = refit(&px, &[0; 16], 0, &idx.map(|i| W4[i as usize]), &(a, b));
+        // The first texel's index is stored without its top bit.
+        if idx[0] >= 8 {
+            stored.swap(0, 1);
+            idx = idx.map(|i| 15 - i);
+            ends = (ends.1, ends.0);
+        }
+        let mut x: u128 = 1 << 6;
+        let l: Layout = layout(x)?;
+        for (end, s) in stored.iter().enumerate() {
+            for c in 0..3 {
+                wr(&mut x, l.color_at(c, end), 7, s.0[c]);
+            }
+            wr(&mut x, l.alpha_at(end), 7, s.0[3]);
+            wr(&mut x, l.pbits + end as u32, 1, s.1);
+        }
+        let mut pos: u32 = l.index;
+        for (i, v) in idx.iter().enumerate() {
+            let n: u32 = 4 - l.anchor(i) as u32;
+            wr(&mut x, pos, n, *v);
+            pos += n;
+        }
+        let block: [u8; 16] = x.to_le_bytes();
+        let mut out: [Px; 16] = [[0; 4]; 16];
+        if decode(&block, &mut out) {
+            let err: u32 = gap(&out, want);
+            if err < best.0 {
+                best = (err, block);
+            }
+        }
+    }
+    (best.0 < u32::MAX).then_some(best.1)
+}
+
+/// Recolours one BC7 block so its texels, not just its endpoints, show the new colours,
+/// which `want` holds.
+pub fn encode(b: &mut [u8], want: &[Px; 16], f: &dyn Fn([u8; 3]) -> [u8; 3]) {
+    let mut out: [Px; 16] = [[0; 4]; 16];
+    recolor(b, f);
+    let err: u32 = if decode(b, &mut out) { gap(&out, want) } else { u32::MAX };
+    if err <= GOOD * 16 {
+        return;
+    }
+    if let Some(n) = six(want)
+        && decode(&n, &mut out)
+        && gap(&out, want) < err
+    {
+        b.copy_from_slice(&n);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -385,6 +462,30 @@ mod tests {
                 assert!((o[c] as i32 / 2 - n[c] as i32).abs() <= 2, "{o:?} -> {n:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_block_whose_endpoints_miss_is_rebuilt_from_its_texels() {
+        let ramp = |flip: bool| -> [Px; 16] {
+            std::array::from_fn(|i| {
+                let k: u8 = if flip { 15 - i as u8 } else { i as u8 };
+                [20 + k * 9, 40 + k * 3, 200 - k * 6, 90 + k]
+            })
+        };
+        for want in [ramp(false), ramp(true), [[31, 77, 5, 255]; 16]] {
+            let b: [u8; 16] = six(&want).unwrap();
+            assert!(gap(&px(&b), &want) <= 16 * 12, "{:?} {want:?}", px(&b));
+        }
+        let mut b: [u8; 16] = block(3, &|x, l| {
+            for end in 0..4 {
+                for c in 0..3 {
+                    wr(x, l.color_at(c, end), 7, 20 + 25 * end as u32);
+                }
+            }
+        });
+        let want: [Px; 16] = [[200, 30, 60, 255]; 16];
+        encode(&mut b, &want, &|c| c);
+        assert!(gap(&px(&b), &want) <= 16 * 4, "{:?}", px(&b)[0]);
     }
 
     #[test]

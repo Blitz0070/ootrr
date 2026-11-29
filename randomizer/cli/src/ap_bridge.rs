@@ -8,7 +8,8 @@ use ootrr_mem::gdm;
 use ootrr_mem::snap::Snap;
 
 pub const PROTOCOL: i64 = 1;
-pub const WRITABLE: &str = "OOTRR.AP.";
+/// The mailbox's flags, and the seed flag that `/ootrr link` sets again on a save that lost it.
+pub const WRITABLE: [&str; 2] = ["OOTRR.AP.", "OOTRR.Seed."];
 pub const MAX_LINE: usize = 4 << 20;
 pub const MAX_NAMES: usize = 20_000;
 
@@ -78,8 +79,8 @@ impl Bridge {
     fn write(&mut self, j: &Json) -> Res<Json> {
         let name: &str = j.get("name").and_then(|v| v.as_str()).ok_or(Error::Format("write needs a name"))?;
         let value: bool = j.get("value").and_then(|v| v.as_bool()).ok_or(Error::Format("write needs a true or false value"))?;
-        if !name.starts_with(WRITABLE) {
-            return Err(Error::Msg(format!("only flags that start with {WRITABLE} can be written")));
+        if !WRITABLE.iter().any(|w| name.starts_with(w)) {
+            return Err(Error::Msg(format!("only flags that start with {} can be written", WRITABLE.join(" or "))));
         }
         let g: &Game = self.game()?;
         let was: bool = gdm::set_bool(g, hash(name), value)?;

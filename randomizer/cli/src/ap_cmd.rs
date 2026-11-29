@@ -24,7 +24,7 @@ pub fn test_mod(a: &[String]) -> Res<()> {
     let recs: Vec<Record> = actors.iter().enumerate().map(|(i, x)| Record::new(&format!("{:012x}", i + 1), x)).collect::<Res<_>>()?;
     let mut rf: Romfs = Romfs::open(P::new(root))?;
     let mut outs: Vec<Out> = Vec::new();
-    ap::stage(&mut rf, &mut outs, P::new(root), TEST_SEED, &recs)?;
+    ap::stage(&mut rf, &mut outs, P::new(root), TEST_SEED, &recs, &[])?;
     let c: Committed = commit(&mut rf, P::new(load), name, &outs, None)?;
     print!("{}", c.report);
     println!("seed flag {} (set when a new game reaches Kokiri Forest)", markers::seed_flag(TEST_SEED));
@@ -148,7 +148,7 @@ pub fn export(a: &[String]) -> Res<()> {
 
 pub fn build(a: &[String]) -> Res<()> {
     let mut rest: Vec<String> = Vec::new();
-    let mut host: ootrr_core::modpack::Host = ootrr_core::modpack::Host::Eden;
+    let mut host: ootrr_core::modpack::Host = ootrr_core::modpack::Host::Longshot;
     let mut i: usize = 0;
     while i < a.len() {
         if a[i] == "--host" {
@@ -163,7 +163,7 @@ pub fn build(a: &[String]) -> Res<()> {
     let path: &str = rest.first().map(|s| s.as_str()).ok_or(Error::Format("ap-build <patch.apootrr> <romfs_root> <load_dir> [mod_name] [--host longshot]"))?;
     let romfs: &P = P::new(rest.get(1).map(|s| s.as_str()).ok_or(Error::Format("missing romfs_root"))?);
     let load: &P = P::new(rest.get(2).map(|s| s.as_str()).ok_or(Error::Format("missing load_dir"))?);
-    let p: ap::patch::Patch = ap::build::read(&std::fs::read_to_string(path)?)?;
+    let p: ap::patch::Patch = ap::build::read_file(&std::fs::read(path)?)?;
     let name: String = rest.get(3).cloned().unwrap_or_else(|| ap::build::default_name(&p.slot));
     let (b, _) = ap::build::build(&p, romfs, load, &name, host)?;
     print!("{}", b.report);
