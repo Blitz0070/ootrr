@@ -3,7 +3,7 @@ use std::path::Path as P;
 
 use crate::bfevfl::{Bf, Flow};
 use crate::error::{Error as E, Res};
-use crate::flow_extra::apply::{edit_flow, ops_for};
+use crate::flow_extra::apply::{edit_flow, ops_with};
 use crate::flow_extra::op::Op;
 use crate::flow_locations::{plan, Change, Choice, Data, Opts as FlowOpts, Req};
 use crate::flow_sim::db::Db;
@@ -59,7 +59,7 @@ pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String
             new: c.new.clone(),
         });
     }
-    let os: BM<String, Vec<Op>> = ops_for(&changes)?;
+    let os: BM<String, Vec<Op>> = ops_with(&changes, o.cuts)?;
     let mut files: Vec<&String> = rs.keys().chain(os.keys()).collect();
     files.sort();
     files.dedup();

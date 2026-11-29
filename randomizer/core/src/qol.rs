@@ -64,6 +64,10 @@ pub struct Opts {
 pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
 impl Opts {
+    pub fn cuts(&self) -> bool {
+        self.skip == Skip::All
+    }
+
     pub fn any(&self) -> bool {
         self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health
     }
