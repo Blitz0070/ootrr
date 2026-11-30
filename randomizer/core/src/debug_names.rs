@@ -810,6 +810,17 @@ pub fn press(es: &mut Vec<sarc::Entry>, clients: &[sarc::Entry]) -> Res<bool> {
     Ok(hit)
 }
 
+pub fn unpress(es: &mut [sarc::Entry], stock: &[sarc::Entry]) -> Res<()> {
+    let mut pressed: Vec<sarc::Entry> = stock.to_vec();
+    press(&mut pressed, &[])?;
+    for (s, p) in stock.iter().zip(&pressed).filter(|(s, p)| s.data != p.data) {
+        if let Some(e) = es.iter_mut().find(|e| e.name == s.name && e.data == p.data) {
+            e.data = s.data.clone();
+        }
+    }
+    Ok(())
+}
+
 pub fn press_clients(rf: &mut Romfs) -> Res<Vec<sarc::Entry>> {
     let raw: Vec<u8> = rf.read_zs(&crate::pickup_pack::pack_of(PRESS_FROM))?;
     let es: Vec<sarc::Entry> = sarc::parse(&raw)?;
