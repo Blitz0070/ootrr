@@ -103,7 +103,7 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
         let l: &Loc = pick(d, c, o)?;
         // Saria's gift and the other gift scenes hand out any pouch item through the generic
         // pouch add and get window (crate::slice::flow_rules::gift_scene), so they skip the accept list.
-        let saria: bool = l.name == crate::slice::flow_rules::SARIA || crate::slice::flow_rules::any_item(l);
+        let saria: bool = l.name == crate::slice::flow_rules::SARIA || crate::slice::flow_rules::any_item(l) || (crate::flow_extra::cows::is(&l.name) && l.item.as_deref() == Some(c.item.as_str()));
         // The pickup actor a hold up hands out in place of a song or an Ocarina (crate::ocarina_hold)
         // is a pack the seed build writes itself.
         let held: bool = crate::ocarina_hold::is_form(&c.item);
@@ -119,11 +119,7 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
             }
         }
         if crate::flow_extra::cows::is(&l.name) {
-            if l.item.as_deref() == Some(c.item.as_str()) {
-                same += 1;
-            } else {
-                out.extend(crate::flow_extra::cows::changes(l, &c.item)?);
-            }
+            out.extend(crate::flow_extra::cows::changes(l, &c.item)?);
             continue;
         }
         if !o.untested && !crate::open_world::trade_shuffle::item(&c.item) && crate::flow_extra::trade::chain(&c.item) && l.item.as_deref() != Some(c.item.as_str()) {
