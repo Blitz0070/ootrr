@@ -264,7 +264,7 @@ pub fn run(romfs: &P, load: &P, mod_name: &str, from: &[&str], o: &Opts) -> Res<
     let mut parents: BM<String, Vec<Entry>> = BM::new();
     for a in from {
         let name: String = name_of(a);
-        if rf.root.join(pack_of(&name)).is_file() {
+        if rf.has(&pack_of(&name))? {
             return Err(E::Msg(format!("the game already ships {name}")));
         }
         let own: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(a))?)?;

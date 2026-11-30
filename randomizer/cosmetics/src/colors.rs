@@ -473,20 +473,6 @@ fn fitted(raw: &[u8], t: Tint) -> Res<Option<Tint>> {
     Ok(t.fit(&all))
 }
 
-/// Every game file the colour shuffle may read. A missing one is skipped, not reported,
-/// so a partial copy of the game (an unpacked .nup or .nx) must hold all of them.
-pub fn files() -> Vec<String> {
-    let mut out: Vec<String> = vec![NAMES.to_string(), rsizetable::TABLE_PATH.to_string()];
-    for it in &ITEMS {
-        out.extend(it.textures().map(|t| tex_path(source_of(t.0))));
-        out.extend(it.vals.iter().map(|v| model_path(v.0)));
-    }
-    out.extend(COPIES.iter().flat_map(|c| c.2.iter()).map(|m| model_path(m)));
-    out.sort();
-    out.dedup();
-    out
-}
-
 fn tex_path(name: &str) -> String {
     format!("Tex/{name}.bntx.zs")
 }
@@ -608,7 +594,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
     let (mut files, mut bytes): (usize, u64) = (0, 0);
     for (name, parts) in by_texture(&todo) {
         let src: &str = source_of(name);
-        let Ok(z) = rf.read(&tex_path(src)) else {
+        let Some(z) = rf.read_opt(&tex_path(src))? else {
             continue;
         };
         let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
@@ -654,7 +640,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
     models.dedup();
     for m in models {
         let r: String = model_path(m);
-        let Ok(z) = rf.read(&r) else {
+        let Some(z) = rf.read_opt(&r)? else {
             continue;
         };
         let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
@@ -703,10 +689,11 @@ pub fn preview(romfs: &P, out: &P, c: Colors, picks: &Picks, seed: &str) -> Res<
     fs::create_dir_all(out)?;
     let todo: Vec<Planned> = plan(c, seed, picks);
     for (t, parts) in by_texture(&todo) {
-        let Ok(old) = rf.read_zs(&tex_path(source_of(t))) else {
+        let Some(z) = rf.read_opt(&tex_path(source_of(t)))? else {
             lines.push(format!("{t}: missing"));
             continue;
         };
+        let old: Vec<u8> = rf.zs.decompress(&z)?;
         let mut fits: Vec<Tint> = Vec::new();
         for ((it, _), tn) in &parts {
             match fitted(&old, *tn)? {
@@ -740,6 +727,11 @@ pub fn preview(romfs: &P, out: &P, c: Colors, picks: &Picks, seed: &str) -> Res<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn files() -> std::collections::BTreeSet<String> {
+        let items = ITEMS.iter().flat_map(|it| it.textures().map(|t| tex_path(source_of(t.0))).chain(it.vals.iter().map(|v| model_path(v.0))));
+        items.chain(COPIES.iter().flat_map(|c| c.2.iter()).map(|m| model_path(m))).collect()
+    }
     use crate::bfres::fixture;
 
     fn none() -> Picks {

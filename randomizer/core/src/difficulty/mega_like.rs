@@ -465,13 +465,16 @@ fn current(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, p: &str) -> R
         Some(z) => z,
         None => rf.read(p)?,
     };
-    let id: u32 = dict_id(&z).or_else(|| dict_id(&rf.read(p).unwrap_or_default())).unwrap_or(BANC_DICT);
+    let id: u32 = match dict_id(&z) {
+        Some(i) => i,
+        None => rf.read_opt(p)?.and_then(|b| dict_id(&b)).unwrap_or(BANC_DICT),
+    };
     Ok((rf.zs.decompress(&z)?, id))
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = Made::default();
-    if rf.root.join(pack_of(CLASS)).is_file() {
+    if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("mega like likes: the game already ships {CLASS}")));
     }
     let bz: Vec<u8> = match have(&pack_of(BASE)) {

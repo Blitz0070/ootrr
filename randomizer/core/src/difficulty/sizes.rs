@@ -337,17 +337,23 @@ pub fn size_list(map: &str, file: &str, list: &mut [Node], seen: &Map<u64, u32>,
     out
 }
 
-fn pack_entries(rf: &mut Romfs, have: Have, name: &str) -> Option<Vec<Entry>> {
+fn pack_entries(rf: &mut Romfs, have: Have, name: &str) -> Res<Option<Vec<Entry>>> {
     let p: String = pack_of(name);
-    let z: Vec<u8> = match have(&p) {
-        Some(b) => b,
-        None => rf.read(&p).ok()?,
+    let z: Option<Vec<u8>> = match have(&p) {
+        Some(b) => Some(b),
+        None => rf.read_opt(&p)?,
     };
-    sarc::parse(&rf.zs.decompress(&z).ok()?).ok()
+    z.map(|z| sarc::parse(&rf.zs.decompress(&z)?)).transpose()
 }
 
-pub fn clonable(rf: &mut Romfs, have: Have, kinds: &BTreeSet<String>) -> BTreeSet<String> {
-    kinds.iter().filter(|k| pack_entries(rf, have, k).is_some_and(|es| plan(&es, k).is_some())).cloned().collect()
+pub fn clonable(rf: &mut Romfs, have: Have, kinds: &BTreeSet<String>) -> Res<BTreeSet<String>> {
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for k in kinds {
+        if pack_entries(rf, have, k)?.is_some_and(|es| plan(&es, k).is_some()) {
+            out.insert(k.clone());
+        }
+    }
+    Ok(out)
 }
 
 pub fn made(rf: &mut Romfs, have: Have, seed: &str, range: Range, health: bool) -> Res<Vec<(Out, Vec<Resized>)>> {
@@ -373,7 +379,7 @@ pub fn made(rf: &mut Romfs, have: Have, seed: &str, range: Range, health: bool) 
     for list in acts.values() {
         held(list, &links, &mut seen);
     }
-    let clones: Option<BTreeSet<String>> = if health { Some(clonable(rf, have, &kinds)) } else { None };
+    let clones: Option<BTreeSet<String>> = if health { Some(clonable(rf, have, &kinds)?) } else { None };
     let mut out: Vec<(Out, Vec<Resized>)> = Vec::new();
     for (map, fs) in &by {
         let all: &[Node] = acts.get(map).map(|v| v.as_slice()).unwrap_or(&[]);
@@ -468,7 +474,10 @@ fn current(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, p: &str) -> R
         Some(z) => z,
         None => rf.read(p)?,
     };
-    let id: u32 = dict_id(&z).or_else(|| dict_id(&rf.read(p).unwrap_or_default())).unwrap_or(BANC_DICT);
+    let id: u32 = match dict_id(&z) {
+        Some(i) => i,
+        None => rf.read_opt(p)?.and_then(|b| dict_id(&b)).unwrap_or(BANC_DICT),
+    };
     Ok((rf.zs.decompress(&z)?, id))
 }
 
@@ -523,7 +532,7 @@ pub fn build(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
         by.entry(b).or_default().push(pct);
     }
     for (name, pcts) in by {
-        if rf.root.join(pack_of(&class_of(name, pcts[0]))).is_file() {
+        if rf.has(&pack_of(&class_of(name, pcts[0])))? {
             return Err(E::Msg(format!("enemy sizes: the game already ships {}", class_of(name, pcts[0]))));
         }
         let bz: Vec<u8> = match have(&pack_of(name)) {

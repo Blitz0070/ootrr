@@ -8,6 +8,7 @@ pub mod dungeon_text;
 pub mod entrance_swap;
 pub mod entrances;
 pub mod error;
+pub mod files;
 pub mod flags;
 pub mod flags_build;
 pub mod flags_gen;

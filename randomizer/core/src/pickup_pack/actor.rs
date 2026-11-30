@@ -47,7 +47,7 @@ pub const DEAL_PARAM: &str = "SpecialDeal";
 pub const STOCK_PARAM: &str = "EnableStock";
 
 pub fn deal_of(l: &Layers, name: &str) -> Option<(&'static str, bool)> {
-    (l.own || name.starts_with(crate::slice::key_spots::DUNGEON_PREFIX)).then_some((crate::pickup_pack::rows::QUIET_DEAL, false))
+    (l.own || crate::slice::key_spots::own_identity(name)).then_some((crate::pickup_pack::rows::QUIET_DEAL, false))
 }
 
 pub fn pouch_file(name: &str) -> String {
@@ -163,7 +163,7 @@ pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
         comps.set(AS_INFO_REF, Node::Str(need(&donor, DONOR, AS_INFO_REF)?.to_string()));
     }
     comps.set(AS_REF, Node::Str(need(&donor, DONOR, AS_REF)?.to_string()));
-    if l.own || s.name.starts_with(crate::slice::key_spots::DUNGEON_PREFIX) {
+    if l.own || crate::slice::key_spots::own_identity(&s.name) {
         comps.set(NAME_REF, Node::Str(own_name_ref(&s.name)));
     } else {
         comps.set(NAME_REF, Node::Str(need(&item, &s.item, NAME_REF)?.to_string()));
@@ -198,7 +198,7 @@ pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
     let mut pouch: Node = Node::Map(Vec::new());
     pouch.set(PARENT, Node::Str(work(&item_pouch)));
     // Goron's Bracelet saves under its armor actor, as the shop shelf does (crate::shelf::actor).
-    let who: String = if l.own || s.name.starts_with(crate::slice::key_spots::DUNGEON_PREFIX) {
+    let who: String = if l.own || crate::slice::key_spots::own_identity(&s.name) {
         s.name.clone()
     } else {
         crate::shelf::actor::shelf_identity(&identity(p, s, &item, &item_pouch)?).to_string()

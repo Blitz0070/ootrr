@@ -16,6 +16,10 @@ pub fn deal(d: &Data, item: &str, tier: Option<&str>, price: i32) -> Res<What> {
     if let Some(p) = crate::dungeon_packs::of(d, item) {
         return Ok(What::Deal { item: p.name(), price, model: None });
     }
+    // Sold as its pickup, which never goes to the pouch: a second copy is never "full".
+    if let Some(p) = d.item(item).and_then(crate::ap::pickup::pick_of_item) {
+        return Ok(What::Deal { item: p.pack, price, model: None });
+    }
     let c: Class = class(d, item).ok_or_else(|| E::Msg(format!("{item} cannot be sold on a shelf by this build")))?;
     let actor = || d.item(item).and_then(|i| i.actor.clone()).ok_or_else(|| E::Msg(format!("{item} has no remake actor")));
     Ok(match c {

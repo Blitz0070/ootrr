@@ -8,7 +8,6 @@ use ootrr_core::ap::build::{self as ap_build, Summary};
 use ootrr_core::ap::patch::Patch;
 use ootrr_core::ap::{export, world};
 use ootrr_core::cosmetic::{self, Cosmetics};
-use ootrr_core::sfx::Sfx;
 use ootrr_core::json::Json;
 use ootrr_core::settings::Settings;
 use ootrr_core::slice::data::Data;
@@ -111,7 +110,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         if let Some(s) = pl.source.step() {
             c.begin(s);
         }
-        let game: Prepared = match game_source::prepare(&pl.source, cos.music.shuffles() || cos.sfx != Sfx::Off) {
+        let game: Prepared = match game_source::prepare(&pl.source) {
             Ok(g) => g,
             Err(e) => return fail(c, &e),
         };

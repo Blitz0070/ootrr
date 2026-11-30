@@ -14,7 +14,9 @@ from NetUtils import ClientStatus
 
 from .tables import GAME, LOCATION_NAME_TO_ID, bundle
 
-ITEM_FLAGS = ("HavePlayedGetEvent.", "IsGet_SmallKey_GerudoFortress.")
+# Flags that do not show that a check is done: ones an item sets wherever it comes from, and the
+# one a Gold Skulltula sets when it is killed. Older rooms still list them.
+OTHER_FLAGS = ("HavePlayedGetEvent.", "IsGet_SmallKey_GerudoFortress.", "IsGoldSkullDead.")
 
 ITEMS_HANDLING = 0b101
 PROTOCOL = 1
@@ -399,7 +401,7 @@ class OOTRRContext(CommonContext):
         unknown: List[str] = []
         for n, (f, k) in raw.items():
             lid = ids.get(n, LOCATION_NAME_TO_ID.get(n))
-            f = [x for x in f if not x.startswith(ITEM_FLAGS) and uses[x] == 1]
+            f = [x for x in f if not x.startswith(OTHER_FLAGS) and uses[x] == 1]
             k = [x for x in k if uses[x] == 1]
             if lid is None:
                 unknown.append(n)

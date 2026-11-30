@@ -2432,8 +2432,8 @@
    "basis": "nearby check Hideout 1 Torch Jail Gerudo Key, took the harder region (sphere 12) over Hideout 4 Torches Jail (12)"
   },
   {
-   "name": "Hideout 1 Torch Jail Adult Remake Pot 3",
-   "area": "Thieves Hideout",
+   "name": "GF Hideout Hole Entrance Adult Remake Pot 1",
+   "area": "Gerudos Fortress",
    "kind": "pot",
    "vanilla": "Rupee (1)",
    "item": "",
@@ -2441,7 +2441,7 @@
    "folder": "GerudoFortress",
    "via": "drop",
    "age": "adult",
-   "region": "Hideout 1 Torch Jail",
+   "region": "Gerudo Fortress",
    "rule": "is_adult",
    "refs": [
     {
@@ -2454,8 +2454,8 @@
    "ev": [
     "remake"
    ],
-   "grade": "guess",
-   "basis": "nearby check Hideout 1 Torch Jail Gerudo Key, took the harder region (sphere 12)"
+   "grade": "likely",
+   "basis": "actor position: next to the hideout hole entrance, region and rule of GF Hideout Hole Chest"
   },
   {
    "name": "Hideout 1 Torch Jail Adult Remake Pot 4",
@@ -2484,7 +2484,7 @@
    "basis": "nearby check Hideout 1 Torch Jail Gerudo Key, took the harder region (sphere 12) over Hideout 4 Torches Jail (12)"
   },
   {
-   "name": "Hideout 2 Torches Jail Adult Remake Pot 1",
+   "name": "Hideout Kitchen Adult Remake Pot 1",
    "area": "Thieves Hideout",
    "kind": "pot",
    "vanilla": "Recovery Heart",
@@ -2493,7 +2493,7 @@
    "folder": "GerudoFortress",
    "via": "drop",
    "age": "adult",
-   "region": "Hideout 2 Torches Jail",
+   "region": "Hideout Kitchen Pots",
    "rule": "is_adult",
    "refs": [
     {
@@ -2506,8 +2506,8 @@
    "ev": [
     "remake"
    ],
-   "grade": "guess",
-   "basis": "nearby check Hideout 2 Torch Jail Pot 2, took the harder region (sphere 12)"
+   "grade": "likely",
+   "basis": "actor position: inside Land_Gerudo_FortressPotRoom_A_01 (the kitchen), next to its shelf"
   },
   {
    "name": "Hideout 2 Torches Jail Adult Remake Pot 2",
@@ -2640,7 +2640,7 @@
    "basis": "nearby check Hideout 4 Torches Jail Gerudo Key, took the harder region (sphere 12)"
   },
   {
-   "name": "Hideout 4 Torches Jail Adult Remake Pot 2",
+   "name": "Hideout Break Room Adult Remake Pot 1",
    "area": "Thieves Hideout",
    "kind": "pot",
    "vanilla": "Recovery Heart",
@@ -2649,8 +2649,8 @@
    "folder": "GerudoFortress",
    "via": "drop",
    "age": "adult",
-   "region": "Hideout 4 Torches Jail",
-   "rule": "is_adult",
+   "region": "Hideout Break Room",
+   "rule": "is_adult and (Gerudo_Membership_Card or can_use(Bow) or can_use(Hookshot))",
    "refs": [
     {
      "hash": "7637566006997697590",
@@ -2662,8 +2662,8 @@
    "ev": [
     "remake"
    ],
-   "grade": "guess",
-   "basis": "nearby check Hideout 4 Torch Jail Pot 1, took the harder region (sphere 12)"
+   "grade": "likely",
+   "basis": "actor position: inside Land_Gerudo_FortressOfficeRoom_A_01 (the break room), rule of Hideout Break Room Pot 2 beside it"
   },
   {
    "name": "Hideout 4 Torches Jail Adult Remake Pot 3",
@@ -2692,8 +2692,8 @@
    "basis": "nearby check Hideout 4 Torches Jail Gerudo Key, took the harder region (sphere 12)"
   },
   {
-   "name": "Hideout Break Room Adult Remake Flying Pot 1",
-   "area": "Thieves Hideout",
+   "name": "GF Hideout Hole Adult Remake Flying Pot 1",
+   "area": "Gerudos Fortress",
    "kind": "flying_pot",
    "vanilla": "Rupees (5)",
    "item": "Obj_Rupee_Blue",
@@ -2701,7 +2701,7 @@
    "folder": "GerudoFortress",
    "via": "drop",
    "age": "adult",
-   "region": "Hideout Break Room",
+   "region": "Gerudo Fortress",
    "rule": "is_adult",
    "refs": [
     {
@@ -2714,12 +2714,12 @@
    "ev": [
     "remake"
    ],
-   "grade": "guess",
-   "basis": "nearby check Hideout Break Room Pot 2, took the harder region (sphere 13) over Gerudo Fortress (12), Hideout 1 Torch Jail (12)"
+   "grade": "likely",
+   "basis": "actor position: next to GF Hideout Hole Chest, same region and rule"
   },
   {
-   "name": "Hideout Break Room Adult Remake Flying Pot 2",
-   "area": "Thieves Hideout",
+   "name": "GF Hideout Hole Adult Remake Flying Pot 2",
+   "area": "Gerudos Fortress",
    "kind": "flying_pot",
    "vanilla": "Rupees (5)",
    "item": "Obj_Rupee_Blue",
@@ -2727,7 +2727,7 @@
    "folder": "GerudoFortress",
    "via": "drop",
    "age": "adult",
-   "region": "Hideout Break Room",
+   "region": "Gerudo Fortress",
    "rule": "is_adult",
    "refs": [
     {
@@ -2740,12 +2740,12 @@
    "ev": [
     "remake"
    ],
-   "grade": "guess",
-   "basis": "nearby check Hideout Break Room Pot 2, took the harder region (sphere 13) over Gerudo Fortress (12), Hideout 1 Torch Jail (12)"
+   "grade": "likely",
+   "basis": "actor position: next to GF Hideout Hole Chest, same region and rule"
   },
   {
-   "name": "Hideout Break Room Adult Remake Flying Pot 3",
-   "area": "Thieves Hideout",
+   "name": "GF Hideout Hole Adult Remake Flying Pot 3",
+   "area": "Gerudos Fortress",
    "kind": "flying_pot",
    "vanilla": "Rupees (5)",
    "item": "Obj_Rupee_Blue",
@@ -2753,7 +2753,7 @@
    "folder": "GerudoFortress",
    "via": "drop",
    "age": "adult",
-   "region": "Hideout Break Room",
+   "region": "Gerudo Fortress",
    "rule": "is_adult",
    "refs": [
     {
@@ -2766,8 +2766,8 @@
    "ev": [
     "remake"
    ],
-   "grade": "guess",
-   "basis": "nearby check Hideout Break Room Pot 2, took the harder region (sphere 13) over Gerudo Fortress (12), Hideout 1 Torch Jail (12)"
+   "grade": "likely",
+   "basis": "actor position: next to GF Hideout Hole Chest, same region and rule"
   },
   {
    "name": "Hyrule Field Adult Remake Crate 1",

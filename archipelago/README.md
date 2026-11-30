@@ -1,6 +1,6 @@
 # OOTRR in Archipelago
 
-OOTRR can play as one game in an Archipelago multiworld. The items of your shuffled chests, NPC rewards and pickups can belong to other players, and their games can hold yours. This support is experimental. The first test card passed in Longshot on 2026-11-24.
+OOTRR can play as one game in an Archipelago multiworld. The items of your shuffled chests, NPC rewards, pickups, pots, Gold Skulltulas and shops can belong to other players, and their games can hold yours. This support is experimental. The first test card passed in Longshot on 2026-11-24.
 
 ## What you need
 
@@ -39,7 +39,7 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
      settings_string: "<your OOTRR settings string>"
    ```
 
-   The settings string replaces the preset. The computer that generates the room then runs the OOTRR app to work out your world, so the host needs `ootrr.exe` and its path under `ootrr_options` in `host.yaml` (Archipelago asks for it the first time). Entrance shuffle is refused.
+   The settings string replaces the preset. The computer that generates the room then runs the OOTRR app to work out your world, so the host needs `ootrr.exe` and its path under `ootrr_options` in `host.yaml` (Archipelago asks for it the first time).
 3. The host generates the multiworld as usual. Each OOTRR player gets a `.apootrr` file in the output. A room on archipelago.gg also offers it for download.
 4. Build your mod from it:
 
@@ -64,12 +64,12 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
 
 ## How it works
 
-- **Checks** are read from the running game's memory. Chests use their own opened flags. Pickups, pots and Gold Skulltulas use the flags and object keys OOTRR's tracker knows. NPC, song, scene and cow checks get their own saved flag from the mod, set right before the item is given. A check must show in two reads in a row before it is sent. A location OOTRR cannot see holds only your own items.
+- **Checks** are read from the running game's memory. Chests use their own opened flags. Pickups and Gold Skulltulas use the flags and object keys OOTRR's tracker knows. A Gold Skulltula's check is sent when you pick up what it leaves, not when you kill it. Pots, crates, beehives, rocks and grass use the key the game saves when they break. Shop deals use the shop's sold counters, which a deal keeps for good. NPC, song, scene and cow checks get their own saved flag from the mod, set right before the item is given. A check must show in two reads in a row before it is sent. A location OOTRR cannot see holds only your own items.
 - **Items from other worlds** are handed over by the mod. The client sets a flag in memory, the mod plays the item get, and a saved flag keeps that you have the item. Rupees are added at once, with no item get. Items wait while another event plays, while you ride, and while a minigame timer runs.
 - **Older saves:** each save holds its own list of the items it has, so an older save gets back only what it is missing. Your own items are not sent again, because their check is also open again in that save.
 - **While you are not connected,** the client keeps watching the game it was linked to. It sends the checks and the goal it saw when you connect again, also after a restart.
 - **Another room:** you can connect to another room in the same client. Nothing from the first room goes to the second.
-- **Items for other players** show as an Archipelago item with the item's name and its player. Gossip Stones and character hints use the same names, and also tell you which of your items are in another world.
+- **Items for other players** show as an Archipelago item with the item's name and its player: a gold ring around the logo's six colours. Picking one up always shows its text, and it never goes in your inventory, so a shop can sell several with the same name. Gossip Stones and character hints use the same names, and also tell you which of your items are in another world.
 - **Items the server sends** (`/send`, `!getitem`) use spare records in the mod: three for each progression item and one for each other item that can leave your world. When they run out, the client says so, and the host can use `/send_location`.
 - **Item links** work. An item link cannot use an item that must stay in its own world.
 - **Excluded and priority locations:** progression is kept off excluded locations where OOTRR fills the spots itself, except dungeon items that have nowhere else to go. Locations excluded in the OOTRR settings are excluded in Archipelago too.
@@ -77,10 +77,13 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
 ## Limits for now
 
 - Only Longshot can be linked, with game version 1.1.1. The web version of OOTRR can build the mod but cannot link to the game.
-- Entrance shuffle and DeathLink are not supported.
+- DeathLink is not supported.
+- Use the same OOTRR version to make the room and build the mods. Since `0.9.0-nightly.20261129.30`, an `.apootrr` file is a zip. An older app or an old browser tab cannot open it and says `unexpected character at byte 0`. Update the app or reload the page.
 - A settings string needs the OOTRR app on the computer that generates the room.
-- Gold Skulltulas, pickups, pots, shops and most scrubs hold only your own items. Progression can be at any of them, at the same rate as in your whole item pool.
-- The client cannot see these checks yet: shops, Medigoron, the Death Mountain Crater Deku Scrub, the frogs' songs and bug game, the Gerudo Fortress cow, and some pots, crates and grass. They hold only your own items.
+- The client cannot see these checks yet: Medigoron, the Death Mountain Crater Deku Scrub, the frogs' songs and bug game, and the Gerudo Fortress cow. They hold only your own items. Progression can be there too, at the same rate as in your whole item pool.
+- A pot, crate, beehive, rock or grass tuft sends its check when it breaks. The other player gets the item even if you do not pick it up.
+- Other players' items on the ground, in breakables, at Gold Skulltulas and in shops are new in world version 0.4.0, and are not tested in the game yet. So is the new look of the Archipelago item.
+- A room keeps the rules it was generated with. Only a new room puts other players' items at these spots. Updating the world in an older room still fixes when its Gold Skulltulas are sent.
 - Dungeon items stay in their own world unless their setting is Anywhere. Hideout keys, key rings and Silver Rupees always stay.
 - With Songs set to Song locations, songs stay in their own world.
 - Two players cannot share a slot: an item you find in your own world is not sent to the other player.
@@ -88,4 +91,4 @@ The OOTRR app has an **Archipelago** page (in the menu, under Configuration) tha
 
 ## Tests
 
-`tests/test_logic.py` needs only Python. `tests/test_client.py` and `tests/test_room.py` need Archipelago's modules on the path, and the world's `data` folder from `ootrr ap-export archipelago/ootrr/data`.
+`tests/test_logic.py` needs only Python. `tests/test_client.py`, `tests/test_room.py` and `tests/test_fill.py` need Archipelago's modules on the path, and the world's `data` folder from `ootrr ap-export archipelago/ootrr/data`. To fill other settings too, set `OOTRR_AP_FILL` to a folder of bundles from `ootrr ap-export --settings` or `--roll`.

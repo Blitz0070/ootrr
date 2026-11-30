@@ -1,6 +1,6 @@
+use std::cell::RefCell;
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
-use std::io::Read;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
@@ -404,9 +404,54 @@ pub fn moves(old: &Byml, new: &Byml) -> BM<(String, String), String> {
     out
 }
 
-fn looping(file: &P) -> bool {
-    let mut head: [u8; 0x50] = [0; 0x50];
-    fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && head.starts_with(b"BWAV") && head[0x4C..] != [0xFF; 4]
+const HEAD: usize = 0x50;
+
+fn looping(head: &[u8]) -> bool {
+    head.len() == HEAD && head.starts_with(b"BWAV") && head[0x4C..] != [0xFF; 4]
+}
+
+struct Streams {
+    rf: Romfs,
+    seen: RefCell<BM<String, (bool, bool)>>,
+    bad: RefCell<Option<E>>,
+}
+
+impl Streams {
+    fn new(rf: Romfs) -> Streams {
+        Streams { rf, seen: RefCell::new(BM::new()), bad: RefCell::new(None) }
+    }
+
+    fn look(&self, k: &str) -> Res<(bool, bool)> {
+        let f: String = format!("{STREAM}/{k}.bwav");
+        if !self.rf.has(&f)? {
+            return Ok((false, false));
+        }
+        Ok((true, looping(&self.rf.head(&f, HEAD)?)))
+    }
+
+    fn of(&self, k: &str) -> (bool, bool) {
+        if let Some(x) = self.seen.borrow().get(k) {
+            return *x;
+        }
+        let x: (bool, bool) = self.look(k).unwrap_or_else(|e| {
+            self.bad.borrow_mut().get_or_insert(e);
+            (false, false)
+        });
+        self.seen.borrow_mut().insert(k.to_string(), x);
+        x
+    }
+
+    fn has(&self, k: &str) -> bool {
+        self.of(k).0
+    }
+
+    fn loops(&self, k: &str) -> bool {
+        self.of(k).1
+    }
+
+    fn check(&self) -> Res<()> {
+        self.bad.borrow_mut().take().map_or(Ok(()), Err)
+    }
 }
 
 fn put(mod_root: &P, rel: &str, data: &[u8]) -> Res<()> {
@@ -465,9 +510,9 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<Vec<St
     }
     let old: Byml = rf.read_byml(BGM_FILE)?;
     let mut y: Byml = old.clone();
-    let top: PB = rf.root.join(STREAM);
-    let have = |k: &str| top.join(format!("{k}.bwav")).is_file();
-    let loops = |k: &str| looping(&top.join(format!("{k}.bwav")));
+    let streams: Streams = Streams::new(rf.again()?);
+    let have = |k: &str| streams.has(k);
+    let loops = |k: &str| streams.loops(k);
     let z: Vec<u8> = rf.read(SLINK)?;
     let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
     let link: Link = Link::read(&raw)?;
@@ -475,11 +520,13 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<Vec<St
     shuffle_music(&mut y, c.music, text, &have, &loops, &|u| sorts.of(u));
     let want: BM<(String, String), String> = moves(&old, &y);
     let n: usize = link.retarget(&mut raw, &want)?;
+    streams.check()?;
     if n == 0 {
         return Err(E::Format("the music table has no track this shuffle can move"));
     }
-    put(mod_root, SLINK, &zs::compress_raw(&raw, zs::dict_of(&z))?)?;
     let steady: Vec<&str> = one_node(&link, &raw, &old, &loops);
+    streams.check()?;
+    put(mod_root, SLINK, &zs::compress_raw(&raw, zs::dict_of(&z))?)?;
     write_table(mod_root, &mut rf, &steady)?;
     notes.push(format!(
         "Music is shuffled {}. {n} music tracks moved. Fanfares trade only with fanfares. Cutscene music keeps its own tracks. {} area themes that were built from several parts now play one looping track without restarting; those that are quiet at night stay quiet.",
@@ -492,6 +539,10 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<Vec<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn file_loops(file: &P) -> bool {
+        fs::read(file).is_ok_and(|b| looping(&b[..b.len().min(HEAD)]))
+    }
 
     fn ev(name: &str, key: &str) -> (String, Node) {
         let asset: Node = Node::Map(vec![("Key".to_string(), Node::Str(key.to_string())), ("Type".to_string(), Node::Str("Asset".to_string()))]);
@@ -673,7 +724,7 @@ mod tests {
     fn sorts_of(rf: &mut Romfs, top: &P) -> Sorts {
         let raw: Vec<u8> = rf.read_zs(SLINK).unwrap();
         let link: Link = Link::read(&raw).unwrap();
-        Sorts::read(&link, &raw, &rf.read_byml(silence::GROUP_FILE).unwrap(), &|k| looping(&top.join(format!("{k}.bwav"))))
+        Sorts::read(&link, &raw, &rf.read_byml(silence::GROUP_FILE).unwrap(), &|k| file_loops(&top.join(format!("{k}.bwav"))))
     }
 
     #[test]
@@ -700,7 +751,7 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(out.join("romfs").join(SLINK)).unwrap()).unwrap();
             assert_eq!(raw.len(), vanilla.len());
             let mut y: Byml = old.clone();
-            shuffle_music(&mut y, Music::Grouped, text, &|k| top.join(format!("{k}.bwav")).is_file(), &|k| looping(&top.join(format!("{k}.bwav"))), &|u| sorts.of(u));
+            shuffle_music(&mut y, Music::Grouped, text, &|k| top.join(format!("{k}.bwav")).is_file(), &|k| file_loops(&top.join(format!("{k}.bwav"))), &|u| sorts.of(u));
             let want: BM<(String, String), String> = moves(&old, &y);
             let link: Link = Link::read(&raw).unwrap();
             let before: Link = Link::read(&vanilla).unwrap();
@@ -773,7 +824,7 @@ mod tests {
             let mut fanfare_moves: usize = 0;
             for i in 0..60 {
                 let mut y: Byml = old.clone();
-                shuffle_music(&mut y, m, &format!("move {i}"), &have, &|k| looping(&top.join(format!("{k}.bwav"))), &|u| sorts.of(u));
+                shuffle_music(&mut y, m, &format!("move {i}"), &have, &|k| file_loops(&top.join(format!("{k}.bwav"))), &|u| sorts.of(u));
                 let mut raw: Vec<u8> = vanilla.clone();
                 link.retarget(&mut raw, &moves(&old, &y)).unwrap();
                 for c in &link.calls {
@@ -782,7 +833,7 @@ mod tests {
                     };
                     if was != now {
                         assert_eq!(fanfares.contains(&was), fanfares.contains(&now), "{} seed {i}: {was} -> {now}", m.id());
-                        assert!(!fanfares.contains(&now) || !looping(&top.join(format!("{now}.bwav"))), "{now}");
+                        assert!(!fanfares.contains(&now) || !file_loops(&top.join(format!("{now}.bwav"))), "{now}");
                         fanfare_moves += usize::from(fanfares.contains(&was));
                     }
                 }
@@ -924,7 +975,7 @@ mod tests {
             return;
         };
         let top: PB = root.join(STREAM);
-        let loops = |k: &str| looping(&top.join(format!("{k}.bwav")));
+        let loops = |k: &str| file_loops(&top.join(format!("{k}.bwav")));
         for (m, seed) in [(Music::Anywhere, "listen-1"), (Music::Anywhere, "two"), (Music::Grouped, "three"), (Music::Grouped, "four")] {
             let b: Built = built(&root, m, seed);
             let link: Link = Link::read(&b.link).unwrap();
@@ -1012,7 +1063,7 @@ mod tests {
                 let fanfare: bool = before.group(&b.vanilla, d).is_some_and(|g| duck.contains(&g));
                 if now != was && !fanfare {
                     assert!(!UNSHUFFLED.iter().any(|u| now.starts_with(u) && !now.starts_with("BGM_DungeonBoss_Ganondorf")), "{seed} {was} -> {now}");
-                    assert!(looping(&top.join(format!("{now}.bwav"))), "{seed} {was} -> {now}");
+                    assert!(file_loops(&top.join(format!("{now}.bwav"))), "{seed} {was} -> {now}");
                     handed += 1;
                 }
             }

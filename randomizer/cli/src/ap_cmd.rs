@@ -62,8 +62,14 @@ fn write_new(path: &P, text: &str) -> Res<()> {
 }
 
 fn export_one(a: &[String]) -> Res<()> {
-    let usage = Error::Format("ap-export --settings <settings string> --out <file> [--seed <seed>] [--probes <file>]");
+    let usage = Error::Format("ap-export --settings <settings string or @file> --out <file> [--seed <seed>] [--probes <file>]");
     let text: &str = a.first().map(|s| s.as_str()).ok_or(usage)?;
+    // A long settings string does not fit on a Windows command line: "@file" reads it from a file.
+    let held: String = match text.strip_prefix('@') {
+        Some(file) => std::fs::read_to_string(file)?,
+        None => text.to_string(),
+    };
+    let text: &str = held.trim();
     let out: &P = P::new(after(a, "--out").ok_or(Error::Format("ap-export --settings needs --out <file>"))?);
     let seed: &str = after(a, "--seed").unwrap_or(ap::export::SEED);
     let probes: Option<&P> = after(a, "--probes").map(P::new);

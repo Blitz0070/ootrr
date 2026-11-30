@@ -432,7 +432,7 @@ pub fn stage_flows(rf: &mut Romfs, d: &Data, work: &P, late: &mut Vec<Out>, scen
     for (stem, hs) in &by_file {
         let path: String = format!("Event/EventFlow/{stem}.bfevfl.zs");
         let staged: bool = late.iter().any(|o| o.path == path) || path.split('/').fold(work.to_path_buf(), |a, s| a.join(s)).is_file();
-        if !staged && rf.read(&path).is_err() {
+        if !staged && !rf.has(&path)? {
             missed.extend(hs.iter().map(|(ev, _)| format!("{stem}:{ev}")));
             continue;
         }
@@ -628,7 +628,7 @@ fn reach(f: &Flow, from: u16) -> BS<u16> {
     seen
 }
 
-fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
+pub fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
     match f.actors.iter().find(|a| a.sub.is_empty() && a.actions.iter().any(|x| x == WAIT)) {
         Some(a) => {
             let who: String = a.name.clone();
@@ -638,7 +638,7 @@ fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
     }
 }
 
-fn wait(frames: i32) -> Cont {
+pub fn wait(frames: i32) -> Cont {
     Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1)), ("Frames".to_string(), Val::Int(frames))] }
 }
 
@@ -808,6 +808,17 @@ pub fn press(es: &mut Vec<sarc::Entry>, clients: &[sarc::Entry]) -> Res<bool> {
         hit = true;
     }
     Ok(hit)
+}
+
+pub fn unpress(es: &mut [sarc::Entry], stock: &[sarc::Entry]) -> Res<()> {
+    let mut pressed: Vec<sarc::Entry> = stock.to_vec();
+    press(&mut pressed, &[])?;
+    for (s, p) in stock.iter().zip(&pressed).filter(|(s, p)| s.data != p.data) {
+        if let Some(e) = es.iter_mut().find(|e| e.name == s.name && e.data == p.data) {
+            e.data = s.data.clone();
+        }
+    }
+    Ok(())
 }
 
 pub fn press_clients(rf: &mut Romfs) -> Res<Vec<sarc::Entry>> {

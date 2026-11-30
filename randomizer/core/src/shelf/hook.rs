@@ -9,26 +9,33 @@
 //!   one per keeper, kept across saves by shelf::counters) is above 0. Once every shelf sold, it
 //!   leaves the first tier. Otherwise it writes the next tier the player lacks (the chest chain's
 //!   question, progressive::chain) into Shop_SelectItemName, which the get scene, its fanfare and
-//!   the get window all read. A player who owns the top tier gets the top tier named.
+//!   the get window and the grant all read (the keeper's AI adds the actor it names). A player who
+//!   owns the top tier gets the top tier named. Game data writes are queued and land on a later
+//!   frame, so [`PICK`] waits a few frames after its write before the shop goes on. Only the shelf
+//!   cursor writes Shop_SelectItemName, and it has closed by then, so the name stays.
 //! - The shop asks whether the pouch has room twice: when the player picks a shelf ([`AVAILABLE`],
 //!   before [`PICK`] runs, so about the first tier) and after the purchase question ([`ROOM`]). An
 //!   owned Hookshot answers "full" (seen in the game), so the shop refused the Longshot.
-//!   [`tier_sales`] passes both questions while the family's shelves have a tier the player lacks;
-//!   only the price is asked. Otherwise the game's own answer stays.
+//!   [`tier_sales`] passes both questions while the family's shelves have a tier the player lacks,
+//!   whichever of its tiers is named; only the price is asked. Otherwise the game's own answer
+//!   stays. "Full" at [`ROOM`] led to an event that only reports an error, which ends the talk with
+//!   the item still held up to the camera. It now goes back to the shelves, like a No to the
+//!   purchase question.
 //! - [`GIVE`] runs after every grant (the first purchase and the repeat purchase paths). It adds
 //!   the tier Shop_SelectItemName names like Saria's gift, and for an Ocarina writes the equip slot
 //!   (crate::ocarina_hold::after), so the player gets that tier whatever the game itself added for
-//!   the shelf. The tier comes last, so a first tier the game added cannot leave a higher one lower.
+//!   the shelf. A Bow or Slingshot then brings its starting bag (crate::starter_bags::after): no
+//!   other give of the shop adds it, and a Bow came with 0 of 0 arrows. The tier comes last, so a first tier the game added cannot leave a higher one lower.
 //!
 //! - [`SYNC`] runs after every grant too, in seeds with deals in a shop that has a keeper per
 //!   age (the Kokiri, Goron and Zora shops). Each keeper counts its own sales of a slot, so a deal
 //!   bought from one keeper would still stand on the other's shelf. For every such deal slot, once
 //!   any keeper's sold counter is above 0, it writes 1 to the counters of all of them, so the slot
-//!   is sold out whichever keeper the player visits.
+//!   is sold out whichever keeper the player visits. The Kokiri Shop of a child before the Deku
+//!   Tree quest is past Step02 counts a first purchase only after the grant, so [`SYNC`] also runs
+//!   once that is done ([`COUNTED`]). Running it twice changes nothing.
 //!
 //! The keeper handles a grant on a later frame, so these entries run a few frames after it.
-//!
-//! Untested in the game: whether the game's own add reads Shop_SelectItemName or the shelf.
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
@@ -58,9 +65,18 @@ pub const CHECK: (usize, &str) = (280, "Event27");
 /// The grants and the events they lead to: the repeat purchase, and the first purchase of the
 /// special item categories and of everything else (every upgrade).
 pub const GRANTS: [(usize, &str, u16); 3] = [(156, "Event281", 277), (461, "Event543", 430), (16, "Event123", 462)];
-/// The pouch room question after the purchase question. Its answer 2 ends the talk with an error.
+/// The wait after every first purchase, once it is counted, and the event (the save) it leads to.
+pub const COUNTED: (usize, &str, u16) = (315, "Event261", 276);
+/// The pouch room question after the purchase question. Its answer 2 (full) only reports an error
+/// and ends the talk, as the selection check already refuses a full pouch.
 pub const ROOM: (usize, &str) = (6, "Event77");
+/// "Buy it?": its answer 1 (no) closes the talk and opens the shelves again.
+pub const CHOICE: (usize, &str) = (1, "Event17");
 
+const TALK_CHOICE: &str = "EventQueryTalkChoice2";
+const SYSTEM: &str = "GameSystemActor";
+const ERROR: &str = "EventTriggerSendErrorToEventResource";
+const RETURN: &str = "Buy_ReturnStart";
 const GRANT: &str = "EventTriggerGetItemAtShop";
 const STARTER: &str = "Npc_EventStarter";
 const SORT: &str = "EventQueryCheckShopSelectItemName";
@@ -190,6 +206,14 @@ fn grant_ok(f: &Flow, i: usize, name: &str) -> Res<u16> {
     Ok(*next)
 }
 
+fn counted_ok(f: &Flow) -> Res<()> {
+    let (i, name, to): (usize, &str, u16) = COUNTED;
+    match f.events.get(i) {
+        Some(Event { name: n, kind: Kind::Action { next, actor, act, .. } }) if n == name && *next == to && action_name(f, *actor, *act) == Some((WAITER, WAIT)) => Ok(()),
+        _ => Err(E::Msg(format!("shelf tiers: event {i} is not the wait {name} that leads to event {to}, the game files differ"))),
+    }
+}
+
 fn check_ok(f: &Flow) -> Res<()> {
     let (i, name): (usize, &str) = CHECK;
     let ok: bool = f.events.get(i).is_some_and(|e| {
@@ -207,10 +231,10 @@ fn is_name(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
     push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: hit }, Case { val: 1, ev: miss }], params: Some(c) })
 }
 
-fn set_name(f: &mut Flow, value: &str) -> Res<u16> {
+fn set_name(f: &mut Flow, value: &str, next: u16) -> Res<u16> {
     let (a, x): (u16, u16) = crate::start_state::slot(f, DATA, SET)?;
     let c: Cont = cont(&[("GameDataName", Val::Str(NAME.to_string())), ("Value", Val::Str(value.to_string())), ("Index", Val::Int(-1))]);
-    push(f, Kind::Action { next: NONE, actor: a, act: x, params: Some(c) })
+    push(f, Kind::Action { next, actor: a, act: x, params: Some(c) })
 }
 
 fn sold_any(f: &mut Flow, counters: &[String], yes: u16, no: u16) -> Res<u16> {
@@ -243,12 +267,14 @@ fn settle(f: &mut Flow, next: u16) -> Res<u16> {
     push(f, Kind::Action { next, actor: a, act: x, params: Some(c) })
 }
 
-/// The question chain that names the next tier of `s` the player lacks.
+/// The question chain that names the next tier of `family` the player lacks, then waits until the
+/// name can be read.
 fn next_tier(f: &mut Flow, family: &str) -> Res<u16> {
     let o: &[&str] = owners(family)?;
+    let wait: u16 = settle(f, NONE)?;
     let mut gives: Vec<u16> = Vec::new();
     for x in o {
-        gives.push(set_name(f, x)?);
+        gives.push(set_name(f, x, wait)?);
     }
     let (a, q): (u16, u16) = crate::progressive::ensure(f, DATA, OWNS)?;
     let root: Kind = crate::progressive::chain(f, a, q, family, o, &gives)?;
@@ -271,7 +297,8 @@ fn give_entry(f: &mut Flow, sold: &[Sold]) -> Res<u16> {
     for s in sold.iter().rev() {
         let (t, o): (&[&str], &[&str]) = (tiers(s.family)?, owners(s.family)?);
         for (tier, owner) in t.iter().zip(o).rev() {
-            let add: u16 = crate::ocarina_hold::after(f, tier, NONE)?;
+            let bag: u16 = crate::starter_bags::after(f, tier, NONE)?.unwrap_or(NONE);
+            let add: u16 = crate::ocarina_hold::after(f, tier, bag)?;
             miss = is_name(f, owner, add, miss)?;
         }
     }
@@ -324,8 +351,8 @@ fn call(f: &mut Flow, entry: &str, next: u16) -> Res<u16> {
 }
 
 /// Adds the entries to the shop flow `f`: [`PICK`] before the purchase question and [`GIVE`]
-/// after every grant when `sold` names families, [`SYNC`] after every grant when `shared` names
-/// slots. Every entry that reaches a new call preloads it.
+/// after every grant when `sold` names families, [`SYNC`] after every grant and after [`COUNTED`]
+/// when `shared` names slots. Every entry that reaches a new call preloads it.
 pub fn apply(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>]) -> Res<()> {
     apply_with(f, sold, shared, &[])
 }
@@ -341,6 +368,7 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
         return Err(E::Format("shelf tiers: the shop flow already holds the shelf entries"));
     }
     check_ok(f)?;
+    counted_ok(f)?;
     for (i, name, next) in GRANTS {
         if grant_ok(f, i, name)? != next {
             return Err(E::Msg(format!("shelf tiers: the grant {name} does not lead to event {next}, the game files differ")));
@@ -393,6 +421,15 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
             *x = wait;
         }
     }
+    if !shared.is_empty() {
+        let (at, _, next): (usize, &str, u16) = COUNTED;
+        let late: u16 = call(f, SYNC, next)?;
+        calls.push(late);
+        let wait: u16 = settle(f, late)?;
+        if let Kind::Action { next: x, .. } = &mut f.events[at].kind {
+            *x = wait;
+        }
+    }
     for k in 0..f.entries.len() {
         let r: BS<u16> = reach(f, f.entries[k].main);
         for c in &calls {
@@ -408,7 +445,7 @@ pub fn apply_with(f: &mut Flow, sold: &[Sold], shared: &[Vec<String>], credits: 
 }
 
 /// What may differ from the game's flow: new events past its own, the retargeted way into the
-/// purchase question and the grants' nexts, new sub calls in the entries' preload lists, new
+/// purchase question, the nexts of the grants and of [`COUNTED`], new sub calls in the entries' preload lists, new
 /// actions and questions on the game's own actors, and the two entries.
 pub fn audit(a: &Flow, b: &Flow) -> Vec<String> {
     let mut bad: Vec<String> = sound(b);
@@ -442,7 +479,7 @@ pub fn audit(a: &Flow, b: &Flow) -> Vec<String> {
             }
             z == x.kind
         };
-        let moved: bool = tx.iter().zip(&ty).all(|(p, q)| p == q || (*p as usize == CHECK.0 || GRANTS.iter().any(|g| g.0 == i)) && new(*q));
+        let moved: bool = tx.iter().zip(&ty).all(|(p, q)| p == q || (*p as usize == CHECK.0 || i == COUNTED.0 || GRANTS.iter().any(|g| g.0 == i)) && new(*q));
         if !same_but_targets || !moved {
             bad.push(format!("event {i} {} changed", x.name));
         }
@@ -636,9 +673,64 @@ fn asked(f: &Flow, i: u16, who: &str, what: &str) -> Res<(Kind, u16)> {
     }
 }
 
+/// Goes to `open` while a shelf of `s` is unsold and the player lacks one of its tiers, else to
+/// `closed`.
+fn on_sale(f: &mut Flow, s: &Sold, open: u16, closed: u16) -> Res<u16> {
+    let o: &[&str] = owners(s.family)?;
+    let top: &str = o.last().copied().ok_or(E::Format("tier sales: a family has no tier"))?;
+    let mut gives: Vec<u16> = vec![open; o.len() - 1];
+    gives.push(owned(f, top, closed, open)?);
+    let (a, q): (u16, u16) = query(f, DATA, OWNS)?;
+    let root: Kind = crate::progressive::chain(f, a, q, s.family, o, &gives)?;
+    let lacks: u16 = push(f, root)?;
+    sold_gate(f, &s.shelves, closed, lacks)
+}
+
+/// Where a No to the purchase question goes: the call that opens the shelves again.
+fn declined(f: &Flow) -> Res<u16> {
+    let (i, name): (usize, &str) = CHOICE;
+    let differs = || E::Msg(format!("tier sales: event {i} is not the purchase choice {name}, the game files differ"));
+    let no: u16 = match f.events.get(i) {
+        Some(Event { name: n, kind: Kind::Switch { actor, query, cases, .. } })
+            if n == name && f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == SYSTEM && a.queries.get(usize::from(*query)).is_some_and(|q| q == TALK_CHOICE)) =>
+        {
+            cases.iter().find(|c| c.val != YES).map(|c| c.ev).ok_or_else(differs)?
+        }
+        _ => return Err(differs()),
+    };
+    match f.events.get(usize::from(no)).map(|e| &e.kind) {
+        Some(Kind::Sub { flow, entry, .. }) if flow.is_empty() && entry == RETURN => Ok(no),
+        _ => Err(differs()),
+    }
+}
+
+/// Sends the answer of the pouch room question [`ROOM`] that leads to the error event back to the
+/// shelves instead. Every entry that reaches [`ROOM`] preloads that call, for a No.
+fn no_dead_end(f: &mut Flow) -> Res<()> {
+    let back: u16 = declined(f)?;
+    let room: u16 = idx(ROOM.0)?;
+    if f.entries.iter().any(|e| reach(f, e.main).contains(&room) && !e.subs.contains(&back)) {
+        return Err(E::Format("tier sales: a shop entry that asks for pouch room cannot go back to the shelves, the game files differ"));
+    }
+    let is_error = |t: u16| matches!(f.events.get(usize::from(t)).map(|e| &e.kind), Some(Kind::Action { actor, act, .. }) if action_name(f, *actor, *act) == Some((SYSTEM, ERROR)));
+    let Some(Kind::Switch { cases, .. }) = f.events.get(ROOM.0).map(|e| &e.kind) else {
+        return Err(E::Format("tier sales: the pouch room question is not a question, the game files differ"));
+    };
+    let bad: Vec<u32> = cases.iter().filter(|c| is_error(c.ev)).map(|c| c.val).collect();
+    if bad.is_empty() && cases.iter().all(|c| c.ev != back) {
+        return Err(E::Format("tier sales: no answer of the pouch room question is an error, the game files differ"));
+    }
+    if let Kind::Switch { cases, .. } = &mut f.events[ROOM.0].kind {
+        cases.iter_mut().filter(|c| bad.contains(&c.val)).for_each(|c| c.ev = back);
+    }
+    Ok(())
+}
+
 /// Sells the next tier of a family to a player who owns the first one: the pouch room questions
-/// of the selection ([`AVAILABLE`]) and of the purchase ([`ROOM`]) pass while there is a tier the
-/// player lacks. The selection still asks the price. Returns how many families it covers.
+/// of the selection ([`AVAILABLE`], about the first tier) and of the purchase ([`ROOM`], about the
+/// tier [`PICK`] named) pass while there is a tier the player lacks. Both ask the same, whichever
+/// tier is named, so a shelf that can be picked can be bought. The selection still asks the price.
+/// A full pouch at the purchase goes back to the shelves. Returns how many families it covers.
 pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     if sold.is_empty() {
         return Ok(0);
@@ -655,6 +747,7 @@ pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     let priced: u16 = sort_switch(f, AVAILABLE.0, AVAILABLE.1)?;
     let (mut price, fits): (Kind, u16) = asked(f, priced, STARTER, PRICE)?;
     let (_, ok): (Kind, u16) = asked(f, fits, POUCH, FITS)?;
+    no_dead_end(f)?;
     if let Kind::Switch { cases, .. } = &mut price {
         cases.iter_mut().filter(|c| c.val == YES).for_each(|c| c.ev = ok);
     }
@@ -662,19 +755,12 @@ pub fn tier_sales(f: &mut Flow, sold: &[Sold]) -> Res<usize> {
     let (mut at_pick, mut at_room): (u16, u16) = (pick, room);
     for s in sold.iter().rev() {
         let o: &[&str] = owners(s.family)?;
-        let (Some(first), Some(top)) = (o.first(), o.last()) else {
-            return Err(E::Format("tier sales: a family has no tier"));
-        };
-        let mut gives: Vec<u16> = vec![pay; o.len() - 1];
-        gives.push(owned(f, top, pick, pay)?);
-        let (a, q): (u16, u16) = query(f, DATA, OWNS)?;
-        let root: Kind = crate::progressive::chain(f, a, q, s.family, o, &gives)?;
-        let open: u16 = push(f, root)?;
-        let gate: u16 = sold_gate(f, &s.shelves, pick, open)?;
-        at_pick = is_name(f, first, gate, at_pick)?;
+        let first: &str = o.first().copied().ok_or(E::Format("tier sales: a family has no tier"))?;
+        let picks: u16 = on_sale(f, s, pay, pick)?;
+        at_pick = is_name(f, first, picks, at_pick)?;
+        let buys: u16 = on_sale(f, s, go, room)?;
         for x in o.iter().rev() {
-            let lacks: u16 = owned(f, x, room, go)?;
-            at_room = is_name(f, x, lacks, at_room)?;
+            at_room = is_name(f, x, buys, at_room)?;
         }
     }
     front(f, n, pick, at_pick)?;
@@ -841,29 +927,128 @@ mod tests {
         poor: bool,
     }
 
+    /// Where the question `at` sends the buyer.
+    fn answer(f: &Flow, at: u16, b: &Buyer) -> u16 {
+        let Kind::Switch { actor, query, cases, params } = &f.events[at as usize].kind else { panic!("{at} is not a question") };
+        let p = |k: &str| match params.as_ref().and_then(|c| c.get(k)) {
+            Some(Val::Str(v)) => v.clone(),
+            _ => String::new(),
+        };
+        let ans: u32 = match f.actors[*actor as usize].queries[*query as usize].as_str() {
+            ASK if p("GameDataName") == NAME => u32::from(p("Value") != b.name),
+            OWNS => u32::from(!b.has.contains(&p("ActorName").as_str())),
+            COUNT => if b.sold.contains(&p("GameDataName").as_str()) { 2 } else { 1 },
+            PRICE => u32::from(b.poor),
+            SORT => PLAIN,
+            FITS => if b.has.contains(&b.name) { 2 } else { 0 },
+            q => panic!("{at} asks {q}"),
+        };
+        cases.iter().find(|c| c.val == ans).unwrap().ev
+    }
+
     fn walk_sale(f: &Flow, from: u16, b: &Buyer, stop: &[u16]) -> u16 {
         let mut at: u16 = from;
         for _ in 0..4096 {
-            let Kind::Switch { actor, query, cases, params } = &f.events[at as usize].kind else { return at };
-            if stop.contains(&at) {
+            if !matches!(&f.events[at as usize].kind, Kind::Switch { .. }) || stop.contains(&at) {
                 return at;
             }
-            let p = |k: &str| match params.as_ref().and_then(|c| c.get(k)) {
-                Some(Val::Str(v)) => v.clone(),
-                _ => String::new(),
-            };
-            let ans: u32 = match f.actors[*actor as usize].queries[*query as usize].as_str() {
-                ASK if p("GameDataName") == NAME => u32::from(p("Value") != b.name),
-                OWNS => u32::from(!b.has.contains(&p("ActorName").as_str())),
-                COUNT => if b.sold.contains(&p("GameDataName").as_str()) { 2 } else { 1 },
-                PRICE => u32::from(b.poor),
-                SORT => PLAIN,
-                FITS => if b.has.contains(&b.name) { 2 } else { 0 },
-                q => panic!("{at} asks {q}"),
-            };
-            at = cases.iter().find(|c| c.val == ans).unwrap().ev;
+            at = answer(f, at, b);
         }
         panic!("the questions do not end");
+    }
+
+    /// Walks a purchase from `from` the way the game runs it: a game data write is queued and is
+    /// read only after a wait. A name in `owned` makes the pouch answer full. Returns the event in
+    /// `stop` it reaches (or the first event past the questions and the hook) and the name the
+    /// shop then reads.
+    fn walk_buy(f: &Flow, from: u16, b: &Buyer, stop: &[u16]) -> (u16, String) {
+        let mut name: String = b.name.to_string();
+        let mut queued: Option<String> = None;
+        let mut back: Vec<u16> = Vec::new();
+        let mut at: u16 = from;
+        for _ in 0..4096 {
+            if at == NONE {
+                let Some(to) = back.pop() else { return (NONE, name) };
+                at = to;
+                continue;
+            }
+            if stop.contains(&at) {
+                return (at, name);
+            }
+            match &f.events[at as usize].kind {
+                Kind::Switch { .. } => at = answer(f, at, &Buyer { name: &name, has: b.has, sold: b.sold, poor: b.poor }),
+                Kind::Sub { flow, entry, next, .. } if flow.is_empty() && entry == PICK => {
+                    back.push(*next);
+                    at = f.entries.iter().find(|e| e.name == PICK).unwrap().main;
+                }
+                Kind::Action { next, actor, act, params } => match action_name(f, *actor, *act) {
+                    Some((DATA, SET)) => {
+                        let p = |k: &str| params.as_ref().and_then(|c| c.get(k)).cloned();
+                        assert_eq!(p("GameDataName"), Some(Val::Str(NAME.to_string())));
+                        let Some(Val::Str(v)) = p("Value") else { panic!("{at} writes no name") };
+                        queued = Some(v);
+                        at = *next;
+                    }
+                    Some((WAITER, WAIT)) => {
+                        name = queued.take().unwrap_or(name);
+                        at = *next;
+                    }
+                    _ => return (at, name),
+                },
+                _ => return (at, name),
+            }
+        }
+        panic!("the purchase does not end");
+    }
+
+    #[test]
+    fn a_purchase_reads_the_tier_the_hook_named_and_never_ends_on_the_error_event() {
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+        let a: Flow = Bf::parse(&raw).unwrap().flows[0].clone();
+        let is_error = |f: &Flow, t: u16| matches!(&f.events[t as usize].kind, Kind::Action { actor, act, .. } if action_name(f, *actor, *act) == Some((SYSTEM, ERROR)));
+        assert!(is_error(&a, target_of(&a, ROOM.0, 2)), "a full pouch after the purchase question is an error in the game's own flow");
+        let fams: Vec<&'static str> = crate::progressive::FAMILIES.iter().map(|x| x.0).collect();
+        let sold: Vec<Sold> = fams.iter().map(|x| Sold { family: x, shelves: vec![vec![format!("{x}.A"), format!("{x}.B")], vec![format!("{x}.C")]] }).collect();
+        let out: Vec<u8> = edit(&raw, &sold, &[], true).unwrap();
+        let f: Flow = Bf::parse(&out).unwrap().flows[0].clone();
+        let (room, goes, back): (u16, u16, u16) = (ROOM.0 as u16, target_of(&a, ROOM.0, 0), target_of(&a, CHOICE.0, 1));
+        let yes: u16 = target_of(&f, CHOICE.0, 0);
+        let check: u16 = CHECK.0 as u16;
+        for fam in &fams {
+            let o: &[&str] = owners(fam).unwrap();
+            let [one, two, three]: [String; 3] = ["A", "B", "C"].map(|x| format!("{fam}.{x}"));
+            for k in 0..o.len() {
+                for s in [&[][..], &[one.as_str()][..]] {
+                    let b = Buyer { name: o[0], has: &o[..k], sold: s, poor: false };
+                    assert_eq!(walk_buy(&f, yes, &b, &[room, goes]), (goes, o[k].to_string()), "{fam} owning {k} tiers, sold {s:?}");
+                    // Even if the shop still read the first tier, the question would let it through.
+                    assert_eq!(walk_buy(&f, check, &b, &[room, goes]).0, goes, "{fam} owning {k} tiers with the old name, sold {s:?}");
+                }
+            }
+            for b in [Buyer { name: o[0], has: o, sold: &[], poor: false }, Buyer { name: o[0], has: &o[..1], sold: &[&two, &three], poor: false }] {
+                assert_eq!(walk_buy(&f, yes, &b, &[room, goes]).0, room, "{fam}: nothing is left to sell");
+                assert_eq!(walk_buy(&f, yes, &b, &[goes, back]).0, back, "{fam}: a full pouch goes back to the shelves");
+            }
+        }
+        let other = Buyer { name: "Item_Boomerang", has: &["Item_Boomerang"], sold: &[], poor: false };
+        assert_eq!(walk_buy(&f, yes, &other, &[goes, back]).0, back, "a full pouch of any item goes back to the shelves");
+        assert_eq!(walk_buy(&f, yes, &Buyer { has: &[], ..other }, &[goes, back]).0, goes);
+        for v in [0, 1] {
+            assert_eq!(target_of(&f, ROOM.0, v), target_of(&a, ROOM.0, v), "the other answers stay");
+        }
+        for e in f.entries.iter().filter(|e| e.name != PICK && reach(&f, e.main).contains(&room)) {
+            assert!(e.subs.contains(&back), "{} preloads the way back", e.name);
+        }
+        // Every write of the hook is followed by a wait before anything can read it.
+        let main: u16 = f.entries.iter().find(|e| e.name == PICK).unwrap().main;
+        for i in reach(&f, main) {
+            let Kind::Action { next, actor, act, .. } = &f.events[i as usize].kind else { continue };
+            if action_name(&f, *actor, *act) == Some((DATA, SET)) {
+                let Kind::Action { next: end, actor, act, .. } = &f.events[*next as usize].kind else { panic!("the write {i} is not followed by a wait") };
+                assert_eq!((action_name(&f, *actor, *act), *end), (Some((WAITER, WAIT)), NONE));
+            }
+        }
     }
 
     #[test]
@@ -911,6 +1096,56 @@ mod tests {
         assert_eq!(walk_sale(&f, main(&f), &owned, &[]), full, "other items keep the pouch question");
         assert_eq!(walk_sale(&f, check, &owned, &[room, goes]), room);
         assert_eq!(f.events.iter().filter(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if action_name(&f, *actor, *act) == Some((STARTER, GRANT)))).count(), GRANTS.len(), "every grant of the shop is hooked");
+    }
+
+    #[test]
+    fn an_early_kokiri_sale_is_synced_after_it_is_counted_and_before_the_save() {
+        const ADD_SOLD: &str = "EventTriggerAddShopItemSoldNum";
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+        let a: Flow = Bf::parse(&raw).unwrap().flows[0].clone();
+        let (at, _, save): (usize, &str, u16) = COUNTED;
+        let counts = |f: &Flow, i: u16| f.events.get(i as usize).is_some_and(|e| matches!(&e.kind, Kind::Action { actor, act, .. } if action_name(f, *actor, *act) == Some((STARTER, ADD_SOLD))));
+        // The first purchase grants, then the fork after it counts the early Kokiri sale and joins
+        // into the wait.
+        let after: BS<u16> = reach(&a, GRANTS[1].2);
+        let Kind::Fork { join, forks } = &a.events[GRANTS[1].2 as usize].kind else { panic!("the grant does not lead to the fork") };
+        assert!(after.contains(&(at as u16)) && targets(&a.events[*join as usize].kind) == vec![at as u16]);
+        assert_eq!(forks.iter().filter(|x| reach(&a, **x).iter().any(|i| counts(&a, *i))).count(), 1, "one branch of the fork counts a sale");
+        assert_eq!((0..a.events.len()).filter(|&i| targets(&a.events[i].kind).contains(&save)).collect::<Vec<_>>(), vec![at], "nothing else leads to the save");
+
+        let slots: Vec<Vec<String>> = vec![vec!["Child.4".into(), "Short.4".into(), "Adult.4".into()]];
+        let f: Flow = Bf::parse(&edit(&raw, &[], &slots, false).unwrap()).unwrap().flows[0].clone();
+        let Kind::Action { next: wait, .. } = &f.events[at].kind else { panic!() };
+        let Kind::Action { next: sync, actor, act, .. } = &f.events[*wait as usize].kind else { panic!("the count is not followed by a wait") };
+        assert_eq!(action_name(&f, *actor, *act), Some((WAITER, WAIT)));
+        assert!(matches!(&f.events[*sync as usize].kind, Kind::Sub { next, entry, .. } if *next == save && entry == SYNC));
+        let into: Vec<&Entry> = f.entries.iter().filter(|e| reach(&f, e.main).contains(sync)).collect();
+        assert!(!into.is_empty() && into.iter().all(|e| e.subs.contains(sync)), "every entry that reaches the sync preloads it");
+        // The sync closes the slot for every keeper, whichever of them sold it, and only then.
+        let main: u16 = f.entries.iter().find(|e| e.name == SYNC).unwrap().main;
+        for sold in [None, Some("Child.4"), Some("Short.4"), Some("Adult.4")] {
+            let have: Vec<&str> = sold.into_iter().collect();
+            let b = Buyer { name: "", has: &[], sold: &have, poor: false };
+            let (mut i, mut set): (u16, Vec<String>) = (main, Vec::new());
+            while i != NONE {
+                match &f.events[i as usize].kind {
+                    Kind::Switch { .. } => i = answer(&f, i, &b),
+                    Kind::Action { next, params, .. } => {
+                        let Some(Val::Str(n)) = params.as_ref().and_then(|c| c.get("GameDataName")) else { panic!("{i} writes nothing") };
+                        assert_eq!(params.as_ref().and_then(|c| c.get("Value")), Some(&Val::Int(1)));
+                        set.push(n.clone());
+                        i = *next;
+                    }
+                    _ => panic!("{i} is neither a question nor a write"),
+                }
+            }
+            assert_eq!(set, if sold.is_some() { slots[0].clone() } else { Vec::new() }, "sold {sold:?}");
+        }
+        // Without shared slots the wait goes on to the save as before.
+        let solo: Vec<Sold> = vec![Sold { family: "Hookshot", shelves: vec![vec!["H.0".into()]] }];
+        let g: Flow = Bf::parse(&edit(&raw, &solo, &[], false).unwrap()).unwrap().flows[0].clone();
+        assert_eq!(g.events[at], a.events[at]);
     }
 
     #[test]

@@ -1160,7 +1160,7 @@ mod tests {
         let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         assert_eq!(outs.len(), 2 * minibosses::SPOTS.len());
         for (s, pair) in minibosses::SPOTS.iter().zip(outs.chunks(2)) {
-            assert!(rf.root.join(crate::pickup_pack::pack_of(s.mini)).is_file(), "{} has no actor pack", s.mini);
+            assert!(rf.has(&crate::pickup_pack::pack_of(s.mini)).unwrap(), "{} has no actor pack", s.mini);
             assert_eq!(pair[0].path, s.file);
             let was: Byml = Byml::parse(&rf.read_zs(s.file).unwrap()).unwrap();
             let now: Byml = Byml::parse(&rf.zs.decompress(&pair[0].z).unwrap()).unwrap();

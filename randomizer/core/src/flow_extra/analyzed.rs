@@ -199,7 +199,7 @@ pub fn stage(rf: &mut Romfs, have: Have, flows: HM<String, Flow>) -> Res<Option<
     }
     let rows: HM<String, Row> = settings(rf, have)?;
     let changed: BS<String> = flows.keys().cloned().collect();
-    let mut src: Over = Over { disk: Disk::new(Romfs::open(&rf.root)?, None, Vec::new()), flows };
+    let mut src: Over = Over { disk: Disk::new(rf.again()?, None, Vec::new()), flows };
     let mut r: Reach = Reach::new(&mut src);
     let mut added: Added = Added::new();
     let o: Out = edit_zs(rf, have, ANALYZED_TABLE, |raw: &[u8]| {

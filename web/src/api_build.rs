@@ -234,7 +234,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         if let Some(s) = p.source.step() {
             c.begin(s);
         }
-        let game: Prepared = match game_source::prepare(&p.source, p.cos.music.shuffles() || p.cos.sfx != Sfx::Off) {
+        let game: Prepared = match game_source::prepare(&p.source) {
             Ok(g) => g,
             Err(e) => {
                 c.mark("failed");

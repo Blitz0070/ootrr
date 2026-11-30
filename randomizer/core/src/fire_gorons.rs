@@ -216,7 +216,7 @@ mod tests {
         let named: [(&str, Value); 3] = [("shuffle_bosskeys", Value::s("vanilla")), (crate::chest_size::SETTING, Value::Bool(true)), (crate::debug_names::SETTING, Value::Bool(true))];
         let cases: [(&str, &[(&str, Value)]); 2] = [("fire boss key chest default", &[]), ("fire boss key chest named", &named)];
         for (seed, pairs) in cases {
-            let root: PB = rf.root.clone();
+            let root: PB = ootrr_game::test_romfs::path();
             let out: PB = built(&d, &root, pairs, seed);
             openable(&mut rf, &out, hash, seed);
         }

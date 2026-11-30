@@ -118,7 +118,7 @@ const USAGE: &str = "usage:
   ootrr pots-persist <romfs_root> <load_dir> <mod_name>
   ootrr ap-test-mod <romfs_root> <load_dir> <mod_name> <item_actor>...
   ootrr ap-flag <flag_name> [on|off]
-  ootrr ap-export <out_dir> [--probes <dir>] | --settings <settings string> --out <file> [--seed <seed>] | --roll <count> <dir>
+  ootrr ap-export <out_dir> [--probes <dir>] | --settings <settings string or @file> --out <file> [--seed <seed>] | --roll <count> <dir>
   ootrr ap-build <patch.apootrr> <romfs_root> <load_dir> [mod_name] [--host eden|hookshot|longshot|nx2navi]
   ootrr ap-bridge   (started by the Archipelago client)
   ootrr pack-add <romfs_root> <load_dir> <mod_name> <Item_Actor> [--name <Obj_Actor>] [--press] [--heap N] [--host eden|hookshot|longshot|nx2navi] [--base <mod_romfs_dir>] [--rst-from <rsizetable.zs>] [--place <ActorHash>]... [--tag <TagName>]... [--ammo] [--magic] [--own] [--model-from <Actor>] [--dry]

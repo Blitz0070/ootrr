@@ -522,7 +522,7 @@ impl Ctx<'_> {
 }
 
 fn dict(rf: &Romfs, path: &str) -> Res<Option<u32>> {
-    if !rf.root.join(path).is_file() {
+    if !rf.has(path)? {
         return Ok(if path.starts_with("Pack/") { Some(PACK_DICT) } else { None });
     }
     let id: Option<u32> = dict_id(&rf.read(path)?);

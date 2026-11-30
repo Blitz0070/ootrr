@@ -118,7 +118,7 @@ pub fn tags(t: &mut Table) -> Res<()> {
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = Made::default();
-    if rf.root.join(pack_of(CLASS)).is_file() {
+    if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("temple beamos: the game already ships {CLASS}")));
     }
     let bz: Vec<u8> = match have(&pack_of(BASE)) {

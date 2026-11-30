@@ -1,8 +1,7 @@
-use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::error::{Error, Res};
-use ootrr_core::modpack::rel;
+use ootrr_core::romfs::Romfs;
 use ootrr_core::tex::bntx::{self, Tex};
 use ootrr_core::tex::image::Img;
 use ootrr_core::tex::png;
@@ -135,7 +134,7 @@ pub fn render_file(root: &P, file: &str) -> Res<Vec<(&'static str, Res<Vec<u8>>)
     if want.is_empty() {
         return Err(Error::Msg(format!("no icon comes from {file}")));
     }
-    let packed: Vec<u8> = fs::read(root.join(rel(file)?)).map_err(|_| Error::Msg(format!("the game folder has no {file}")))?;
+    let packed: Vec<u8> = Romfs::bare(root).read(file)?;
     let b: Vec<u8> = Zs::new().decompress(&packed)?;
     let ts: Vec<Tex> = bntx::parse(&b)?;
     Ok(want.iter().map(|s| (s.id, render(&b, &ts, s))).collect())
@@ -144,6 +143,7 @@ pub fn render_file(root: &P, file: &str) -> Res<Vec<(&'static str, Res<Vec<u8>>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::collections::HashSet;
     use std::path::PathBuf as PB;
 

@@ -40,7 +40,7 @@ fn start_index(sh: &Shared, game: PB, update: Option<PB>) -> Hr<u64> {
         if let Some(s) = source.step() {
             c.begin(s);
         }
-        let prep: Prepared = match game_source::prepare(&source, false) {
+        let prep: Prepared = match game_source::prepare(&source) {
             Ok(p) => p,
             Err(e) => {
                 c.mark("failed");
@@ -56,7 +56,7 @@ fn start_index(sh: &Shared, game: PB, update: Option<PB>) -> Hr<u64> {
                 let ix: Index = ix;
                 let n: usize = ix.locs.iter().filter(|l| !l.pins.is_empty()).count();
                 if source.packed() {
-                    c.begin("Draw the item icons before the unpacked files are removed");
+                    c.begin("Draw the item icons while the game package is open");
                     let cache: Option<PB> = t.data.as_ref().map(|d| icon_store::cache_dir(d, &ix.game));
                     for s in icon_map::all() {
                         let _ = t.icons.get(&romfs, cache.as_deref(), s.id);

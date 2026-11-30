@@ -246,7 +246,7 @@ async function build() {
       delete_others: !!state.delete_others,
     });
     ap.target = r.target || "";
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 9000; i++) {
       const job = await get(`/api/jobs/${r.job_id}`);
       ap.job = job;
       changed();
@@ -284,7 +284,8 @@ async function open_patch(pick) {
     const sum = await post("/api/ap/read", { patch_b64: data });
     Object.assign(ap, { data, file: f.name, sum, phase: "idle", job: null, error: "", target: "" });
   } catch (e) {
-    Object.assign(ap, { phase: "failed", error: e.message, job: null });
+    // Nothing of the file opened before stays, so the page cannot describe the wrong one.
+    Object.assign(ap, { phase: "failed", error: `${f.name}: ${e.message}`, job: null, data: "", file: "", sum: null });
     return changed();
   }
   if (!ap.name.trim()) {
@@ -401,7 +402,7 @@ function hosting() {
       h("li", null, "Start Generate from the Archipelago Launcher. The zip it writes to the output folder holds one .apootrr file for each OOTRR player. Send each player theirs."),
       h("li", null, "Host the room: upload the zip on archipelago.gg, or start Host from the Launcher. Give the players the room's address."),
     ),
-    h("p", { class: "muted" }, "A player whose file carries a settings string instead of a preset needs this app on the computer that generates: step 1 takes care of it. Entrance shuffle is refused, and dungeon items stay in their own world unless their setting is Anywhere. Archipelago support is experimental."),
+    h("p", { class: "muted" }, "A player whose file carries a settings string instead of a preset needs this app on the computer that generates: step 1 takes care of it. Dungeon items stay in their own world unless their setting is Anywhere. Archipelago support is experimental."),
   );
 }
 
