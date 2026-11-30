@@ -223,12 +223,13 @@ pub fn patch(b: &mut Bf, d: &Dest) -> Res<()> {
 }
 
 pub fn stage(rf: &mut Romfs, seed: &SeedFile, late: &mut Vec<Out>, work: &P) -> Res<()> {
+    let cat: Cat = load()?;
     if seed.entrances.is_empty() {
-        return Ok(());
+        return crate::entr::blue_warp::stage(rf, &cat, &Layout::vanilla(), late, work);
     }
     let l: Layout = Layout::from_map(&seed.entrances)?;
     crate::entr::lake::stage(rf, &l, late, work)?;
-    let cat: Cat = load()?;
+    crate::entr::blue_warp::stage(rf, &cat, &l, late, work)?;
     let Some(d) = dest(rf, &cat, &l)? else {
         return Ok(());
     };
@@ -373,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn the_build_step_stages_nothing_with_the_shuffle_off_and_the_swallow_with_it_on() {
+    fn the_build_step_stages_only_the_blue_warps_with_the_shuffle_off_and_the_swallow_with_it_on() {
         let Some(mut rf) = real() else {
             return;
         };
@@ -381,16 +382,20 @@ mod tests {
         let off: Generated = seed_with(&[], "story off");
         let mut late: Vec<Out> = Vec::new();
         stage(&mut rf, &off.seed_file, &mut late, work).unwrap();
-        assert!(late.is_empty());
+        let scene_path: String = format!("Event/EventFlow/{}.bfevfl.zs", crate::entr::blue_warp::SCENE_WARPS[0].0);
+        let tables: Vec<&str> = crate::entr::blue_warp::STARTS.into_iter().enumerate().filter(|(n, f)| *n == 0 || rf.has(f).unwrap()).map(|(_, f)| f).collect();
+        let mut want_off: Vec<&str> = tables.clone();
+        want_off.extend([crate::story_skip::ENDING_FILE, scene_path.as_str()]);
+        assert_eq!(late.iter().map(|o| o.path.as_str()).collect::<Vec<&str>>(), want_off);
+        late.clear();
         let j: usize = find(JABU).unwrap();
-        let on: Generated = (1..12)
-            .map(|k| seed_with(&[(mode::SETTING, "dungeons")], &format!("story{k}")))
-            .find(|g| Layout::from_map(&g.seed_file.entrances).is_ok_and(|l| l.at[j] != j))
-            .unwrap();
+        let mut on: Generated = seed_with(&[(mode::SETTING, "dungeons")], "story1");
+        on.seed_file.entrances = swapped(find("Deku Tree").unwrap()).to_map();
         stage(&mut rf, &on.seed_file, &mut late, work).unwrap();
         let l: Layout = Layout::from_map(&on.seed_file.entrances).unwrap();
         let flow_path: String = format!("Event/EventFlow/{FLOW}.bfevfl.zs");
-        let mut want_paths: Vec<&str> = vec![flow_path.as_str()];
+        let mut want_paths: Vec<&str> = tables;
+        want_paths.extend([crate::story_skip::ENDING_FILE, scene_path.as_str(), flow_path.as_str()]);
         if crate::entr::lake::moved(&l).unwrap() {
             want_paths.insert(0, crate::entr::lake::MODULE);
         }
