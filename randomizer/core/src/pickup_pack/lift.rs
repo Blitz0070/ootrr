@@ -61,7 +61,7 @@ fn num(n: &Node) -> Option<f32> {
 }
 
 fn lift_of(t: &Byml, shown: &str) -> u32 {
-    crate::pickup_pack::rows::find(t, shown).and_then(of_row).unwrap_or(0)
+    crate::pickup_pack::rows::find(t, crate::ap::pickup::shape(shown)).and_then(of_row).unwrap_or(0)
 }
 
 /// `l` with the lift filled in for a spin layer: from the actor row of the model the pickup shows
@@ -70,9 +70,15 @@ pub fn layers(rf: &mut Romfs, item: &str, l: &Layers) -> Res<Layers> {
     if !l.spin || l.lift != 0 {
         return Ok(l.clone());
     }
-    let shown: &str = l.model.as_deref().unwrap_or(item);
-    let t: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
-    Ok(Layers { lift: lift_of(&t, shown), ..l.clone() })
+    Ok(layers_in(&rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?, item, l))
+}
+
+/// [`layers`], from the game's actor table `t`.
+pub fn layers_in(t: &Byml, item: &str, l: &Layers) -> Layers {
+    if !l.spin || l.lift != 0 {
+        return l.clone();
+    }
+    Layers { lift: lift_of(t, l.model.as_deref().unwrap_or(item)), ..l.clone() }
 }
 
 /// The lift of the seed pickup pack `pack` (a pickup the catalog builds), in metres.

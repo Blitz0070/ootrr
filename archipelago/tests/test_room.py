@@ -32,6 +32,7 @@ class Game:
         self.on[seed_flag(seed)] = linked
         self.error = None
         self.given = []
+        self.taken = set()
         self.blocked = False
         self.during_read = None
 
@@ -71,7 +72,7 @@ class Game:
             self.tick()
             return {"ok": True, "was": False}
         self.tick()
-        r = {"ok": True, "bools": {n: self.on.get(n) for n in req["bools"]}, "keys": {k: False for k in req["keys"]}}
+        r = {"ok": True, "bools": {n: self.on.get(n) for n in req["bools"]}, "keys": {k: k in self.taken for k in req["keys"]}}
         if self.during_read:
             self.during_read()
         return r
@@ -234,6 +235,15 @@ class Rooms(Case):
         g = self.game()
         self.connect(A, g, {"Old Name": [["FlagA"], []]}, missing=[777], ids={"Old Name": 777})
         g.on["FlagA"] = True
+        self.assertEqual(self.steps(), [{"cmd": "LocationChecks", "locations": [777]}])
+
+    def test_a_skulltula_counts_when_its_item_is_picked_up_not_when_it_is_killed(self):
+        dead = "IsGoldSkullDead.IsGoldSkullDead_123"
+        g = Game(A, flags=(dead,))
+        self.connect(A, g, {"KF GS": [[dead], ["123", "121"]]}, missing=[777], ids={"KF GS": 777})
+        g.on[dead] = True
+        self.assertEqual(self.steps(5), [])
+        g.taken.add("123")
         self.assertEqual(self.steps(), [{"cmd": "LocationChecks", "locations": [777]}])
 
     def test_an_older_room_with_no_ids_says_which_locations_are_lost(self):

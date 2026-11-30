@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::path::Path as P;
 
 use crate::byml::{Byml, Node};
@@ -14,6 +14,8 @@ use crate::slice::data::{Data, Item};
 use crate::staging::{edit_staged, Out};
 use crate::zs;
 
+/// How a label of another player's item starts. No OOTRR item's name does.
+pub const LABEL: &str = "AP: ";
 pub const PREFIX: &str = "Item_AP_";
 pub const TEMPLATE: &str = "Item_Medal_Forest";
 pub const MESSAGES: &str = "ActorMsg/PouchContent.msbt";
@@ -116,7 +118,10 @@ pub fn lang_of(path: &str) -> &str {
     file.split('.').next().unwrap_or(file)
 }
 
-pub fn add_texts(raw: &[u8], lang: &str, f: &[&Foreign]) -> Res<Vec<u8>> {
+/// The other actors that show a foreign item's texts, by its label ([`super::pickup::placed`]).
+pub type Forms = BM<String, BS<String>>;
+
+pub fn add_texts(raw: &[u8], lang: &str, f: &[&Foreign], forms: &Forms) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     let b: Vec<u8> = sarc::get(&es, MESSAGES).ok_or_else(|| E::Msg(format!("ap item: the {lang} messages have no {MESSAGES}")))?.data.clone();
     let mut m: Msbt = msbt::parse(&b)?;
@@ -124,9 +129,10 @@ pub fn add_texts(raw: &[u8], lang: &str, f: &[&Foreign]) -> Res<Vec<u8>> {
         return Err(E::Msg(format!("ap item: the {lang} messages have no {TEMPLATE} get text")));
     }
     for x in f {
-        let a: String = actor(&x.label);
-        for (sfx, t) in texts(x, lang) {
-            m.put_tokens(&format!("{a}_{sfx}"), &[Tok::Text(t)])?;
+        for a in std::iter::once(actor(&x.label)).chain(forms.get(&x.label).into_iter().flatten().cloned()) {
+            for (sfx, t) in texts(x, lang) {
+                m.put_tokens(&format!("{a}_{sfx}"), &[Tok::Text(t)])?;
+            }
         }
     }
     let w: Vec<u8> = m.write()?;
@@ -211,8 +217,8 @@ fn read_work(rf: &mut Romfs, work: &P, path: &str) -> Res<Vec<u8>> {
     rf.zs.decompress(&z)
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign]) -> Res<()> {
-    stage_look(rf, work, outs, f, Look::Logo).map(|_| ())
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign], forms: &Forms) -> Res<()> {
+    stage_look(rf, work, outs, f, forms, Look::Logo).map(|_| ())
 }
 
 fn logo_files(rf: &mut Romfs, work: &P, tpl: &[Entry]) -> Res<(Parts, Vec<Out>)> {
@@ -227,7 +233,7 @@ fn logo_files(rf: &mut Romfs, work: &P, tpl: &[Entry]) -> Res<(Parts, Vec<Out>)>
     Ok((parts, outs))
 }
 
-pub fn stage_look(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign], want: Look) -> Res<Look> {
+pub fn stage_look(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign], forms: &Forms, want: Look) -> Res<Look> {
     let all: Vec<&Foreign> = unique(f)?;
     if all.is_empty() {
         return Ok(want);
@@ -265,7 +271,7 @@ pub fn stage_look(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign], 
     }
     for l in crate::hints::languages(rf)? {
         let lang: String = lang_of(&l).to_string();
-        edit_staged(rf, outs, work, &l, true, |raw| add_texts(raw, &lang, &all))?;
+        edit_staged(rf, outs, work, &l, true, |raw| add_texts(raw, &lang, &all, forms))?;
     }
     Ok(look)
 }
@@ -312,6 +318,7 @@ pub fn size_peer(path: &str) -> Option<String> {
 }
 
 pub mod logo {
+    use crate::ap::medal::{self, Mesh, Vert};
     use crate::error::{Error as E, Res};
 
     pub const DONOR: &str = "Item_Medal_Fire";
@@ -323,29 +330,17 @@ pub mod logo {
     pub const ALB_SOURCE: &str = "Tex/Mt_Upper_Enemy_Poe_Alb.bntx.zs";
     pub const SUFFIXES: [&str; 6] = ["Alb", "AO", "Emc", "Mtl", "Nrm", "Rgh"];
     pub const HIDDEN: [&str; 3] = ["Glass_Back__Mt_Medal_Glass_Back", "Glass__Mt_Medal_Glass", "Glaze__Mt_Medal_Glaze"];
-    pub const RELIEF: (&str, f64, f64) = ("Medal_Base__Mt_Item_Medal_Fire", 0.0095, 0.105);
+    /// The medallion's metal, whose mesh the Archipelago shape takes ([`medal`]).
+    pub const BODY: &str = "Medal_Base__Mt_Item_Medal_Fire";
     pub const SHEET: usize = 576;
-    pub const FACES: [(f64, f64); 2] = [(153.0, 152.0), (377.0, 375.0)];
-    pub const FACE_RADIUS: f64 = 134.0;
-    pub const RIM: f64 = 0.86;
-    pub const CREAM: [u8; 3] = [246, 239, 222];
-    pub const GOLD: [u8; 3] = [214, 168, 74];
-    pub const GOLD_DARK: [u8; 3] = [150, 104, 38];
     pub const FLAT_NORMAL: [u8; 4] = [128, 128, 128, 128];
     pub const METAL: u8 = 255;
     pub const MATTE: u8 = 0;
-    pub const ROUGHNESS: u8 = 96;
+    pub const ROUGHNESS: u8 = 80;
     pub const OCCLUSION: u8 = 255;
-    pub const LOGO: [((f64, f64), [u8; 3]); 6] = [
-        ((255.5, 102.0), [201, 118, 130]),
-        ((110.0, 183.0), [238, 227, 145]),
-        ((400.5, 183.0), [117, 194, 117]),
-        ((111.0, 325.0), [118, 126, 189]),
-        ((400.0, 325.0), [202, 148, 194]),
-        ((255.5, 410.0), [217, 160, 125]),
-    ];
-    pub const LOGO_RADIUS: f64 = 100.0;
-    pub const LOGO_HALO: f64 = 125.0;
+    const HALF4: u16 = 0x1505;
+    const SNORM10: u16 = 0x0e02;
+    const UNORM16: u16 = 0x1201;
     pub const BC1: u32 = 0x1a;
     pub const BC4: u32 = 0x1d;
 
@@ -369,42 +364,8 @@ pub mod logo {
         Some(if sfx == "Alb" { ALB_SOURCE.to_string() } else { format!("Tex/{OLD_TEX}_{sfx}.bntx.zs") })
     }
 
-    pub fn logo_colour(x: f64, y: f64) -> Option<[u8; 3]> {
-        let mut c: Option<[u8; 3]> = None;
-        for ((cx, cy), fill) in LOGO {
-            let d: f64 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-            if d <= LOGO_RADIUS * LOGO_RADIUS {
-                c = Some(fill);
-            } else if d <= LOGO_HALO * LOGO_HALO {
-                c = None;
-            }
-        }
-        c
-    }
-
-    pub fn face_colour(dx: f64, dy: f64) -> Option<[u8; 3]> {
-        let d: f64 = (dx * dx + dy * dy).powf(0.5);
-        if d > FACE_RADIUS {
-            return None;
-        }
-        let inner: f64 = FACE_RADIUS * RIM;
-        if d > inner {
-            return Some(GOLD);
-        }
-        if d > inner - 3.0 {
-            return Some(GOLD_DARK);
-        }
-        let scale: f64 = 512.0 / (2.0 * inner * 0.94);
-        Some(logo_colour(256.0 + dx * scale, 256.0 + dy * scale).unwrap_or(CREAM))
-    }
-
     pub fn sheet_colour(x: f64, y: f64) -> [u8; 3] {
-        FACES.iter().find_map(|(cx, cy)| face_colour(x - cx, y - cy)).unwrap_or(GOLD)
-    }
-
-    pub fn on_logo(x: f64, y: f64) -> bool {
-        let inner: f64 = FACE_RADIUS * RIM;
-        FACES.iter().any(|(cx, cy)| (x - cx) * (x - cx) + (y - cy) * (y - cy) <= inner * inner)
+        medal::sheet_colour(x, y, SHEET as f64)
     }
 
     pub fn void_extent(c: [u8; 4]) -> Vec<u8> {
@@ -505,7 +466,7 @@ pub mod logo {
     }
 
     pub fn metal_block(x0: f64, y0: f64, w: f64, h: f64) -> Vec<u8> {
-        bc4_constant(if on_logo(x0 + w / 2.0, y0 + h / 2.0) { MATTE } else { METAL })
+        bc4_constant(if medal::is_gold(x0 + w / 2.0, y0 + h / 2.0, SHEET as f64) { METAL } else { MATTE })
     }
 
     fn u16_at(d: &[u8], o: usize) -> Res<u16> {
@@ -651,9 +612,40 @@ pub mod logo {
         n
     }
 
+    /// Where a vertex attribute lies in a vertex.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Attr {
+        pub fmt: u16,
+        pub off: usize,
+    }
+
+    /// A detail level: its triangles' place in the file, how many indices they have, and the
+    /// first vertex they count from.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Level {
+        pub at: usize,
+        pub total: usize,
+        pub base: usize,
+    }
+
     pub struct Shape {
-        pub positions: Vec<usize>,
-        pub meshes: Vec<Vec<usize>>,
+        pub first: usize,
+        pub stride: usize,
+        pub count: usize,
+        pub attrs: Vec<(String, Attr)>,
+        pub levels: Vec<Level>,
+    }
+
+    impl Shape {
+        fn attr(&self, name: &str, fmt: u16) -> Res<usize> {
+            self.attrs.iter().find(|a| a.0 == name && a.1.fmt == fmt).map(|a| a.1.off).ok_or_else(|| bad(format!("no vertex attribute {name} of the known format")))
+        }
+
+        /// The place of each vertex's position.
+        pub fn positions(&self) -> Res<Vec<usize>> {
+            let off: usize = self.attr("_p0", HALF4)?;
+            Ok((0..self.count).map(|i| self.first + i * self.stride + off).collect())
+        }
     }
 
     fn name_at(d: &[u8], o: usize) -> Res<String> {
@@ -680,40 +672,36 @@ pub mod logo {
                 return Err(bad(format!("unexpected vertex buffer for {name}")));
             }
             let attrs: usize = ptr_at(d, v + 8)?;
-            let mut pos: Option<(u16, usize)> = None;
+            let mut found: Vec<(String, Attr)> = Vec::new();
             for k in 0..d[v + 0x4c] as usize {
                 let e: usize = attrs + k * 16;
-                if name_at(d, ptr_at(d, e)?)? == "_p0" {
-                    pos = Some((u16_at(d, e + 8)?, u16_at(d, e + 12)? as usize));
-                }
-            }
-            let (fmt, off): (u16, usize) = pos.ok_or_else(|| bad(format!("no position attribute for {name}")))?;
-            if fmt != 0x1505 {
-                return Err(bad(format!("unexpected position format {fmt:#x} for {name}")));
+                found.push((name_at(d, ptr_at(d, e)?)?, Attr { fmt: u16_at(d, e + 8)?, off: u16_at(d, e + 12)? as usize }));
             }
             let stride: usize = u32_at(d, ptr_at(d, v + 0x38)?)? as usize;
             let first: usize = buffers + u32_at(d, v + 0x48)? as usize;
             let count: usize = u32_at(d, v + 0x50)? as usize;
             let arr: usize = ptr_at(d, s + 0x18)?;
             let lods: usize = *d.get(s + 0x5b).ok_or_else(|| bad(format!("{name} ends early")))? as usize;
-            let mut meshes: Vec<Vec<usize>> = Vec::new();
+            let mut levels: Vec<Level> = Vec::new();
             for l in 0..lods {
                 let m: usize = arr + l * 0x38;
                 let (start, prim, kind, total, base): (usize, u32, u32, usize, usize) = (u32_at(d, m + 0x20)? as usize, u32_at(d, m + 0x24)?, u32_at(d, m + 0x28)?, u32_at(d, m + 0x2c)? as usize, u32_at(d, m + 0x30)? as usize);
                 if prim != 3 || kind != 1 {
                     return Err(bad(format!("unexpected index buffer for {name}")));
                 }
-                let ix: Vec<usize> = (0..total).map(|i| u16_at(d, buffers + start + 2 * i).map(|x| x as usize + base)).collect::<Res<Vec<usize>>>()?;
-                if ix.iter().any(|i| *i >= count) {
-                    return Err(bad(format!("an index out of range for {name}")));
+                for i in 0..total {
+                    if u16_at(d, buffers + start + 2 * i)? as usize + base >= count {
+                        return Err(bad(format!("an index out of range for {name}")));
+                    }
                 }
-                meshes.push(ix);
+                levels.push(Level { at: buffers + start, total, base });
             }
-            let positions: Vec<usize> = (0..count).map(|i| first + i * stride + off).collect();
-            if positions.last().is_some_and(|p| p + 6 > d.len()) {
+            if found.iter().any(|a| a.1.off >= stride) || first + count * stride > d.len() {
                 return Err(bad(format!("the vertices of {name} leave the file")));
             }
-            out.push((name, Shape { positions, meshes }));
+            let sh: Shape = Shape { first, stride, count, attrs: found, levels };
+            sh.positions()?;
+            out.push((name, sh));
             at = find(d, b"FSHP", s + 4);
         }
         Ok(out)
@@ -727,7 +715,7 @@ pub mod logo {
         let all: Vec<(String, Shape)> = shapes(d)?;
         let mut out: Vec<u8> = d.to_vec();
         for n in names {
-            for p in &shape(&all, n)?.positions {
+            for p in &shape(&all, n)?.positions()? {
                 out[*p..*p + 6].fill(0);
             }
         }
@@ -745,61 +733,65 @@ pub mod logo {
         }
     }
 
-    fn root(p: &mut [usize], mut v: usize) -> usize {
-        while p[v] != v {
-            p[v] = p[p[v]];
-            v = p[v];
+    /// `v` as a half float, rounded to the nearest one. For numbers below 2048 that are not tiny.
+    pub fn to_half(v: f64) -> u16 {
+        let sign: u16 = if v < 0.0 { 0x8000 } else { 0 };
+        let a: f64 = v.abs();
+        if a < 2f64.powi(-14) {
+            return sign | (a * 2f64.powi(24)).round() as u16;
         }
-        v
+        let e: i32 = a.log2().floor() as i32;
+        let m: u32 = ((a / 2f64.powi(e) - 1.0) * 1024.0).round() as u32;
+        sign | ((((e + 15) as u32) << 10) + m) as u16
     }
 
-    fn join(p: &mut [usize], a: usize, b: usize) {
-        let (a, b): (usize, usize) = (root(p, a), root(p, b));
-        if a != b {
-            p[a] = b;
-        }
+    /// A direction in the three signed ten bit fields of a vertex.
+    pub fn packed(n: [f64; 3]) -> u32 {
+        let one = |x: f64| (((x * 511.0).round() as i32) as u32) & 0x3ff;
+        one(n[0]) | one(n[1]) << 10 | one(n[2]) << 20 | 1 << 30
     }
 
-    pub fn islands(d: &[u8], name: &str, face: f64, radius: f64) -> Res<Vec<Vec<usize>>> {
+    /// A direction along the surface: the normal map is flat, so any one will do.
+    fn along(n: [f64; 3]) -> [f64; 3] {
+        let l: f64 = (n[0] * n[0] + n[1] * n[1]).sqrt();
+        if l < 1e-6 { [1.0, 0.0, 0.0] } else { [-n[1] / l, n[0] / l, 0.0] }
+    }
+
+    /// Puts the Archipelago shape in the place of the medallion's metal, in its own buffers. The
+    /// triangles left over are drawn as single points, which show nothing.
+    pub fn reshape(d: &[u8], levels: &[Mesh]) -> Res<Vec<u8>> {
         let all: Vec<(String, Shape)> = shapes(d)?;
-        let sh: &Shape = shape(&all, name)?;
-        let raw: Vec<[u16; 3]> = sh.positions.iter().map(|a| Ok([u16_at(d, *a)?, u16_at(d, a + 2)?, u16_at(d, a + 4)?])).collect::<Res<Vec<[u16; 3]>>>()?;
-        let pts: Vec<[f64; 3]> = raw.iter().map(|r| r.map(half)).collect();
-        let mut p: Vec<usize> = (0..pts.len()).collect();
-        for ix in &sh.meshes {
-            for t in ix.chunks_exact(3) {
-                join(&mut p, t[0], t[1]);
-                join(&mut p, t[0], t[2]);
-            }
+        let sh: &Shape = shape(&all, BODY)?;
+        let (p, n, t, u): (usize, usize, usize, usize) = (sh.attr("_p0", HALF4)?, sh.attr("_n0", SNORM10)?, sh.attr("_t0", SNORM10)?, sh.attr("_u0", UNORM16)?);
+        if sh.levels.len() != levels.len() || sh.levels.first().is_none_or(|l| l.base != 0) {
+            return Err(bad("the medallion has other detail levels".to_string()));
         }
-        let mut seen: std::collections::HashMap<[u16; 3], usize> = std::collections::HashMap::new();
-        for (v, r) in raw.iter().enumerate() {
-            let k: [u16; 3] = r.map(|x| if x == 0x8000 { 0 } else { x });
-            let first: usize = *seen.entry(k).or_insert(v);
-            join(&mut p, v, first);
-        }
-        let mut pieces: std::collections::BTreeMap<usize, Vec<usize>> = std::collections::BTreeMap::new();
-        for v in 0..pts.len() {
-            let r: usize = root(&mut p, v);
-            pieces.entry(r).or_default().push(v);
-        }
-        Ok(pieces.into_values().filter(|pc| pc.len() > 3 && pc.iter().all(|v| pts[*v][2] >= face && pts[*v][0] * pts[*v][0] + pts[*v][1] * pts[*v][1] < radius * radius)).collect())
-    }
-
-    pub fn remove_relief(d: &[u8]) -> Res<Vec<u8>> {
-        let (name, face, radius) = RELIEF;
-        let is: Vec<Vec<usize>> = islands(d, name, face, radius)?;
-        if is.is_empty() {
-            return Err(bad(format!("no relief found on {name}")));
-        }
-        let all: Vec<(String, Shape)> = shapes(d)?;
-        let pos: &[usize] = &shape(&all, name)?.positions;
         let mut out: Vec<u8> = d.to_vec();
-        for pc in &is {
-            for v in pc {
-                out[pos[*v]..pos[*v] + 6].fill(0);
+        for (k, (l, m)) in sh.levels.iter().zip(levels).enumerate() {
+            let end: usize = sh.levels.get(k + 1).map_or(sh.count, |x| x.base);
+            if l.base + m.verts.len() > end || 3 * m.tris.len() > l.total {
+                return Err(bad(format!("the shape does not fit detail level {k}")));
+            }
+            for i in 0..end - l.base {
+                // A vertex that is left over stays inside the shape.
+                let v: &Vert = m.verts.get(i).or(m.verts.first()).ok_or_else(|| bad("an empty detail level".to_string()))?;
+                let at: usize = sh.first + (l.base + i) * sh.stride;
+                for x in 0..3 {
+                    out[at + p + 2 * x..at + p + 2 * x + 2].copy_from_slice(&to_half(v.p[x]).to_le_bytes());
+                }
+                out[at + n..at + n + 4].copy_from_slice(&packed(v.n).to_le_bytes());
+                out[at + t..at + t + 4].copy_from_slice(&packed(along(v.n)).to_le_bytes());
+                for x in 0..2 {
+                    out[at + u + 2 * x..at + u + 2 * x + 2].copy_from_slice(&((v.uv[x] * 65535.0).round() as u16).to_le_bytes());
+                }
+            }
+            for i in 0..l.total {
+                let v: usize = m.tris.get(i / 3).map_or(0, |x| x[i % 3]);
+                let v: u16 = u16::try_from(v).map_err(|_| bad("a vertex index out of range".to_string()))?;
+                out[l.at + 2 * i..l.at + 2 * i + 2].copy_from_slice(&v.to_le_bytes());
             }
         }
+        shapes(&out)?;
         Ok(out)
     }
 
@@ -831,7 +823,7 @@ pub mod logo {
     }
 
     pub fn model(raw: &[u8]) -> Res<Vec<u8>> {
-        let mut m: Vec<u8> = remove_relief(&hide(raw, &HIDDEN)?)?;
+        let mut m: Vec<u8> = reshape(&hide(raw, &HIDDEN)?, &medal::levels())?;
         for sfx in SUFFIXES {
             let n: String = format!("{OLD_TEX}_{sfx}");
             if count(&m, &n) != 1 {
@@ -859,6 +851,7 @@ pub mod logo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ap::medal;
     use crate::bfevfl::{Bf, Kind};
     use crate::settings::seed::SeedFile;
     use crate::settings::Settings;
@@ -994,7 +987,7 @@ mod tests {
         let mut look: Option<Look> = None;
         let mut hook = |rf: &mut Romfs, work: &P, outs: &mut Vec<Out>| -> Res<()> {
             let n: usize = outs.len();
-            look = Some(stage_look(rf, work, outs, &f, Look::Logo)?);
+            look = Some(stage_look(rf, work, outs, &f, &Forms::new(), Look::Logo)?);
             staged = outs.len() - n;
             Ok(())
         };
@@ -1093,16 +1086,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&load);
     }
 
-    const MOZ: [(&str, &str); 7] = [
-        ("Tex/Mt_Item_Medal_Arch_Alb.bntx.zs", "381705bd1bee9566a3492e8331ef2c2cdf2b78ca91d2d7f99af906e03d01074a"),
-        ("Tex/Mt_Item_Medal_Arch_AO.bntx.zs", "d4f63a0e944ceab72b7e15b7b848f68d8b32ae54089c727e34318ed39b525856"),
-        ("Tex/Mt_Item_Medal_Arch_Emc.bntx.zs", "99acfbd853d89f402c3d0d93bcb5964a0ff031603049b2377bd1e5b5df089758"),
-        ("Tex/Mt_Item_Medal_Arch_Mtl.bntx.zs", "0da437b52cdb717fa09e2104355f217ab62236997b36c40e2864c5c65f92711e"),
-        ("Tex/Mt_Item_Medal_Arch_Nrm.bntx.zs", "ebc4174598c37f425341e59d9ccfcb5fa58632dc4b01b054d5bb4e728fc93572"),
-        ("Tex/Mt_Item_Medal_Arch_Rgh.bntx.zs", "e67ce475d484d27150bd7982bc7192f133619798218f1a58b0cf278a87f22afc"),
-        ("Model/Item_Medal_Arch.Item_Medal_Fire.bfres.zs", "c50edefed0a0f1e5ad00f4240b4227eb58b1f98eb821c71787788cf9b032f17d"),
-    ];
-
     fn bit(k: &[u8], n: u32) -> u8 {
         let i: usize = (n >> 3) as usize;
         if i >= k.len() { 0 } else { (k[k.len() - 1 - i] >> (n & 7)) & 1 }
@@ -1139,14 +1122,12 @@ mod tests {
     }
 
     #[test]
-    fn the_logo_files_match_moz_and_read_back() {
+    fn the_logo_files_are_made_in_the_game_s_own_buffers_and_read_back() {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let made: Vec<(String, Vec<u8>, String)> = logo::files(&mut |p: &str| rf.read_zs(p)).unwrap();
-        assert_eq!(made.len(), MOZ.len());
+        assert_eq!(made.len(), 7);
         for (p, raw, src) in &made {
-            let want: &str = MOZ.iter().find(|m| m.0 == p).unwrap().1;
-            assert_eq!(crate::settings::digest::sha256_hex(raw), want, "{p} differs from the Python original");
             assert_eq!(logo::source_of(p).as_deref(), Some(src.as_str()));
             assert_eq!(raw.len(), rf.read_zs(src).unwrap().len());
             if p.ends_with(".bntx.zs") {
@@ -1164,11 +1145,12 @@ mod tests {
             let p: [u8; 4] = im.at(x, y);
             assert!((0..3).all(|k| (p[k] as i32 - c[k] as i32).abs() <= 12), "{x} {y} {p:?} {c:?}");
         };
-        near(153, 152, logo::CREAM);
-        near(377, 375, logo::CREAM);
-        near(153 + 125, 152, logo::GOLD);
-        near(500, 40, logo::GOLD);
-        near(153, 87, logo::LOGO[0].1);
+        // Where each cell holds its main colour.
+        let main = |cell: usize| (96 + 192 * (cell % 3), (192.0 * (0.56 + (cell / 3) as f64)) as usize);
+        for (k, (_, c)) in medal::LOGO.iter().enumerate() {
+            near(main(k).0, main(k).1, *c);
+        }
+        near(main(medal::GOLD_CELL).0, main(medal::GOLD_CELL).1, medal::GOLD);
         let mut off: u64 = 0;
         for y in (0..logo::SHEET).step_by(7) {
             for x in (0..logo::SHEET).step_by(7) {
@@ -1181,14 +1163,38 @@ mod tests {
         assert!(off / n <= 6, "mean channel error {}", off / n);
         let m: &[u8] = &made[6].1;
         let orig: Vec<u8> = rf.read_zs(logo::MODEL).unwrap();
-        assert_eq!(logo::islands(&orig, logo::RELIEF.0, logo::RELIEF.1, logo::RELIEF.2).unwrap().iter().map(|p| p.len()).collect::<Vec<usize>>(), vec![693]);
-        assert!(logo::islands(m, logo::RELIEF.0, logo::RELIEF.1, logo::RELIEF.2).unwrap().is_empty());
         let shapes = logo::shapes(m).unwrap();
-        assert_eq!(shapes.len(), logo::shapes(&orig).unwrap().len());
-        for (name, sh) in &shapes {
-            let zero: bool = sh.positions.iter().all(|p| m[*p..*p + 6].iter().all(|b| *b == 0));
+        let before = logo::shapes(&orig).unwrap();
+        assert_eq!(shapes.len(), before.len());
+        for ((name, sh), (_, old)) in shapes.iter().zip(&before) {
+            let zero: bool = sh.positions().unwrap().iter().all(|p| m[*p..*p + 6].iter().all(|b| *b == 0));
             assert_eq!(zero, logo::HIDDEN.contains(&name.as_str()), "{name}");
+            assert_eq!((sh.first, sh.count, &sh.levels), (old.first, old.count, &old.levels), "{name}");
         }
+        // What the file holds is the shape, and only the metal's buffers changed from the renamed
+        // medallion with its glass hidden.
+        let body = &shapes.iter().find(|x| x.0 == logo::BODY).unwrap().1;
+        let at = |o: usize| u16::from_le_bytes([m[o], m[o + 1]]);
+        for (l, mesh) in body.levels.iter().zip(medal::levels()) {
+            for (k, t) in mesh.tris.iter().enumerate() {
+                assert_eq!([0, 1, 2].map(|x| at(l.at + 2 * (3 * k + x)) as usize), *t);
+            }
+            assert!((3 * mesh.tris.len()..l.total).all(|k| at(l.at + 2 * k) == 0));
+            for (k, v) in mesh.verts.iter().enumerate() {
+                let o: usize = body.first + (l.base + k) * body.stride;
+                assert!((0..3).all(|x| (logo::half(at(o + 2 * x)) - v.p[x]).abs() < 1e-4), "{v:?}");
+                assert_eq!(at(o + 6), 0x3c00);
+            }
+        }
+        let mut plain: Vec<u8> = logo::hide(&orig, &logo::HIDDEN).unwrap();
+        for sfx in logo::SUFFIXES {
+            plain = logo::rename(&plain, &format!("{}_{sfx}", logo::OLD_TEX), &format!("{}_{sfx}", logo::NEW_TEX)).unwrap();
+        }
+        let mine = |o: usize| {
+            let verts: bool = (body.first..body.first + body.count * body.stride).contains(&o) && (o - body.first) % body.stride < 20;
+            verts || body.levels.iter().any(|l| (l.at..l.at + 2 * l.total).contains(&o))
+        };
+        assert!((0..m.len()).all(|o| m[o] == plain[o] || mine(o)));
         for sfx in logo::SUFFIXES {
             assert_eq!(logo::count(m, &format!("{}_{sfx}", logo::NEW_TEX)), 1);
             assert_eq!(logo::count(m, &format!("{}_{sfx}", logo::OLD_TEX)), 0);
@@ -1211,6 +1217,12 @@ mod tests {
         assert_eq!(logo::half(0x3c00), 1.0);
         assert_eq!(logo::half(0xc000), -2.0);
         assert_eq!(logo::half(0x0001), 2f64.powi(-24));
+        for v in [0.0, 1.0, -2.0, 0.1811, -0.0225, 1e-5, 0.49999, 0.99999] {
+            assert!((logo::half(logo::to_half(v)) - v).abs() <= 2f64.powi(-12), "{v}");
+        }
+        assert_eq!([0.0, 1.0, -2.0].map(logo::to_half), [0, 0x3c00, 0xc000]);
+        assert_eq!(logo::packed([0.0, 0.0, 1.0]), 511 << 20 | 1 << 30);
+        assert_eq!(logo::packed([-1.0, 0.0, 0.0]) & 0x3ff, 1024 - 511);
     }
 
     #[test]
@@ -1221,7 +1233,7 @@ mod tests {
         let a: String = actor(&f[0].label);
         let none: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/ap_item_no_work");
         let mut outs: Vec<Out> = Vec::new();
-        assert_eq!(stage_look(&mut rf, &none, &mut outs, &f, Look::Plain).unwrap(), Look::Plain);
+        assert_eq!(stage_look(&mut rf, &none, &mut outs, &f, &Forms::new(), Look::Plain).unwrap(), Look::Plain);
         assert!(!outs.iter().any(|o| o.path.starts_with("Model/") || o.path.starts_with("Tex/")));
         let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == pack_of(&a)).unwrap().z).unwrap()).unwrap();
         let mut want: Vec<String> = sarc::parse(&rf.read_zs(&pack_of(TEMPLATE)).unwrap()).unwrap().into_iter().map(|e| if e.name == actor_file(TEMPLATE) { actor_file(&a) } else { e.name }).collect();
@@ -1235,11 +1247,11 @@ mod tests {
         std::fs::create_dir_all(spin.parent().unwrap()).unwrap();
         std::fs::write(&spin, b"not a pack").unwrap();
         let mut outs: Vec<Out> = Vec::new();
-        assert_eq!(stage_look(&mut rf, &broken, &mut outs, &f, Look::Logo).unwrap(), Look::Plain);
+        assert_eq!(stage_look(&mut rf, &broken, &mut outs, &f, &Forms::new(), Look::Logo).unwrap(), Look::Plain);
         let t: Byml = Byml::parse(&rf.zs.decompress(&outs.iter().find(|o| o.path == ACTOR_INFO).unwrap().z).unwrap()).unwrap();
         assert_eq!(rows::find(&t, &a).and_then(|r| r.get("ModelProjectName")).and_then(|v| v.as_str()), Some(TEMPLATE));
         let mut outs: Vec<Out> = Vec::new();
-        assert_eq!(stage_look(&mut rf, &none, &mut outs, &f, Look::Logo).unwrap(), Look::Logo);
+        assert_eq!(stage_look(&mut rf, &none, &mut outs, &f, &Forms::new(), Look::Logo).unwrap(), Look::Logo);
         assert_eq!(outs.iter().filter(|o| o.path.starts_with("Model/") || o.path.starts_with("Tex/")).count(), 7);
         let _ = std::fs::remove_dir_all(&broken);
     }

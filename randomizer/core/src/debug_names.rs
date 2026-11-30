@@ -628,7 +628,7 @@ fn reach(f: &Flow, from: u16) -> BS<u16> {
     seen
 }
 
-fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
+pub fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
     match f.actors.iter().find(|a| a.sub.is_empty() && a.actions.iter().any(|x| x == WAIT)) {
         Some(a) => {
             let who: String = a.name.clone();
@@ -638,7 +638,7 @@ fn wait_slot(f: &mut Flow) -> Res<(u16, u16)> {
     }
 }
 
-fn wait(frames: i32) -> Cont {
+pub fn wait(frames: i32) -> Cont {
     Cont { items: vec![("IsWaitEnd".to_string(), Val::Bool(1)), ("Frames".to_string(), Val::Int(frames))] }
 }
 

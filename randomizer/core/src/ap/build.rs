@@ -98,7 +98,11 @@ pub fn read_file(raw: &[u8]) -> Res<Patch> {
         let data: Vec<u8> = super::container::entry(raw, PATCH_FILE)?;
         return read(std::str::from_utf8(&data).map_err(|_| E::Msg("archipelago patch: its text is not UTF-8".to_string()))?);
     }
-    read(std::str::from_utf8(raw).map_err(|_| E::Msg("archipelago patch: this is not an .apootrr file".to_string()))?)
+    read(std::str::from_utf8(raw).map_err(|_| not_a_patch())?)
+}
+
+fn not_a_patch() -> E {
+    E::Msg("archipelago patch: this is not an .apootrr file. Download your own .apootrr file from the room again, or ask the host for it".to_string())
 }
 
 /// What the mod tells the hints and the check marks about the other worlds.
@@ -125,6 +129,14 @@ fn plain(name: &str) -> String {
 pub fn read(text: &str) -> Res<Patch> {
     if text.len() > MAX_FILE {
         return Err(E::Msg("archipelago patch: the file is too large".to_string()));
+    }
+    let text: &str = text.trim_start_matches('\u{feff}').trim_start();
+    // A page from before rooms zipped their patches reads the file as text.
+    if text.starts_with("PK\u{3}\u{4}") {
+        return Err(E::Msg("archipelago patch: this page is older than the OOTRR it runs with. Reload the page, or close the app and open it again, and open the file again".to_string()));
+    }
+    if !text.starts_with('{') {
+        return Err(not_a_patch());
     }
     Patch::parse(text)
 }
@@ -156,9 +168,10 @@ pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Bui
     let marks: Vec<String> = away.marks.values().cloned().collect();
     crate::slice::data::set_away(away);
     let key: String = p.seed_key.clone();
+    let forms: super::item::Forms = super::pickup::placed(&d, &c.seed.placements);
     let mut hook = |rf: &mut Romfs, work: &P, outs: &mut Vec<Out>| -> Res<()> {
         super::stage(rf, outs, work, &key, &recs, &marks)?;
-        super::item::stage(rf, work, outs, &foreign)
+        super::item::stage(rf, work, outs, &foreign, &forms)
     };
     let mut b: Built = crate::slice::edit::build_for_with(&c.seed, romfs, load, name, host, Some(&mut hook))?;
     let s: Summary = summary(p);
@@ -190,7 +203,13 @@ mod tests {
         assert_eq!(read_file(&zip(PATCH_FILE)).unwrap(), want);
         assert!(read_file(&zip("other.json")).is_err());
         assert!(read_file(b"PK\x03\x04").is_err());
-        assert!(read_file(&[0xff, 0xfe, 0]).is_err());
+        for junk in [&[0xff, 0xfe, 0][..], b"", b"<!DOCTYPE html><title>Log in</title>", b"hello"] {
+            assert!(read_file(junk).unwrap_err().to_string().contains("not an .apootrr file"), "{junk:?}");
+        }
+        assert_eq!(read_file(format!("\u{feff}\n{SMALL}").as_bytes()).unwrap(), want);
+        // What an older page sends for a zip.
+        let old: String = String::from_utf8_lossy(&zip(PATCH_FILE)).into_owned();
+        assert!(read(&old).unwrap_err().to_string().contains("Reload the page"));
     }
 
     #[test]

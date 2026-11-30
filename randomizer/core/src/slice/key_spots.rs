@@ -99,6 +99,11 @@ fn picks() -> &'static BM<String, Pick> {
 
 pub const DUNGEON_PREFIX: &str = "Obj_OOTRR_";
 
+/// True for a pickup that is its own item: its own name and get texts, and never put in the pouch.
+pub fn own_identity(name: &str) -> bool {
+    name.starts_with(DUNGEON_PREFIX) || crate::ap::pickup::is_pickup(name)
+}
+
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
     let dungeon: &str = i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?;
@@ -123,7 +128,7 @@ pub fn touch(mut p: Pick) -> Pick {
 }
 
 pub fn pick(content: &str) -> Option<Pick> {
-    picks().get(content).cloned()
+    crate::ap::pickup::pick(content).or_else(|| picks().get(content).cloned())
 }
 
 /// The pick a Gold Skulltula or holder kit can carry: the chosen build when its layers fit a kit,
@@ -143,7 +148,7 @@ pub fn kit_pick(content: &str) -> Option<Pick> {
 
 /// The pick that builds the pickup pack `pack`.
 pub fn by_pack(pack: &str) -> Option<Pick> {
-    picks().values().find(|p| p.pack == pack).cloned()
+    crate::ap::pickup::by_pack(pack).or_else(|| picks().values().find(|p| p.pack == pack).cloned())
 }
 
 fn family(i: &Item) -> Option<&'static str> {
@@ -166,6 +171,10 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
 }
 
 pub fn placeable(d: &Data, item: &str, at: Spot) -> bool {
+    // Known for one build only, so never kept.
+    if item.starts_with(crate::ap::item::LABEL) {
+        return d.item(item).and_then(crate::ap::pickup::pick_of_item).is_some();
+    }
     static M: OnceLock<Mutex<HM<(String, Spot), bool>>> = OnceLock::new();
     let m: &Mutex<HM<(String, Spot), bool>> = M.get_or_init(|| Mutex::new(HM::new()));
     let k: (String, Spot) = (item.to_string(), at);
@@ -201,8 +210,8 @@ pub fn top_only(d: &Data, item: &str) -> bool {
 
 pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
     let i: &Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-    if let Some(p) = crate::dungeon_packs::of_item(i) {
-        return Ok(p.pick());
+    if let Some(p) = crate::dungeon_packs::of_item(i).map(|p| p.pick()).or_else(|| crate::ap::pickup::pick_of_item(i)) {
+        return Ok(p);
     }
     let content: String = match (tier, family(i)) {
         (Some(t), _) => t.to_string(),
@@ -221,6 +230,9 @@ pub fn resolve_kit(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
     if let Some(p) = dungeon_pick(d, item) {
         let p: Pick = touch(p);
         p.kit_spec()?;
+        return Ok(p);
+    }
+    if let Some(p) = d.item(item).and_then(crate::ap::pickup::pick_of_item) {
         return Ok(p);
     }
     let p: Pick = resolve(d, item, tier)?;

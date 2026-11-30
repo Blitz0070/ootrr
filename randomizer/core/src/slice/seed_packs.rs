@@ -6,6 +6,7 @@ use std::path::{Path as P, PathBuf as PB};
 use crate::byml::Byml;
 use crate::error::{Error as E, Res};
 use crate::modpack::Host;
+use crate::pickup_pack::batch::{self, Job};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO};
 use crate::pickup_pack::write::{run_with, Done, Opts};
 use crate::pickup_pack::{fall, guard, kit, pack_of, sizes, Layers, Spec};
@@ -72,7 +73,7 @@ pub fn need(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<BM<Str
         if d.vanilla_of(loc) == Some(item.as_str()) {
             continue;
         }
-        let shelf: bool = crate::shops::data::is_loc(loc) && crate::dungeon_packs::of(d, item).is_some();
+        let shelf: bool = crate::shops::data::is_loc(loc) && (crate::dungeon_packs::of(d, item).is_some() || crate::ap::item::foreign_actor(d, item).is_some());
         let Some(k) = kind_of(d, loc, item).or(shelf.then_some(Kind::Free)) else {
             continue;
         };
@@ -111,6 +112,24 @@ fn opts(host: Host, base: Option<PB>, dry: bool) -> Opts {
     Opts { host, base, rst_from: None, places: Vec::new(), dry }
 }
 
+/// The build of a pickup of another player's item. A room can hold hundreds, which are built
+/// together (crate::pickup_pack::batch). The other pickups are built one at a time.
+fn job(w: &Want, dry: bool) -> Res<Option<Job>> {
+    if !crate::ap::pickup::is_pickup(&w.name) {
+        return Ok(None);
+    }
+    let (spec, mut layers): (Spec, Layers) = w.spec()?;
+    layers.spin = true;
+    if dry {
+        layers = crate::ap::pickup::dry(&layers);
+    }
+    Ok(Some(Job { spec, layers, kit: w.kind.kit() }))
+}
+
+fn jobs(wants: &BM<String, Want>, dry: bool) -> Res<Vec<Job>> {
+    wants.values().filter_map(|w| job(w, dry).transpose()).collect()
+}
+
 fn run_one(romfs: &P, load: &P, mod_name: &str, w: &Want, o: &Opts) -> Res<Done> {
     let (s, mut l): (Spec, Layers) = w.spec()?;
     // Every pickup the seed places turns in place, off the floor.
@@ -129,7 +148,8 @@ fn dry(romfs: &P, host: Host, w: &Want) -> Res<Extra> {
 }
 
 pub fn pool(romfs: &P, host: Host, wants: &BM<String, Want>) -> Res<Extra> {
-    let ws: Vec<&Want> = wants.values().collect();
+    let together: Vec<Job> = jobs(wants, true)?;
+    let ws: Vec<&Want> = wants.values().filter(|w| !crate::ap::pickup::is_pickup(&w.name)).collect();
     let n: usize = std::thread::available_parallelism().map_or(1, |x| x.get()).clamp(1, POOL_THREADS).min(ws.len().max(1));
     let parts: Vec<Vec<(usize, Res<Extra>)>> = if n == 1 {
         vec![ws.iter().enumerate().map(|(i, w)| (i, dry(romfs, host, w))).collect()]
@@ -148,7 +168,7 @@ pub fn pool(romfs: &P, host: Host, wants: &BM<String, Want>) -> Res<Extra> {
     for (i, r) in parts.into_iter().flatten() {
         done[i] = Some(r);
     }
-    let mut out: Extra = Extra::default();
+    let mut out: Extra = batch::run(romfs, None, &together)?;
     for (i, r) in done.into_iter().enumerate() {
         let x: Extra = r.ok_or_else(|| E::Msg(format!("the pickup pack {} was not built", ws[i].name)))??;
         out.packs.extend(x.packs);
@@ -213,12 +233,13 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     let mut b: Built = crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &x, hook)?;
     let base: PB = b.root.join("romfs");
 
-    for w in wants.values() {
+    for w in wants.values().filter(|w| !crate::ap::pickup::is_pickup(&w.name)) {
         let done: Done = run_one(romfs, load, mod_name, w, &opts(host, Some(base.clone()), false))?;
         if done.root.as_deref() != Some(b.root.as_path()) {
             return Err(E::Msg(format!("the pickup pack {} went to another folder than the seed mod", w.name)));
         }
     }
+    batch::run(romfs, Some(&base), &jobs(&wants, false)?)?;
     if !twins.is_empty() {
         let done: Done = fall::run(romfs, load, mod_name, &twins, &opts(host, Some(base.clone()), false))?;
         if done.root.as_deref() != Some(b.root.as_path()) {

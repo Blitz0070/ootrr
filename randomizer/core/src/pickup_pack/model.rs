@@ -38,16 +38,21 @@ fn pose_file(name: &str) -> String {
 }
 
 pub fn layers(rf: &mut Romfs, l: &Layers) -> Res<Layers> {
-    let Some(m) = l.model.as_deref() else {
-        return Ok(l.clone());
-    };
-    if l.pose.is_some() {
+    if l.model.is_none() || l.pose.is_some() {
         return Ok(l.clone());
     }
     let t: Byml = rf.read_byml(ACTOR_INFO)?;
-    let project: Option<String> = crate::pickup_pack::rows::find(&t, m).and_then(|r| r.get(ANIM_NAME)).and_then(|v| v.as_str()).map(pose_of);
+    Ok(layers_in(rf, &t, l))
+}
+
+/// [`layers`], from the game's actor table `t`.
+pub fn layers_in(rf: &Romfs, t: &Byml, l: &Layers) -> Layers {
+    let Some(m) = l.model.as_deref().filter(|_| l.pose.is_none()) else {
+        return l.clone();
+    };
+    let project: Option<String> = crate::pickup_pack::rows::find(t, m).and_then(|r| r.get(ANIM_NAME)).and_then(|v| v.as_str()).map(pose_of);
     let pose: Option<String> = project.filter(|n| rf.root.join(pose_file(n)).is_file());
-    Ok(Layers { pose, ..l.clone() })
+    Layers { pose, ..l.clone() }
 }
 
 pub fn anim(name: &str, version: u16, pose: Option<&str>) -> Res<(String, String, Vec<u8>)> {

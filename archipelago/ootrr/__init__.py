@@ -8,7 +8,7 @@ import zipfile
 from typing import Any, Dict, List, Mapping, Optional, Set
 
 from BaseClasses import CollectionState, Item, ItemClassification, Location, LocationProgressType, Region
-from Fill import fill_restrictive
+from Fill import FillError, fill_restrictive
 from worlds.AutoWorld import LogicMixin, WebWorld, World
 from worlds.Files import APPlayerContainer
 
@@ -26,6 +26,8 @@ PATCH_FILE = "patch.json"
 # Records for items the server sends itself (/send, !getitem), for each item of the slot.
 SPARE_PROGRESSION = 3
 SPARE_OTHER = 1
+# How often a world tries to place the items it places itself.
+FILL_TRIES = 20
 
 
 def record_key(*parts: Any) -> str:
@@ -70,10 +72,17 @@ def export_custom(exe: str, text: str, seed: str) -> Bundle:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     if not os.path.isfile(out):
         flags: int = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        # A settings string that excludes many locations is too long for a command line.
+        held: str = f"{out}.settings"
         try:
-            r = subprocess.run([exe, "ap-export", "--settings", text, "--seed", seed, "--out", out], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, creationflags=flags)
+            with open(held, "w", encoding="utf-8") as f:
+                f.write(text)
+            r = subprocess.run([exe, "ap-export", "--settings", f"@{held}", "--seed", seed, "--out", out], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600, creationflags=flags)
         except OSError as e:
             raise ValueError(f"OOTRR: could not run the OOTRR app at {exe}: {e}") from e
+        finally:
+            if os.path.isfile(held):
+                os.remove(held)
         if r.returncode != 0 or not os.path.isfile(out):
             lines = (r.stderr or r.stdout or "").strip().splitlines()
             said: str = lines[-1] if lines else f"exit code {r.returncode}"
@@ -271,20 +280,72 @@ class OOTRRWorld(World):
 
     def pre_fill(self) -> None:
         self.check_links()
-        if self.pre_items:
-            self.fill_dungeons()
+        self.fill_first()
         self.fill_own_only()
 
+    def fill_first(self) -> None:
+        """Fills the spots that take only one kind of item, then places the dungeon items that stay
+        home. An unlucky start can leave an item with no spot, so this tries again from scratch, as
+        OOTRR's own generator does: an error here would stop the whole room."""
+        spots: List[Location] = self.multiworld.get_unfilled_locations(self.player)
+        pool: List[Item] = list(self.multiworld.itempool)
+        mine: List[Item] = list(self.pre_items)
+        for left in reversed(range(FILL_TRIES)):
+            try:
+                self.fill_special(True)
+                self.fill_dungeons()
+                self.fill_special(False)
+                empty: List[str] = [l.name for l in spots if l.item is None and not self.b.row[l.name]["foreign"]]
+                if empty:
+                    raise ValueError(f"OOTRR: {self.player_name}'s {', '.join(empty)} take only some of {self.player_name}'s own items, and none of them fit there")
+                return
+            except (FillError, ValueError) as e:
+                if not left:
+                    # Archipelago's own error does not say whose settings stopped the room.
+                    out: List[str] = sorted({it.name for it in mine + pool if it.player == self.player and it.location is None and (it in mine or it.name in self.b.bound)})
+                    names: str = ", ".join(out[:5]) + (f" and {len(out) - 5} more" if len(out) > 5 else "")
+                    why: str = f"have no spot for some of their own items ({names})" if out else "leave some of their own spots empty"
+                    raise ValueError(f"OOTRR: {self.player_name}'s settings {why}. {self.player_name} can exclude fewer locations, or change where those items may go") from e
+            for loc in spots:
+                if loc.item is not None:
+                    loc.item.location = None
+                    loc.item = None
+                    loc.locked = False
+            self.multiworld.itempool = list(pool)
+            self.pre_items = list(mine)
+
     def own_state(self, skip: Set[int]) -> CollectionState:
+        """A state with this slot's items that have no spot yet, except `skip`. The fill adds the
+        ones already placed here as it reaches them: counting them all let two items each wait
+        behind the other, and the room could not be beaten."""
         state: CollectionState = CollectionState(self.multiworld)
-        for it in self.multiworld.itempool:
+        for it in self.multiworld.itempool + self.pre_items:
             if it.player == self.player and id(it) not in skip:
                 state.collect(it, True)
         for loc in self.multiworld.get_filled_locations():
             it = loc.item
-            if it is not None and it.player == self.player and id(it) not in skip:
+            # Plando can put one in another world, which this fill does not go through.
+            if loc.player != self.player and it is not None and it.player == self.player and id(it) not in skip:
                 state.collect(it, True)
         return state
+
+    def fill_special(self, bound: bool) -> None:
+        """Fills the spots that take only one kind of item, such as the bosses when they give only
+        Stones and Medallions, or the song spots when songs stay on them. `bound` places only the
+        items that fit nowhere else, also the ones no rule asks for. They come first: one of the
+        song spots is in the Ice Cavern, and its Map there would leave a song with no spot."""
+        spots: List[Location] = [l for l in self.multiworld.get_unfilled_locations(self.player) if not self.b.row[l.name]["foreign"]]
+        fit: List[Item] = [it for it in self.multiworld.itempool if it.player == self.player and any(l.item_rule(it) for l in spots) and not (bound and it.name not in self.b.bound)]
+        if not spots or not fit:
+            return
+        self.random.shuffle(spots)
+        self.random.shuffle(fit)
+        # The fill takes from the end, and progression needs the room more.
+        fit.sort(key=lambda it: it.advancement)
+        skip: Set[int] = {id(x) for x in fit}
+        self.multiworld.itempool = [it for it in self.multiworld.itempool if id(it) not in skip]
+        fill_restrictive(self.multiworld, self.own_state(skip), spots, fit, single_player_placement=True, lock=True, allow_partial=True, allow_excluded=True, name="OOTRR special spots")
+        self.multiworld.itempool.extend(fit)
 
     def fill_own_only(self) -> None:
         spots: List[Location] = [l for l in self.multiworld.get_unfilled_locations(self.player) if l.name in self.own_only]
@@ -292,21 +353,6 @@ class OOTRRWorld(World):
             return
         self.random.shuffle(spots)
         mine: List[Item] = [it for it in self.multiworld.itempool if it.player == self.player and not it.advancement]
-        kinds: Dict[str, Item] = {}
-        for it in mine:
-            kinds.setdefault(it.name, it)
-        picky: List[Location] = [l for l in spots if not any(l.item_rule(x) for x in kinds.values())]
-        if picky:
-            fit: List[Item] = [it for it in self.multiworld.itempool if it.player == self.player and it.advancement and any(l.item_rule(it) for l in picky)]
-            self.random.shuffle(fit)
-            skip: Set[int] = {id(x) for x in fit}
-            self.multiworld.itempool = [it for it in self.multiworld.itempool if id(it) not in skip]
-            fill_restrictive(self.multiworld, self.own_state(skip), picky, fit, single_player_placement=True, lock=True, allow_partial=True, allow_excluded=True, name="OOTRR reward spots")
-            self.multiworld.itempool.extend(fit)
-            left: List[str] = [l.name for l in picky if l.item is None]
-            if left:
-                raise ValueError(f"OOTRR: {self.player_name}'s {', '.join(left)} take only some of {self.player_name}'s own items, and none of them fit there")
-            spots = [l for l in spots if l.item is None]
         self.fill_own_progression(spots, len(mine))
         free: List[Location] = [l for l in spots if l.item is None]
         # Excluded spots pick first, so that they get plain filler while there is some.
@@ -352,6 +398,8 @@ class OOTRRWorld(World):
             self.multiworld.itempool.extend(take)
 
     def fill_dungeons(self) -> None:
+        if not self.pre_items:
+            return
         held = set(id(i) for i in self.pre_items)
         state: CollectionState = self.own_state(held)
         items: List[Item] = sorted(self.pre_items, key=lambda i: (not i.advancement, i.name))

@@ -181,8 +181,9 @@ fn keeper_files(c: &mut Ctx, jobs: &[Job]) -> Res<(Vec<File>, BM<String, String>
 
 /// How far each new shelf actor stands above the vanilla shelf spot: its model hangs that far
 /// below its origin (lift::below_of), while the shop's own goods start at theirs.
-fn seats(rf: &mut Romfs, made: &[Shelf]) -> Res<BM<String, f32>> {
-    let t: Byml = rf.read_byml(ACTOR_INFO)?;
+fn seats(c: &mut Ctx, made: &[Shelf]) -> Res<BM<String, f32>> {
+    // The mod's table: a pickup it adds (a dungeon's key, another player's item) has no row in the game's.
+    let t: Byml = Byml::parse(&c.read(ACTOR_INFO)?)?;
     Ok(made.iter().map(|s| (s.name.clone(), rows::find(&t, &s.look).and_then(crate::pickup_pack::lift::below_of).unwrap_or(0.0))).collect())
 }
 
@@ -210,7 +211,7 @@ fn banc_files(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<Vec<File>> {
     }
     let stock: Vec<Byml> = bancs.iter().map(|b| Byml::parse(&c.rf.read_zs(b)?)).collect::<Res<Vec<Byml>>>()?;
     let count: BM<String, String> = counts(&mut c.rf, jobs, made)?;
-    let lift: BM<String, f32> = seats(&mut c.rf, made)?;
+    let lift: BM<String, f32> = seats(c, made)?;
     let mut hits: BM<(String, usize), usize> = BM::new();
     let mut out: Vec<File> = Vec::new();
     for (b, vanilla) in bancs.iter().zip(&stock) {

@@ -176,12 +176,19 @@ fn local_only(d: &Data, p: &Plan, name: &str) -> bool {
     if p.keys_roam() && i.kind == "SmallKey" {
         return true;
     }
+    // With End of dungeons, only the bosses and Rauru take them, and nothing else fits there.
+    if p.rewards.dungeon_own && i.kind == "DungeonReward" {
+        return true;
+    }
     p.songs == Songs::Own && i.actor.as_deref().is_some_and(crate::slice::generate::is_song)
 }
 
 const TARGETS: &str = include_str!("../../../../data/tracker_targets.json");
 pub const CHEST_FLAG: &str = "IsTreasureBoxOpen.";
-pub const SKULL_FLAG: &str = "IsGoldSkullDead.IsGoldSkullDead_";
+/// Set by the Gold Skulltula itself when it is killed (Enemy_Skulltula_Gold's Disappear action),
+/// before its item is picked up, so it does not tell whether its check is done. Its two saved
+/// rows are written by the pickup once its get ends (OneShotGoldTokenDeadAfter).
+pub const SKULL_FLAG: &str = "IsGoldSkullDead.";
 /// Set whenever an item's get plays, wherever it came from, so it tells nothing about one
 /// location once items are shuffled (a received Song of Time set Song from Ocarina of Time's).
 pub const ITEM_GET_FLAG: &str = "HavePlayedGetEvent.";
@@ -189,10 +196,10 @@ pub const ITEM_GET_FLAG: &str = "HavePlayedGetEvent.";
 /// the hideout's logic graphs only read them. A jail spot holding another item never sets it.
 pub const JAIL_KEY_FLAG: &str = "IsGet_SmallKey_GerudoFortress.";
 
-/// False for a flag that belongs to an item rather than a place, so it cannot tell whether one
-/// location was collected once items are shuffled.
+/// False for a flag that cannot tell whether one location was collected: one that belongs to an
+/// item rather than a place, or that is set before the item is picked up.
 pub fn location_flag(f: &str) -> bool {
-    !f.starts_with(ITEM_GET_FLAG) && !f.starts_with(JAIL_KEY_FLAG)
+    !f.starts_with(ITEM_GET_FLAG) && !f.starts_with(JAIL_KEY_FLAG) && !f.starts_with(SKULL_FLAG)
 }
 
 pub struct Detect {
@@ -213,11 +220,10 @@ impl Detect {
 
     /// Flags and keys that more than one location would claim. The client counts a location as
     /// found when any of its flags or keys is set, so a shared one would send every location
-    /// that names it (the KF House of Twins and Know it All House pots share map hashes, and
-    /// neighbouring Barinade pots share theirs). Every location the catalog or the tracker
-    /// knows is counted, shuffled or not, because an unshuffled pot still sets its key.
+    /// that names it. Every location the catalog or the tracker knows is counted, shuffled or
+    /// not, because an unshuffled one still sets its flag or key.
     pub fn shared(&self, d: &Data) -> BS<String> {
-        let mut names: BS<&str> = d.cat.locs.iter().map(|l| l.name.as_str()).collect();
+        let mut names: BS<&str> = d.cat.locs.iter().chain(&d.pots.locs).map(|l| l.name.as_str()).collect();
         names.extend(self.by.keys().map(|k| k.as_str()));
         let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         for n in names {
@@ -238,10 +244,16 @@ impl Detect {
     pub fn of(&self, d: &Data, name: &str) -> (BS<String>, BS<String>) {
         let mut flags: BS<String> = BS::new();
         let mut keys: BS<String> = BS::new();
-        if crate::slice::skulls::is_skull(d, name) {
+        if let Some(l) = d.pots.get(name) {
+            // Set when it breaks. The tracker names few of them, some by a wrong guess.
+            return (flags, l.refs.iter().map(|r| r.hash.to_string()).collect());
+        }
+        if let Some(s) = crate::shops::table().ok().and_then(|t| t.slot(name)) {
+            // How often each keeper sold the slot: 0 or 1, as a deal sells once.
+            flags.extend(s.counters.iter().cloned());
+        } else if crate::slice::skulls::is_skull(d, name) {
             for h in crate::slice::skull_names::hashes(d, name) {
                 keys.insert(h.to_string());
-                flags.insert(format!("{SKULL_FLAG}{h}"));
             }
         } else if let Some(c) = d.cat.by_name(name) {
             for r in &c.refs {
@@ -252,19 +264,12 @@ impl Detect {
                 }
             }
         }
+        let breakable = |k: &String| d.pots.locs.iter().any(|l| l.refs.iter().any(|r| r.hash.to_string() == *k));
         let strs = |t: &Json, k: &str| -> Vec<String> { t.get(k).and_then(|v| v.as_arr()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default() };
         for t in self.by.get(name).map(|v| v.as_slice()).unwrap_or(&[]) {
-            let skull: bool = t.get("kind").and_then(|v| v.as_str()) == Some("skulltula");
             match t.get("how").and_then(|v| v.as_str()) {
                 Some("flag") if !t.get("weak").and_then(|v| v.as_bool()).unwrap_or(false) => flags.extend(strs(t, "flags").into_iter().filter(|f| location_flag(f))),
-                Some("key") => {
-                    for k in strs(t, "keys").into_iter().chain(strs(t, "keys2")) {
-                        if skull {
-                            flags.insert(format!("{SKULL_FLAG}{k}"));
-                        }
-                        keys.insert(k);
-                    }
-                }
+                Some("key") => keys.extend(strs(t, "keys").into_iter().chain(strs(t, "keys2")).filter(|k| !breakable(k))),
                 _ => {}
             }
         }
@@ -272,12 +277,14 @@ impl Detect {
     }
 }
 
+/// True where the mod can hold another player's item: a chest, an NPC or scene gift, a shop deal,
+/// and a pickup on the ground, in a breakable or at a Gold Skulltula (crate::ap::pickup).
 pub fn foreign_ok(d: &Data, name: &str) -> bool {
-    d.cat.by_name(name).is_some_and(|c| c.kind == "chest") || d.flow.by_name(name).is_some()
+    crate::shops::is_loc(name) || d.cat.by_name(name).is_some_and(|c| c.kind == "chest" || crate::slice::pickups::on_ground(c)) || d.flow.by_name(name).is_some() || d.pots.has(name) || crate::slice::skulls::is_skull(d, name)
 }
 
 fn kind_of(d: &Data, name: &str) -> String {
-    if let Some(c) = d.cat.by_name(name) {
+    if let Some(c) = d.cat.by_name(name).or_else(|| d.pots.get(name)) {
         return c.kind.clone();
     }
     if d.flow.by_name(name).is_some() {
@@ -397,11 +404,8 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
 }
 
 pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
-    let Prep { p, lay: _, owned, w, vanilla, pk, gates, base } = prepare(d0, s, seed, &[])?;
+    let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, base } = prepare(d0, s, seed, &[])?;
     let d: &Data = owned.as_ref().unwrap_or(d0);
-    if gates.is_some() {
-        return Err(E::Format("archipelago: entrance shuffle is not supported yet"));
-    }
     let warnings: Vec<String> = Vec::new();
     let lacs: Vec<(LocId, ItemId)> = crate::lacs_key::forced(&w, &p, &pk.free, &base, &[])?;
     let free: Vec<LocId> = pk.free.clone();
@@ -417,7 +421,8 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
     let shared: BS<String> = det.shared(d);
     let placed: std::collections::BTreeMap<String, String> = free.iter().map(|l| (w.locs[*l].name.clone(), String::new())).collect();
     let mut blind: Vec<String> = Vec::new();
-    // A spot that takes only songs or only dungeon rewards takes no other player's item either.
+    // A spot that takes only songs or only dungeon rewards takes no other player's item either. A
+    // shop can leave rupees out and still sell every other item.
     let plain: Option<ItemId> = w.item("Rupees (5)");
     for l in &free {
         let name: &str = &w.locs[*l].name;
@@ -445,7 +450,7 @@ pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) 
                 .with("kind", Json::Str(kind_of(d, name)))
                 .with("dungeon", opt(&here.cloned()))
                 .with("vanilla", vanilla.get(*l).map(|i| Json::Str(w.items.names[i].clone())).unwrap_or(Json::Null))
-                .with("foreign", Json::Bool(foreign_ok(d, name) && plain.is_none_or(|i| allowed(d, &w, &p, i, *l))))
+                .with("foreign", Json::Bool(foreign_ok(d, name) && (crate::shops::is_loc(name) || plain.is_none_or(|i| allowed(d, &w, &p, i, *l)))))
                 .with("excluded", Json::Bool(p.excluded.iter().any(|e| e == name)))
                 .with("deny", ids(&deny))
                 .with("flags", Json::strs(flags.iter().map(|x| x.as_str())))
@@ -584,9 +589,10 @@ mod tests {
         for n in skulls {
             let want: Vec<String> = crate::slice::skull_names::hashes(&d, n).iter().map(|h| h.to_string()).collect();
             let (f, k) = det.of(&d, n);
+            // Killing the Skulltula sent its check before the token was picked up.
+            assert!(!f.iter().any(|x| x.starts_with(SKULL_FLAG)), "{n}: {f:?}");
             for h in &want {
                 assert!(k.contains(h) && !shared.contains(h), "{n}: {h} missing or shared");
-                assert!(f.contains(&format!("{SKULL_FLAG}{h}")), "{n}: no flag for {h}");
             }
         }
         let (_, k) = det.of(&d, "Fire Temple GS Boulder Maze");
@@ -611,10 +617,58 @@ mod tests {
                 }
             }
         }
-        let b: Json = export(&d, &preset("full_shuffle"), "full_shuffle").unwrap();
+    }
+
+    /// Pots, crates, rocks and grass that the tracker does not name could not be seen, nor could
+    /// the ones it gives a neighbour's key. The tracker watches the keys of every one of them.
+    #[test]
+    fn every_breakable_is_seen_through_the_hash_its_item_is_placed_at() {
+        let d: Data = Data::load().unwrap();
+        let det: Detect = Detect::load().unwrap();
+        let shared: BS<String> = det.shared(&d);
+        let t: Json = crate::json::parse(TARGETS).unwrap();
+        let watched: BS<&str> = arr(&t, "targets")
+            .iter()
+            .filter(|x| x.get("how").and_then(|v| v.as_str()) == Some("key"))
+            .flat_map(|x| arr(x, "keys"))
+            .filter_map(|k| k.as_str())
+            .collect();
+        assert!(d.pots.locs.len() > 600, "{}", d.pots.locs.len());
+        for l in &d.pots.locs {
+            let (f, k) = det.of(&d, &l.name);
+            let want: BS<String> = l.refs.iter().map(|r| r.hash.to_string()).collect();
+            assert!(f.is_empty() && k == want && !want.is_empty(), "{}: {f:?} {k:?}", l.name);
+            assert!(want.is_disjoint(&shared) && want.iter().all(|h| watched.contains(h.as_str())), "{}: {want:?}", l.name);
+        }
+    }
+
+    /// Shops, pickups, breakables and Gold Skulltulas held only their own world's items.
+    #[test]
+    fn every_kind_of_spot_takes_other_players_items() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = preset("full_shuffle");
+        for (k, v) in [("shuffle_skulltulas", "matched"), ("shuffle_shops", "deals_4"), ("shuffle_rocks", "all"), ("shuffle_grass", "all")] {
+            s.set(k, crate::settings::model::Value::s(v)).unwrap();
+        }
+        let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+        let locs: &[Json] = arr(b.get("world").unwrap(), "locs");
         let blind: Vec<&str> = arr(&b, "blind").iter().filter_map(|x| x.as_str()).collect();
-        assert!(blind.contains(&"Jabu Jabus Belly Barinade Pot 1"));
-        assert!(!blind.contains(&"Jabu Jabus Belly Barinade Pot 6"));
+        let mut kinds: BS<&str> = BS::new();
+        for r in arr(&b, "free") {
+            let n: &str = locs[r.get("loc").unwrap().as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap();
+            if super::super::checks::NOT_A_GIVE.contains(&n) {
+                continue;
+            }
+            assert!(r.get("foreign").and_then(|v| v.as_bool()).unwrap() && !blind.contains(&n), "{n}");
+            kinds.insert(r.get("kind").unwrap().as_str().unwrap());
+        }
+        for k in ["chest", "npc", "heart", "freestanding", "bossheart", "gs", "shop", "pot", "crate", "flying_pot", "rock", "grass"] {
+            assert!(kinds.contains(k), "{k}: {kinds:?}");
+        }
+        // A deal is seen through the sold counters of all its keepers, which its sale keeps.
+        let kf: &Json = row(&b, "KF Shop Right Side Bottom Left");
+        assert_eq!(arr(kf, "flags").len(), 3);
+        assert!(arr(kf, "flags").iter().all(|f| f.as_str().unwrap().starts_with("Shop_SoldNum.Npc_Kokiri_001_Shop_")));
     }
 
     /// Every NPC, song and scene was an own item spot the client could not see.
@@ -640,6 +694,13 @@ mod tests {
         let b: Json = export(&d, &preset("races"), "races").unwrap();
         let foreign = |b: &Json, n: &str| row(b, n).get("foreign").and_then(|v| v.as_bool()).unwrap();
         assert!(!foreign(&b, "Queen Gohma"));
+        let items: &[Json] = arr(b.get("world").unwrap(), "items");
+        let rewards: Vec<bool> = arr(&b, "pool_items")
+            .iter()
+            .filter(|x| x.get("kind").and_then(|v| v.as_str()) == Some("DungeonReward"))
+            .map(|x| x.get("local").and_then(|v| v.as_bool()).unwrap() && items[x.get("id").unwrap().as_i64().unwrap() as usize].get("name").is_some())
+            .collect();
+        assert_eq!(rewards, [true; 9], "they stay in their own world");
         assert!(foreign(&b, "HC Malon Egg"));
         let mut s: Settings = preset("default");
         s.set("shuffle_songs", crate::settings::model::Value::s("own")).unwrap();
