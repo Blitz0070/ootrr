@@ -85,6 +85,7 @@ pub mod scrubs_b;
 pub mod settings;
 pub mod shelf;
 pub mod shops;
+pub mod key_colors;
 pub mod first_pickups;
 pub mod area_intros;
 pub mod short_get;

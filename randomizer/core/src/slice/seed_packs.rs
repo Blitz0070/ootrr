@@ -70,7 +70,7 @@ fn kind_of(d: &Data, loc: &str, item: &str) -> Option<Kind> {
 pub fn need(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<BM<String, Want>> {
     let mut out: BM<String, Want> = BM::new();
     for (loc, item) in &seed.placements {
-        if d.vanilla_of(loc) == Some(item.as_str()) {
+        if crate::dungeon_packs::stays(d, loc, item) {
             continue;
         }
         let shelf: bool = crate::shops::data::is_loc(loc) && (crate::dungeon_packs::of(d, item).is_some() || crate::ap::item::foreign_actor(d, item).is_some());
@@ -257,6 +257,9 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
             let _ = writeln!(b.report, "Song pickups show the harp in their song colour: {}", tinted.join(", "));
         }
     }
+    let picks: Vec<(String, String)> = wants.values().map(|w| (w.name.clone(), w.pick.pack.clone())).collect();
+    let keys: Vec<(String, crate::dungeon_packs::Pack)> = crate::key_colors::pickup::wanted(crate::key_colors::Colors::new(&songs.keys), &picks);
+    crate::key_colors::pickup::paint(&mut rf, &base, &keys)?;
     let lines: Vec<String> = audit(&mut rf, &base, &wants)?;
     b.counts.files += wants.len();
     let _ = writeln!(b.report, "{} pickup packs for key items at pickup spots were added to this mod with their actor rows and size table entries, all audited. None of them is tested in the game yet:", wants.len());

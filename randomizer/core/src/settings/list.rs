@@ -446,12 +446,12 @@ pub fn build() -> Schema {
     s.push(key_places(
         Setting::choice(14, "shuffle_smallkeys", "keys", "Small Keys", "dungeon")
             .tag(Tag::Core)
-            .tip("Where Small Keys can appear."),
+            .tip("Where Small Keys can appear. When they can leave their own dungeon, each dungeon's keys have their own color. Untested in the game."),
     ));
     s.push(key_places(
         Setting::choice(15, "shuffle_bosskeys", "keys", "Boss Keys", "dungeon")
             .tag(Tag::Core)
-            .tip("Where dungeon Boss Keys can appear."),
+            .tip("Where dungeon Boss Keys can appear. When they can leave their own dungeon, the gem in each Boss Key has its dungeon's color. Untested in the game."),
     ));
     s.push(
         Setting::choice(16, "shuffle_mapcompass", "keys", "Maps and Compasses", "dungeon")

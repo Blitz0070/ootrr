@@ -631,6 +631,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let p: Plan = plan(s).unwrap();
         let g: Generated = generate_data(&d, s, seed, &GenOpts::default()).unwrap();
+        let colors: crate::key_colors::Colors = crate::key_colors::Colors::new(&p.keys);
         let gr: Grants = grants(&d, &g.seed_file, &p).unwrap();
         let load: std::path::PathBuf = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/dungeon_items_mods");
         let b: crate::slice::edit::Built = crate::slice::edit::build(&g.seed_file, root, &load, name).unwrap();
@@ -653,6 +654,7 @@ mod tests {
                 away += c.refs.iter().flat_map(|r| r.files.iter()).filter(|f| crate::dungeon_grant::scene_of(f) != Some(want)).count();
                 continue;
             }
+            let shown: String = crate::dungeon_packs::of_item(i).and_then(|x| colors.item(x)).unwrap_or_else(|| k.actor().to_string());
             let story: bool = story_chest(&d, loc);
             for r in &c.refs {
                 for f in &r.files {
@@ -662,7 +664,7 @@ mod tests {
                     // The vanilla chest may have no drop field yet (slice::banc::DEFAULT_DROPS).
                     let v: &crate::byml::Node = old.root.get("Actors").and_then(|l| l.as_arr()).and_then(|l| l.iter().find(|a| crate::placement::hash_of(a) == Some(r.hash))).unwrap();
                     let size: Size = Size::of_gyaml(a.get("Gyaml").and_then(|x| x.as_str()).unwrap_or(""));
-                    assert_eq!(dy(a, crate::dungeon_credit::DROP), k.actor(), "{loc}");
+                    assert_eq!(dy(a, crate::dungeon_credit::DROP), shown, "{loc}");
                     if story {
                         story_credit(&mut rf, &out, dy(a, "GetEventName"), k, want, loc);
                     } else {
