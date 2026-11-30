@@ -198,7 +198,7 @@ mod tests {
         assert!(ok("Megaton Hammer", "Fire Temple Near Boss Remake Pot 1"));
         assert!(ok("Small Key (Fire Temple)", "Fire Temple Near Boss Remake Pot 1"));
         assert!(!ok("Small Key (Fire Temple)", "Dodongos Cavern Right Side Pot 1"));
-        assert!(ok("Rupees (20)", "Hideout Break Room Adult Remake Flying Pot 1"));
+        assert!(ok("Rupees (20)", "GF Hideout Hole Adult Remake Flying Pot 1"));
     }
 
     #[test]
