@@ -6,6 +6,7 @@ import { effective } from "./rules.js";
 import { button as report_button } from "./report.js";
 import { panel as spoiler_panel, full_text } from "./spoiler.js";
 import { gen_missing, mod_target, name_ok, update_used } from "./config.js";
+import { mod_name, save_zip, zip_button } from "./download.js";
 
 export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "" };
 const subs = new Set();
@@ -48,6 +49,7 @@ async function build(res) {
     update_dir: p.update.trim(),
     include_update: update_used() && state.include_update,
     mod_dir: p.mod.trim(),
+    merge_dir: (p.merge || "").trim(),
     mod_name: p.name,
     host: p.host || "eden",
     music: state.cosmetic.music,
@@ -66,6 +68,11 @@ async function build(res) {
     if (job.finished) {
       state.build_note = job.message || job.state;
       if (job.state !== "done") throw new Error(job.message || "The build failed.");
+      try {
+        await save_zip(mod_name(p.name, res.seed));
+      } catch (e) {
+        run.error = `The mod is built, but its zip could not be downloaded: ${e.message}`;
+      }
       return;
     }
     await new Promise((ok) => setTimeout(ok, 400));
@@ -157,13 +164,12 @@ function instructions() {
       "ol",
       null,
       host === "longshot"
-        ? h("li", null, `Pick Longshot's mods folder. The mod is written as mods/<name>/romfs. Longshot loads every mod in mods, so keep one seed at a time (Delete all other seeds does that).`)
+        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder. Its folder, 0_OOTRR-<seed>, sorts first, so Longshot uses the seed's copy of any file it shares with another mod. Keep one seed on at a time.")
         : flat
-        ? h("li", null, "The mod is written as mods/<name>/romfs in the folder you chose. For Hookshot, name it randomizer-<seed> so co-op can match the seed.")
-        : h("li", null, `The mod is written to your mod folder, inside a folder named ${state.info.title_id} and then your mod name.`),
-      host === "longshot"
-        ? h("li", null, "Turn other mods off by putting _ or - in front of their folder names. Of the mods that ship a size table, the game uses the one whose name sorts last.")
-        : h("li", null, "Make sure that mod folder is the one your emulator loads mods from, and tick the mod in the game's add-ons list."),
+        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/0_OOTRR-<seed>/romfs.")
+        : h("li", null, `Unzip the downloaded zip into the folder your emulator loads mods from. It holds a folder named ${state.info.title_id} with the mod inside.`),
+      h("li", null, "If you picked a mods folder on the Mods page, keep those mods on: the seed is merged with them. Build the seed again after you change them."),
+      host === "longshot" ? null : h("li", null, "Tick the mod in the game's add-ons list if your emulator has one."),
       h("li", null, "Start the game from a fresh save."),
     ),
   );
@@ -266,7 +272,6 @@ function summary(res) {
     res.race ? [h("dt", null, "Seed hash"), h("dd", null, hash_row(res))] : null,
     h("dt", null, "Placements"),
     h("dd", null, res.race ? "Hidden: this is a race seed" : String(res.placement_count)),
-    run.target ? [h("dt", null, "Mod written to"), h("dd", { class: "mono" }, run.target)] : null,
   );
 }
 
@@ -288,7 +293,7 @@ export function render_seed(redraw) {
     kids.push(h("div", { class: "msec" }, h("h4", null, "Build"),
       job && !job.finished ? h("progress", { max: "100", value: String(job.percent), "aria-label": "Build progress" }) : null,
       job ? steps_view(job) : h("p", { class: "muted" }, run.line),
-      done && run.target ? h("p", { class: "genline ready" }, `Mod written to ${run.target}${files_note()}.`) : null,
+      done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, `The mod is ready${files_note()}. Its zip downloads on its own; if it did not, use the button.`), zip_button(mod_name(state.paths.name, state.result && state.result.seed), (e) => { run.error = e.message; changed(); })) : null,
       job && job.message && !done && job.finished ? notice("error", job.message) : null,
       done && job.message ? h("details", { class: "fold" }, h("summary", null, "Build report"), h("pre", { class: "report" }, job.message)) : null));
   }
@@ -301,13 +306,7 @@ export function render_seed(redraw) {
   }
 
   const rebuild_btn = h("button", { type: "button", class: "btn", disabled: busy() || Boolean(gen_missing()), onclick: rebuild }, "Build this seed again");
-  const open_mod = h("button", { type: "button", class: "btn", disabled: !state.paths.mod.trim(), onclick: async () => {
-    try {
-      await post("/api/open-folder", { path: state.paths.mod.trim() });
-    } catch (e) {
-      fill(out, notice("error", e.message));
-    }
-  } }, "Open mod folder");
+  const open_mod = zip_button(mod_name(state.paths.name, res.seed), (e) => fill(out, notice("error", e.message)));
 
   kids.push(
     res.placements_ready === false ? notice("warn", "This seed changes no items. Turn on a shuffle setting if you want items to move.") : null,

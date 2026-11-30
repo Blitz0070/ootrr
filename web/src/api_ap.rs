@@ -172,6 +172,11 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.ok(95);
+        if !cfg!(target_os = "wasi") {
+            c.begin("Pack the mod as a zip");
+            let line: String = api_build::pack_zip(&built.root, &pl.load, &pl.name, pl.zip_only);
+            built.report.push_str(&line);
+        }
         c.begin("Mod files written");
         c.ok(100);
         c.finish("done", &built.report);
