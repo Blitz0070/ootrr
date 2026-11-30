@@ -57,7 +57,7 @@ const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 
 export const FIELDS = [
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
-    tip: "Your extracted game (version 1.1.1), or the game as a .nup or .nx. Pick a 1.0.0 game and a field for the 1.1.1 update appears. The game is only read, never changed." },
+    tip: "Your extracted game, version 1.1.1, or the game as a .nup or .nx. The game is only read, never changed." },
   { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
     tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
