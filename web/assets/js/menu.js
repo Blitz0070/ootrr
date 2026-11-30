@@ -483,7 +483,10 @@ export function start_menu() {
   sidebar();
   register("config", screen(() => config_page("config", "Configuration", "Where you play, the game, and the seed")));
   register("cosmetics", screen(() => config_page("cosmetics", "Cosmetics", "Changes the mod you build, never the seed")));
-  register("mods", screen(() => config_page("mods", "Mods", "Merge the seed with the other mods you play with")));
+  register("mods", screen(() => {
+    const [top, grid] = config_page("mods", "Mods", "Merge the seed with the other mods you play with");
+    return [top, h("p", { class: "notice warn mwarn" }, "Experimental. Merging the seed with other mods is new and only partly tested in the game. If a merged seed misbehaves, build it again with no mods folder and report it on the Discord."), grid];
+  }));
   register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show)]));
   register("plando", screen(plando_page));
   register("archipelago", screen(() => [head("Archipelago", "Play your seed in a multiworld with other games"), ...ap_page()]));
