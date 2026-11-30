@@ -138,10 +138,14 @@ pub fn spot(d: &Data, loc: &str) -> Option<Spot> {
     }
 }
 
+pub fn stays(d: &Data, loc: &str, item: &str) -> bool {
+    d.vanilla_of(loc) == Some(item) && !d.cat.by_name(loc).is_some_and(crate::slice::pickups::is_key_spot)
+}
+
 pub fn placed(d: &Data, seed: &SeedFile) -> BS<Pack> {
     seed.placements
         .iter()
-        .filter(|(loc, item)| d.vanilla_of(loc) != Some(item.as_str()) && spot(d, loc).is_some())
+        .filter(|(loc, item)| !stays(d, loc, item) && spot(d, loc).is_some())
         .filter_map(|(_, item)| of(d, item))
         .collect()
 }
@@ -149,7 +153,7 @@ pub fn placed(d: &Data, seed: &SeedFile) -> BS<Pack> {
 pub fn picked_up(d: &Data, seed: &SeedFile) -> BS<Pack> {
     seed.placements
         .iter()
-        .filter(|(loc, item)| d.vanilla_of(loc) != Some(item.as_str()) && matches!(spot(d, loc), Some(Spot::Ground | Spot::Holder)))
+        .filter(|(loc, item)| !stays(d, loc, item) && matches!(spot(d, loc), Some(Spot::Ground | Spot::Holder)))
         .filter_map(|(_, item)| of(d, item))
         .collect()
 }
@@ -167,7 +171,7 @@ pub fn credits(d: &Data, seed: &SeedFile) -> BM<String, Pack> {
 }
 
 pub fn handed(d: &Data, loc: &str, item: &str) -> bool {
-    d.vanilla_of(loc) != Some(item) && spot(d, loc).is_some() && of(d, item).is_some()
+    !stays(d, loc, item) && spot(d, loc).is_some() && of(d, item).is_some()
 }
 
 fn idx(n: usize) -> Res<u16> {

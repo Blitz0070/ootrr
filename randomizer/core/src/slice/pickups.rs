@@ -212,7 +212,7 @@ pub fn targets(d: &Data, l: &Loc, item: &str) -> Res<Vec<Target>> {
 
 pub fn targets_with(d: &Data, l: &Loc, item: &str, extra: &Extra, tier: Option<&str>) -> Res<Vec<Target>> {
     let vanilla: &str = d.vanilla_of(&l.name).ok_or_else(|| E::Msg(format!("{} has no vanilla item", l.name)))?;
-    if item == vanilla {
+    if crate::dungeon_packs::stays(d, &l.name, item) {
         return Ok(Vec::new());
     }
     let new: String = match ground_actor(item).or_else(|| ks::shield(item)) {
@@ -589,7 +589,13 @@ mod tests {
         let l: &Loc = d.cat.by_name(key).unwrap();
         let t: Vec<Target> = targets(&d, l, "Rupees (20)").unwrap();
         assert_eq!((t.len(), t[0].old_actor.as_str(), t[0].new_actor.as_str()), (1, "Obj_Dungeon_SmallKey", "Obj_Rupee_Red"));
-        assert!(targets(&d, l, "Small Key (Bottom of the Well)").unwrap().is_empty());
+        let mut extra: Extra = Extra::default();
+        extra.packs.insert("Obj_SmallKey_BottomOfTheWell".to_string(), Vec::new());
+        let home: Vec<Target> = targets_with(&d, l, "Small Key (Bottom of the Well)", &extra, None).unwrap();
+        assert_eq!((home.len(), home[0].old_actor.as_str(), home[0].new_actor.as_str()), (1, "Obj_Dungeon_SmallKey", "Obj_SmallKey_BottomOfTheWell"));
+        let seed: crate::settings::seed::SeedFile = crate::settings::seed::SeedFile::new("s", &keysanity(), "g", BM::from([(key.to_string(), "Small Key (Bottom of the Well)".to_string())])).unwrap();
+        assert!(crate::dungeon_packs::credits(&d, &seed).contains_key("Obj_SmallKey_BottomOfTheWell"));
+        assert!(crate::slice::seed_packs::need(&d, &seed, &BM::new()).unwrap().contains_key("Obj_SmallKey_BottomOfTheWell"));
     }
 
     #[test]

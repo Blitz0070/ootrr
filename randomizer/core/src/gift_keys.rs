@@ -191,11 +191,18 @@ pub fn edit_flow(f: &mut Flow, index: usize, event: &str, item: Item, d: &'stati
 pub const SMALL_KEY_ITEM: &str = "Item_Dungeon_SmallKey";
 pub const SMALL_KEY_SHOWN: &str = "Obj_MiniGame_SmallKey";
 
+pub fn shown(item: &str) -> Option<String> {
+    if item == SMALL_KEY_ITEM { Some(SMALL_KEY_SHOWN.to_string()) } else { crate::key_colors::held_form(item) }
+}
+
 fn hold_up_key(params: &mut Option<Cont>) {
     if let Some(c) = params.as_mut() {
         for (k, v) in c.items.iter_mut() {
-            if k == PARAM && matches!(v, Val::Str(s) if s == SMALL_KEY_ITEM) {
-                *v = Val::Str(SMALL_KEY_SHOWN.to_string());
+            if k == PARAM
+                && let Val::Str(s) = v
+                && let Some(held) = shown(s)
+            {
+                *v = Val::Str(held);
             }
         }
     }

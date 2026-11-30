@@ -1023,10 +1023,11 @@ fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]
     let at: u16 = idx(f.events.len())?;
     // A small key is held up as the minigame key through the key copy, whose window names the
     // dungeon key (crate::gift_keys::SMALL_KEY_SHOWN).
-    let small: bool = matches!(g.key, Some((crate::gift_keys::Item::Small, _))) && g.actor == crate::gift_keys::SMALL_KEY_ITEM;
+    let held_key: Option<String> = if matches!(g.key, Some((crate::gift_keys::Item::Small, _))) { crate::gift_keys::shown(&g.actor) } else { None };
+    let small: bool = held_key.is_some();
     let window: String = if small { crate::item_window::key_name(ITEM_GET.1) } else { crate::item_window::name(ITEM_GET.1) };
     let entry: &str = if g.key.is_some() { &window } else { ITEM_GET.1 };
-    let actor: String = if small { crate::gift_keys::SMALL_KEY_SHOWN.to_string() } else { g.actor.clone() };
+    let actor: String = held_key.unwrap_or_else(|| g.actor.clone());
     f.events.push(Event {
         name: name.to_string(),
         kind: Kind::Sub {
@@ -1830,10 +1831,14 @@ pub fn patch_song_grant(b: &mut Bf, scene: &str, grant: &str) -> Res<()> {
         {
             let window: bool = entry == "DisplayGetByActorName";
             // A small key is held up as the minigame key through the key copy (crate::gift_keys).
-            let key: Option<&mut Val> = params.as_mut().and_then(|c| c.items.iter_mut().find(|(k, v)| k == "ActorName" && matches!(v, Val::Str(s) if s == crate::gift_keys::SMALL_KEY_ITEM))).map(|(_, v)| v);
-            let small: bool = window && key.is_some();
-            if let Some(v) = key.filter(|_| window) {
-                *v = Val::Str(crate::gift_keys::SMALL_KEY_SHOWN.to_string());
+            let item: Option<&mut Val> = params.as_mut().and_then(|c| c.items.iter_mut().find(|(k, _)| k == "ActorName")).map(|(_, v)| v);
+            let held_key: Option<String> = match &item {
+                Some(Val::Str(s)) if window => crate::gift_keys::shown(s),
+                _ => None,
+            };
+            let small: bool = held_key.is_some();
+            if let (Some(v), Some(held)) = (item, held_key) {
+                *v = Val::Str(held);
             }
             *flow = ITEM_GET.0.to_string();
             *entry = match (window, small) {
