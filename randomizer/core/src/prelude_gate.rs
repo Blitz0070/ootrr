@@ -11,9 +11,9 @@ pub const LOGIC_KEY: &str = "prelude_medallion";
 
 pub fn settings() -> Vec<Setting> {
     vec![Setting::choice(138, SETTING, "goal", "Prelude Trigger", VANILLA)
-        .tip("What makes Sheik teach the Prelude of Light to adult Link in the Temple of Time. Untested in the game.")
-        .opt(VANILLA, "Vanilla", "The Forest Temple is cleared, as in the remake.")
-        .opt(CLASSIC, "Classic", "Hold the Forest Medallion, as in the original game.")]
+        .tip("What makes Sheik teach the Prelude of Light. Untested in game.")
+        .opt(VANILLA, "Vanilla", "Clear the Forest Temple.")
+        .opt(CLASSIC, "Classic", "Hold the Forest Medallion.")]
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {

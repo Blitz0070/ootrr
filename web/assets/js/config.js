@@ -57,23 +57,23 @@ const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 
 export const FIELDS = [
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
-    tip: "The folder with your extracted game files, version 1.1.1 (the game with its 1.1.1 update installed), or the game packed as a .nup or .nx (Package…). Version 1.0.0 is not enough on its own: if a 1.0.0 game is picked, a second field for the 1.1.1 update appears below it. A package holding the base and its update is read as both. Games are only read, never changed. From a package, each file a build needs is unpacked into the app's data folder when it is needed, and all of them are deleted afterwards." },
+    tip: "Your extracted game (version 1.1.1), or the game as a .nup or .nx. Pick a 1.0.0 game and a field for the 1.1.1 update appears. The game is only read, never changed." },
   { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
-    tip: "Optional. The folder your other mods are in: Eden's load folder, or the mods folder Hookshot, Longshot or NX2navi read. Each build merges the seed with the mods that are on there, so the files both change (text, actor packs and the size table) hold both sets of changes and model, voice and text mods keep working. The folder is only read. Keep those mods on after the build, and build the seed again if you change them. Experimental, only partly tested in the game." },
+    tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
-    tip: "Type a seed to make the same game again. Left empty, Generate picks a random seed. This box is never filled in for you. The seed that was used is in the spoiler log and on the Seed page." },
+    tip: "Type a seed to make the same game again, or leave it empty for a random one." },
   { id: "spoiler_log", page: CONFIG, section: "Seed", label: "Include Spoiler Log",
-    tip: "Writes Spoiler.txt into the mod folder next to the mod. It lists the seed, the settings string, every setting used, the expected playthrough step by step, and the item at every location. Seed.ootrr goes beside it, the seed file the Import menu reads. Off, neither is made and an old Spoiler.txt and Seed.ootrr are removed. A race seed never has a spoiler log, whatever this says." },
+    tip: "Write Spoiler.txt and Seed.ootrr next to the mod. The spoiler lists where every item is." },
   { id: "race_seed", page: CONFIG, section: "Seed", label: "Generate a race seed",
-    tip: "Makes a seed nobody can see the items of, you included. No spoiler log is made, the app shows no placements, and the seed file is a race file: only the seed text, the settings string and the seed's hash, which anyone can open here and build into the same seed. It is written beside the mod as Seed.ootrr, so share that file. A race seed rolls differently from the same seed text without race mode, so it cannot be made again with a spoiler log. The title screen shows a row of five item icons under the logo, picked from the seed's hash: everyone in the race should see the same five. Everyone needs the same version of the app to build it. Plandomizer entries cannot be used." },
+    tip: "A seed nobody can see the items of. Share its Seed.ootrr: everyone builds the same seed and sees the same five icons on the title screen. Everyone needs the same app version." },
   { id: "music", page: COSMETICS, section: "Music and sound", label: "Music shuffle", choices: [...SHUFFLE("music"), { id: "none", label: "No Music" }],
-    tip: "Shuffles keep cutscene music, and fanfares trade only with fanfares. No Music silences background music, fanfares and cutscene music tracks. The Lost Woods music then no longer guides you." },
-  { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffles sound effects in the mod you build. The seed is not changed." },
+    tip: "Shuffle the music. Fanfares only swap with fanfares. No Music turns it all off, including the Lost Woods music that guides you." },
+  { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
-    tip: "Draws a Randomizer line under the title screen logo. It changes the title screen files, so turn it off if another mod (a title screen, menu or UI mod) changes them too. The build stops and names the other mod when they clash. The seed is not changed." },
+    tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
   { id: "colors", page: COSMETICS, section: "Colours", label: "Part colours",
-    tip: "Colours cover the three tunics, the swords, the shields, Navi, hair, the boomerang gem, the gauntlet jewels and recovery hearts. Pick a colour with a part's swatch, or roll one with its die. Randomize unlocked gives every unlocked part its own random colour, vivid, deep, pastel, soft, dark, muted or a grey. Shades of one colour picks one colour and gives every unlocked part its own lighter, darker or softer shade of it. Lock a part or a whole group to keep its colour through these buttons. With Re-roll unlocked parts on every build, the unlocked parts get new colours at each build and the locked ones keep theirs. Only Link's own tunic is recoloured: Mido and the Fairy Ocarina holder keep theirs. Particle glows, trails and the menu keep their own colours. The swatch of a part left original is only a rough guide to the game's colour." },
-  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave empty for new random music, sounds and re-rolled colours on every build. The build notes name the cosmetic seed that was used: type it here to build the same ones again. Colours picked or rolled on this page do not depend on it." },
+    tip: "Recolour the tunics, swords, shields, Navi, hair and more. Pick a colour or roll one, and lock the parts you want to keep." },
+  { id: "cosseed", page: COSMETICS, section: "Colours", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colours each build. Type a cosmetic seed from the build notes to repeat them." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {

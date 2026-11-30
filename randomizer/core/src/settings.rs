@@ -450,7 +450,7 @@ mod tests {
     fn the_potion_shop_tip_reads_as_checks_and_the_echo_gem_keeps_its_id() {
         let s: &Setting = schema().get("shuffle_potion_shop").unwrap();
         assert_eq!(s.num, 46);
-        for w in ["two shuffled checks", "has met Zelda", "by day", "empty bottle"] {
+        for w in ["random items", "after meeting Zelda", "by day", "empty bottle"] {
             assert!(s.tip.contains(w), "{w}");
         }
         assert!(!s.tip.contains("gives a child"));
