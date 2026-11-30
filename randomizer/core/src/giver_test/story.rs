@@ -35,10 +35,10 @@ pub fn actor_of(d: &Data, item: &str) -> Res<(String, Option<&'static str>)> {
     Ok((a, None))
 }
 
-pub const UNCOUNTED: [&str; 2] = ["Map", "Compass"];
+pub const DUNGEON_ITEMS: [&str; 2] = ["Map", "Compass"];
 
-pub fn counted(d: &Data, item: &str) -> bool {
-    d.item(item).is_none_or(|i| !UNCOUNTED.contains(&i.kind.as_str()))
+pub fn credited(d: &Data, item: &str) -> bool {
+    d.item(item).is_none_or(|i| !DUNGEON_ITEMS.contains(&i.kind.as_str()))
 }
 
 pub fn reaches(f: &Flow, from: u16, to: usize) -> bool {
@@ -107,8 +107,8 @@ pub fn after(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, m
     };
     b.report.push_str(&format!("{}\n", crate::giver_test::NOT_BEATABLE));
     let d: Data = Data::load()?;
-    if !counted(&d, &m.item) {
-        b.report.push_str(&format!("{LINE}: {} is shown by the story give but never counted, so the Kokiri {NPC} is left out\n", m.item));
+    if !credited(&d, &m.item) {
+        b.report.push_str(&format!("{LINE}: {} is shown by the story give but not credited to its dungeon, so the Kokiri {NPC} is left out\n", m.item));
         return Ok(b);
     }
     let (actor, family): (String, Option<&str>) = actor_of(&d, &m.item)?;
@@ -157,13 +157,13 @@ mod tests {
     #[test]
     fn a_map_or_compass_gets_no_story_give_and_other_items_still_do() {
         let d: Data = Data::load().unwrap();
-        let names: Vec<String> = d.items.iter().filter(|i| UNCOUNTED.contains(&i.kind.as_str())).map(|i| i.name.clone()).collect();
+        let names: Vec<String> = d.items.iter().filter(|i| DUNGEON_ITEMS.contains(&i.kind.as_str())).map(|i| i.name.clone()).collect();
         assert!(names.iter().any(|n| n.starts_with("Map")) && names.iter().any(|n| n.starts_with("Compass")), "{names:?}");
         for n in &names {
-            assert!(!counted(&d, n), "{n}");
+            assert!(!credited(&d, n), "{n}");
         }
-        assert!(counted(&d, "Progressive Wallet"));
-        assert!(counted(&d, "Magic Bean"));
+        assert!(credited(&d, "Progressive Wallet"));
+        assert!(credited(&d, "Magic Bean"));
     }
 
     #[test]

@@ -38,7 +38,7 @@ pub const SHELVES: [(&str, &str); 7] = [
     ("KF Shop Left Side Bottom Right", "Piece of Heart"),
 ];
 
-pub const NEEDS: [(&str, &[&str], &str); 14] = [
+pub const NEEDS: [(&str, &[&str], &str); 15] = [
     ("starting_age", &["child"], "child"),
     ("open_forest", &["open"], "open"),
     ("shuffle_chests", &["overworld", "all"], "all"),
@@ -53,6 +53,7 @@ pub const NEEDS: [(&str, &[&str], &str); 14] = [
     ("shuffle_songs", &["anywhere"], "anywhere"),
     (crate::song_models::SETTING, &["true"], "true"),
     ("shuffle_mapcompass", &["keysanity"], "keysanity"),
+    (crate::chest_size::SETTING, &["false"], "false"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -484,6 +485,7 @@ pub(crate) mod tests {
             let find = |y: &crate::byml::Byml| -> crate::byml::Node { y.root.get("Actors").unwrap().as_arr().unwrap().iter().find(|a| crate::placement::hash_of(a).is_some_and(|h| s.ids.contains(&h))).unwrap().clone() };
             let at: [f32; 3] = crate::difficulty::ambush::vec3(&find(&y), "Translate").unwrap();
             assert_ne!(Some(at), crate::difficulty::ambush::vec3(&find(&was), "Translate"), "{} is not moved", s.name);
+            assert!(s.kind.is_none_or(|k| find(&y).get("Gyaml").and_then(|v| v.as_str()) == Some(k)), "{} is another actor", s.name);
             let up: std::ops::RangeInclusive<f32> = if s.floor.is_some() { 0.3..=0.6 } else { 0.0..=0.0 };
             assert!(at[0] == s.at[0] && at[2] == s.at[2] && up.contains(&(at[1] - s.at[1])), "{} is at {at:?}", s.name);
             assert!(b.report.contains(&format!("{LINE}: {} is moved to {} {} {}", s.name, at[0], at[1], at[2])), "{}", b.report);
@@ -522,7 +524,7 @@ pub(crate) mod tests {
             let want: Flow = flow_of(&mut rf, Some(&a.root.join("romfs")), story::NPC).unwrap();
             let got: Flow = flow_of(&mut rf, Some(&b.root.join("romfs")), story::NPC).unwrap();
             let added: usize = got.events.iter().filter(|e| e.name.starts_with(story::EVENT)).count();
-            let left: bool = b.report.contains(&format!("{LINE}: {item} is shown by the story give but never counted, so the Kokiri {} is left out\n", story::NPC));
+            let left: bool = b.report.contains(&format!("{LINE}: {item} is shown by the story give but not credited to its dungeon, so the Kokiri {} is left out\n", story::NPC));
             let calls: bool = b.report.contains(&format!("{LINE}: story give"));
             println!("{item}: {added} give events, same flow as without the flag {}, left out line {left}, story give line {calls}", got == want);
             assert!(!want.events.iter().any(|e| e.name.starts_with(story::EVENT)), "{item}: the build without the flag holds the give");

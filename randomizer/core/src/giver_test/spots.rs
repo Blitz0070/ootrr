@@ -28,7 +28,7 @@ pub struct Spot {
     pub floor: Option<f32>,
 }
 
-pub const SPOTS: [Spot; 7] = [
+pub const SPOTS: [Spot; 9] = [
     Spot { name: "the chest of KF Midos Top Left Chest", file: LAND, ids: &[12786193094758345086], kind: Some("Obj_TBox_A_01"), at: [-48.353, 111.516, -22.149], turn: Some(69.7), floor: None },
     Spot { name: "the pot of KF House of Twins Pot 1", file: LAND, ids: &[15406610986108637956], kind: Some("Obj_Pot_A_01"), at: [-61.484, 112.813, -29.082], turn: Some(65.5), floor: None },
     Spot { name: "the item of KF Sarias House Recovery Heart 1", file: LAND, ids: &[8217415107461137996, 11501932305561522817], kind: None, at: [-1.694, 110.540, -10.688], turn: None, floor: Some(111.764175) },
@@ -36,6 +36,8 @@ pub const SPOTS: [Spot; 7] = [
     Spot { name: "his first standing place", file: MAP, ids: &[2830701510092353486], kind: Some("AnchorAction1"), at: KID, turn: Some(KID_TURN), floor: None },
     Spot { name: "his second standing place", file: MAP, ids: &[8553589469559150475], kind: Some("AnchorAction2"), at: KID, turn: Some(KID_TURN), floor: None },
     Spot { name: "the chest of KF Kokiri Sword Chest", file: LAND, ids: &[16757992849254467386], kind: Some("Obj_TBox_A_02"), at: [-44.9, 118.42, 16.5], turn: Some(178.0), floor: None },
+    Spot { name: "the area of KF Midos Top Left Chest", file: LAND, ids: &[18015319770440451387], kind: Some("DropKeepAwayArea_TBox_A_01"), at: [-48.353, 111.516, -22.149], turn: Some(69.7), floor: None },
+    Spot { name: "the area of KF Kokiri Sword Chest", file: LAND, ids: &[15580647919368561413], kind: Some("DropKeepAwayArea_TBox_A_02"), at: [-44.9, 118.42, 16.5], turn: Some(178.0), floor: None },
 ];
 pub const KID: [f32; 3] = [-14.292, 110.039, -0.194];
 pub const KID_TURN: f32 = -42.5;
