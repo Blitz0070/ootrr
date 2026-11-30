@@ -249,7 +249,7 @@ const DUNGEON_ENTRANCES: View = View {
     opts: &[yes("Off", "off"), yes("On", "dungeons"), missing("On + Ganon")],
 };
 
-const WIN_CONDITION_TIP: &str = "Defeat Ganon - Defeat Ganon to complete the game.\n\nAnywhere - Collect the Triforce to complete the game. It can appear anywhere in the world.\n\nTrigger - These settings put the completing the game on a trigger, playing the credits when the requirements are met:\n- Stones: Obtain the specified amount of Spiritual Stones.\n- Medallions: Obtain the specified amount of medallions.\n- Dungeon rewards: Obtain the specified total sum of Spiritual Stones or medallions.\n- Dungeons: Complete the specified amount of dungeons. Dungeons are considered complete after stepping into the blue warp after the boss.\n- Tokens: Obtain the specified amount of Skulltula tokens.\n- Triforce Pieces: Obtain the specified amount of Triforce Pieces.";
+const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
 
 const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
 
@@ -358,11 +358,11 @@ const LOGIC: PortSection = port(
                     Entry::View(&STARTING_AGE),
                     gray_check(
                         "Blue Fire Arrows",
-                        "Ice Arrows act like Blue Fire, making them able to melt red ice. Item placement logic will respect this option, so it might be required to use this to progress.",
+                        "Ice Arrows melt red ice like Blue Fire. The logic may expect it.",
                     ),
                     gray_check(
                         "Sunlight Arrows",
-                        "Light Arrows can be used to light up the sun switches instead of using the Mirror Shield. Item placement logic will respect this option, so it might be required to use this to progress.",
+                        "Light Arrows can light sun switches in place of the Mirror Shield. The logic may expect it.",
                     ),
                     Entry::Plain(crate::full_wallet::SETTING),
                     Entry::View(&PLANT_BEANS),
@@ -382,7 +382,7 @@ const WIN_CONDITION: PortSection = port(
                         0,
                         100,
                         0,
-                        "The number of Triforce pieces that will be placed in the world. Set to 0 to disable Triforce Hunt.\n\nTriforce Pieces can be used as a requirement for the Rainbow Bridge, Ganon's Boss Key, Ganon's Soul, or the win condition. Keep in mind seed generation can fail if more pieces are placed than there are junk items in the item pool.",
+                        "How many Triforce Pieces are placed. 0 turns Triforce Hunt off.",
                     ),
                     Entry::Hidden("triforce_hunt"),
                     Entry::Hidden("triforce_count_per_world"),
@@ -391,7 +391,7 @@ const WIN_CONDITION: PortSection = port(
                         "Triforce Hunt Pieces Location",
                         &["Any Dungeon", "Overworld", "Anywhere"],
                         2,
-                        "Any dungeon - Triforce pieces can only appear inside of any dungeon.\n\nOverworld - Triforce pieces can only appear outside of dungeons.\n\nAnywhere - Triforce pieces can appear anywhere in the world.",
+                        "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
                     ),
                     Entry::View(&GANON_BK),
                     Entry::Plain("lacs_rewards"),
@@ -405,13 +405,13 @@ const WIN_CONDITION: PortSection = port(
                         "GBK Reward Options",
                         &["Standard Reward", "Greg as Reward", "Greg as Wildcard"],
                         0,
-                        "Standard Rewards - Greg does not change logic, Greg does not help obtain GBK, max number of rewards on slider does not change.\n\nGreg as Reward - Greg does change logic (can be part of expected path for obtaining GBK), Greg helps obtain GBK, max number of rewards on slider increases by 1 to account for Greg.\n\nGreg as Wildcard - Greg does not change logic, Greg helps obtain GBK, max number of rewards on slider does not change.",
+                        "Standard Reward - Greg doesn't count.\n\nGreg as Reward - Greg counts as one more reward, and the logic may expect him.\n\nGreg as Wildcard - Greg counts, but the logic never expects him.",
                     ),
                     gray_pick(
                         "Ganon's Soul",
                         &["Start With", "Any Dungeon", "Overworld", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
                         0,
-                        "",
+                        "Where Ganon's Soul is. Ganon won't appear until you have it.",
                     ),
                     gray_pick(
                         "Win Condition",
@@ -439,10 +439,10 @@ const AREA_ACCESS: PortSection = port(
                         "Sleeping Waterfall",
                         &["Closed", "Open"],
                         0,
-                        "Closed - Sleeping Waterfall obstructs the entrance to Zora's Domain. Zelda's Lullaby must be played in order to open it (but only once; then it stays open in both time periods).\n\nOpen - Sleeping Waterfall is always open. Link may always enter Zora's Domain.",
+                        "Closed - Play Zelda's Lullaby once to open Zora's Domain.\n\nOpen - Always open.",
                     ),
                     Entry::View(&JABU),
-                    gray_check("Lock Overworld Doors", "Add locks to all wooden overworld doors, requiring specific small keys to open them"),
+                    gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
                     Entry::View(&CARPENTERS),
                     Entry::View(&GV_BRIDGE),
                     Entry::View(&RAINBOW_BRIDGE),
@@ -469,7 +469,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                         "Shuffle Boss Souls",
                         &["Off", "On"],
                         0,
-                        "Shuffles 8 boss souls (one for each blue warp dungeon). A boss will not appear until you collect its respective soul.",
+                        "Each boss stays away until you find its soul.",
                     ),
                 ],
             ),
@@ -479,7 +479,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     "Keyrings",
                     &["Off", "Random", "Count", "Selection"],
                     0,
-                    "Keyrings will replace all small keys from a particular dungeon with a single keyring that awards all keys for its associated dungeon.\n\nOff - No dungeons will have their keys replaced with keyrings.\n\nRandom - A random amount of dungeons will have their keys replaced with keyrings.\n\nCount - A specified amount of randomly selected dungeons will have their keys replaced with keyrings.\n\nSelection - Hand select which dungeons will have their keys replaced with keyrings\n(can also be left as random, in which case each one will have a 50% chance of being a keyring).\n\nSelecting keyring for dungeons will have no effect if Small Keys are set to Start With or Vanilla.\n\nThe maximum amount of Keyrings that can be selected by Random or Count is 8, plus one if Gerudo Fortress Carpenters is set to Normal and Gerudo Fortress Keys is set to anything other than Vanilla, plus one if Shuffle Chest Minigame is on.",
+                    "A keyring gives all of a dungeon's small keys at once.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons.\n\nCount - The set number of dungeons.\n\nSelection - Pick the dungeons.\n\nNo effect with Small Keys set to Start With or Vanilla.",
                 )],
             ),
         ];
