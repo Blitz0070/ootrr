@@ -196,7 +196,7 @@ fn counts(rf: &mut Romfs, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, String
         let Some(sign) = signs::of(&pouch, who) else {
             continue;
         };
-        if !rf.root.join(pack_of(&sign)).is_file() {
+        if !rf.has(&pack_of(&sign))? {
             return Err(E::Msg(format!("the game has no {sign} for the count of {who}")));
         }
         out.insert(name, sign);
@@ -636,7 +636,7 @@ mod tests {
             match crate::shops::rules::class(&d, &i.name).unwrap() {
                 crate::shops::rules::Class::Upgrade => want.extend(i.tiers.iter().map(|a| (a.clone(), crate::shops::jobs::donor(t, a)))),
                 crate::shops::rules::Class::Song => want.push((i.actor.clone().unwrap(), t.song_models.first().cloned())),
-                crate::shops::rules::Class::Stack => assert!(rf.root.join(pack_of(&t.stack.iter().find(|s| s.0 == i.name).unwrap().1)).is_file(), "{}", i.name),
+                crate::shops::rules::Class::Stack => assert!(rf.has(&pack_of(&t.stack.iter().find(|s| s.0 == i.name).unwrap().1)).unwrap(), "{}", i.name),
                 _ => want.push((i.actor.clone().unwrap(), None)),
             }
         }

@@ -243,7 +243,12 @@ pub fn stage_look(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign], 
     let id: u32 = dict_id(&rf.read(&tp)?).unwrap_or(PACK_DICT);
     let (parts, model): (Parts, Vec<Out>) = match want {
         Look::Plain => (plain(), Vec::new()),
-        Look::Logo => logo_files(rf, work, &tpl).unwrap_or_else(|_| (plain(), Vec::new())),
+        Look::Logo => {
+            for p in logo::sources() {
+                rf.read(&p)?;
+            }
+            logo_files(rf, work, &tpl).unwrap_or_else(|_| (plain(), Vec::new()))
+        }
     };
     for o in model {
         if !outs.iter().any(|x| x.path == o.path) {
@@ -253,7 +258,7 @@ pub fn stage_look(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, f: &[Foreign], 
     for x in &all {
         let a: String = actor(&x.label);
         let p: String = pack_of(&a);
-        if rf.root.join(&p).is_file() || outs.iter().any(|o| o.path == p) {
+        if rf.has(&p)? || outs.iter().any(|o| o.path == p) {
             return Err(E::Msg(format!("ap item: {p} exists already")));
         }
         let raw: Vec<u8> = sarc::write(&pack(&tpl, &a, &parts)?)?;
@@ -832,6 +837,10 @@ pub mod logo {
             m = rename(&m, &n, &format!("{NEW_TEX}_{sfx}"))?;
         }
         Ok(m)
+    }
+
+    pub fn sources() -> Vec<String> {
+        SUFFIXES.iter().filter_map(|x| source_of(&tex_file(x))).chain([MODEL.to_string()]).collect()
     }
 
     pub fn files(read: &mut dyn FnMut(&str) -> Res<Vec<u8>>) -> Res<Vec<(String, Vec<u8>, String)>> {

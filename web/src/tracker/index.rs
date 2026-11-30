@@ -1,5 +1,4 @@
 use std::collections::{BTreeMap, HashMap as Map, HashSet as Set};
-use std::fs;
 use std::path::Path as P;
 
 use ootrr_core::byml::{Byml, Node};
@@ -335,7 +334,7 @@ pub fn fingerprint(root: &P) -> Res<String> {
     let rf: Romfs = Romfs::open(root)?;
     let mut buf: Vec<u8> = Vec::new();
     for f in rf.list("Banc")? {
-        let n: u64 = fs::metadata(root.join(&f))?.len();
+        let n: u64 = rf.size(&f)?.unwrap_or(0);
         buf.extend_from_slice(f.as_bytes());
         buf.push(0);
         buf.extend_from_slice(&n.to_le_bytes());

@@ -264,7 +264,10 @@ pub fn current(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, p: &str) 
         Some(z) => z,
         None => rf.read(p)?,
     };
-    let id: u32 = dict_id(&z).or_else(|| dict_id(&rf.read(p).unwrap_or_default())).unwrap_or(crate::staging::BANC_DICT);
+    let id: u32 = match dict_id(&z) {
+        Some(i) => i,
+        None => rf.read_opt(p)?.and_then(|b| dict_id(&b)).unwrap_or(crate::staging::BANC_DICT),
+    };
     Ok((rf.zs.decompress(&z)?, id))
 }
 
@@ -286,7 +289,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let mut game: Byml = Byml::parse(&graw)?;
     let mut tag: Table = Table::parse(&traw)?;
     for class in classes {
-        if rf.root.join(pack_of(class)).is_file() {
+        if rf.has(&pack_of(class))? {
             return Err(Error::Msg(format!("leever gate: the game already ships {class}")));
         }
         let es: Vec<Entry> = build(&base, &modules, class)?;

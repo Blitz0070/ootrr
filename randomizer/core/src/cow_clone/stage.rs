@@ -81,7 +81,7 @@ pub fn stage(rf: &mut Romfs, have: Have, cows: &[&Cow], rst: &Rst, flows: &[(Str
     let flow_peer: Vec<(String, usize)> = vec![(path_of(&format!("{TEMPLATE}.bfevfl")), rf.read_zs(&path_of(&format!("{TEMPLATE}.bfevfl")))?.len())];
     let mut packs: Vec<(String, Vec<u8>)> = Vec::new();
     for c in cows {
-        if rf.root.join(pack_of(&c.class)).is_file() {
+        if rf.has(&pack_of(&c.class))? {
             return Err(E::Msg(format!("cow clone: the game already ships {}", c.class)));
         }
         let es: Vec<Entry> = pack::build(&house, &c.class)?;

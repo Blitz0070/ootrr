@@ -1,5 +1,6 @@
 use std::path::PathBuf as PB;
 
+use ootrr_core::error::Error;
 use ootrr_core::json::Json;
 use crate::tracker::grid;
 use crate::tracker::icon_map;
@@ -7,6 +8,7 @@ use crate::tracker::icon_map;
 use crate::api_tracker;
 use crate::api_validate;
 use crate::error::{Fail, Hr};
+use crate::game_source::{self, Prepared};
 use crate::icon_store;
 use crate::req::Req;
 use crate::resp::Resp;
@@ -70,7 +72,15 @@ pub fn hash_icon(sh: &Shared, b: &Json) -> Hr<Resp> {
         return Err(Fail::new(404, "the game folder could not be read"));
     }
     let root: PB = rep.romfs.unwrap_or(game);
-    match sh.tracker.icons.get(&root, None, id) {
+    let icons = &sh.tracker.icons;
+    let got = match rep.source.filter(|s| s.packed()) {
+        Some(s) => icons.get_via(&root, None, id, &|f| {
+            let job: Prepared = game_source::prepare(&s).map_err(Error::Msg)?;
+            icon_map::render_file(&job.romfs, f)
+        }),
+        None => icons.get(&root, None, id),
+    };
+    match got {
         Ok(p) => Ok(Resp::new(200, PNG, p.to_vec())),
         Err(e) => Err(Fail::new(404, &e.to_string())),
     }

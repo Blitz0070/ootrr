@@ -86,7 +86,7 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
     }
     if o.path.ends_with(".pack.zs") {
         let new: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
-        if !rf.root.join(&o.path).is_file() {
+        if !rf.has(&o.path)? {
             let peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
             for e in &new {
                 if t.get(&e.name).is_none() {

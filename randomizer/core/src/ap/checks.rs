@@ -131,7 +131,7 @@ pub fn stage(rf: &mut Romfs, d: &Data, work: &P, tail: &mut Vec<Out>, marks: &BM
         let path: String = format!("{FLOWS}/{stem}{EXT}");
         let local: bool = tail.iter().any(|o| o.path == path) || path.split('/').fold(work.to_path_buf(), |a, s| a.join(s)).is_file();
         // A cow's own flow exists only when the build split that cow from the others.
-        if !local && rf.read(&path).is_err() {
+        if !local && !rf.has(&path)? {
             continue;
         }
         crate::story_skip::stage_late(rf, tail, work, stem, |b| {

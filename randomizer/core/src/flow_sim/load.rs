@@ -40,10 +40,10 @@ impl Disk {
                 return Ok(Some(self.rf.zs.decompress(&z)?));
             }
         }
-        if !self.rf.root.join(&rel).exists() {
-            return Ok(None);
+        match self.rf.read_opt(&rel)? {
+            Some(z) => Ok(Some(self.rf.zs.decompress(&z)?)),
+            None => Ok(None),
         }
-        Ok(Some(self.rf.read_zs(&rel)?))
     }
 }
 

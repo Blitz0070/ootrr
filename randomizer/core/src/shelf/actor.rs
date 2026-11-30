@@ -74,7 +74,7 @@ fn tinted_harp(p: &Pool, item: &str, look: &str) -> Option<(String, String)> {
 fn load(rf: &mut Romfs, base: Option<&PB>, name: &str) -> Res<Vec<Entry>> {
     let path: String = pack_of(name);
     let mut es: Vec<Entry> = sarc::parse(&start(rf, base, &path)?)?;
-    if base.is_some_and(|b| b.join(&path).is_file()) && rf.root.join(&path).is_file() {
+    if base.is_some_and(|b| b.join(&path).is_file()) && rf.has(&path)? {
         let stock: Vec<Entry> = sarc::parse(&rf.read_zs(&path)?)?;
         crate::debug_names::unpress(&mut es, &stock)?;
     }
@@ -85,7 +85,7 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
     if !crate::pickup_pack::is_actor_name(item) || !crate::pickup_pack::is_actor_name(name) {
         return Err(E::Msg(format!("{item} or {name} is not a plain actor name")));
     }
-    if rf.root.join(pack_of(name)).is_file() {
+    if rf.has(&pack_of(name))? {
         return Err(E::Msg(format!("the game already ships {name}")));
     }
     let mut p: Pool = Pool::default();

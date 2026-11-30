@@ -302,7 +302,7 @@ mod tests {
             assert_eq!(pl.identity, who, "{item}");
             assert_eq!(pouch, Some(format!("Work/Actor/{who}.engine__actor__ActorParam.gyml")), "{item}");
             assert_eq!(named, Some(format!("?ActorSystem/ActorName/{who}.engine__actor__ActorName.bgyml")), "{item}");
-            assert!(rf.root.join(pack_of(who)).is_file(), "{who}");
+            assert!(rf.has(&pack_of(who)).unwrap(), "{who}");
         }
         let mirror: Vec<Entry> = load(&mut rf, "Item_Shield_Mirror");
         let own: Byml = Byml::parse(&sarc::get(&mirror, &pouch_file("Weapon_Shield_Mirror")).unwrap().data).unwrap();

@@ -14,6 +14,9 @@ use std::path::Path as P;
 
 use crate::error::{Error, Res};
 
+pub mod files;
+#[cfg(any(test, feature = "fixtures"))]
+pub mod fixture;
 pub mod nup;
 pub mod nx;
 

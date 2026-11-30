@@ -36,7 +36,7 @@ pub struct Job {
 /// The pack of `name`, from the mod in `base` when the game has none.
 fn source(rf: &mut Romfs, base: Option<&PB>, name: &str) -> Res<Vec<Entry>> {
     let p: String = pack_of(name);
-    let made: Option<&PB> = base.filter(|_| !rf.root.join(&p).is_file());
+    let made: Option<&PB> = if rf.has(&p)? { None } else { base };
     sarc::parse(&start(rf, made, &p)?)
 }
 
@@ -46,14 +46,14 @@ fn plan(rf: &mut Romfs, base: Option<&PB>, game: &Byml, token: &[Entry], j: &Job
     if !l.tags.is_empty() || l.ammo || l.magic || meter::applies(&s.item) {
         return Err(refuse("it edits more than its own rows"));
     }
-    if rf.root.join(pack_of(&s.name)).is_file() {
+    if rf.has(&pack_of(&s.name))? {
         return Err(refuse("the game already ships it"));
     }
     let item: Vec<Entry> = source(rf, base, &s.item)?;
     if kit::shipped(&item) {
         return Err(refuse("it is already a world pickup"));
     }
-    let full: Layers = lift::layers_in(game, &s.item, &model::layers_in(rf, game, l));
+    let full: Layers = lift::layers_in(game, &s.item, &model::layers_in(rf, game, l)?);
     let mut packs: Vec<Vec<Entry>> = vec![source(rf, base, BASE)?, source(rf, base, DONOR)?, item];
     if j.kit {
         packs.push(token.to_vec());

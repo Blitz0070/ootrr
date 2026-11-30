@@ -189,13 +189,12 @@ pub fn build(a: &[String]) -> Res<()> {
     if update.is_some() && source.as_ref().is_some_and(|s| s.update.is_none()) {
         println!("--update is not needed: the game is already v1.1.1, so it is ignored");
     }
-    let sound: bool = cos.music.shuffles() || cos.sfx != Sfx::Off;
     let prepared: Option<Prepared> = match &source {
         Some(s) => {
             if let Some(step) = s.step() {
                 println!("{step}");
             }
-            Some(game_input::prepare(s, sound).map_err(Error::Msg)?)
+            Some(game_input::prepare(s).map_err(Error::Msg)?)
         }
         None => None,
     };

@@ -62,7 +62,7 @@ fn table_edit(raw: &[u8], f: impl FnOnce(&mut Byml) -> Res<()>) -> Res<Vec<u8>> 
 }
 
 pub fn give_need(rf: &Romfs) -> Res<Need> {
-    let mut src: Disk = Disk::new(Romfs::open(&rf.root)?, None, Vec::new());
+    let mut src: Disk = Disk::new(rf.again()?, None, Vec::new());
     let mut r: Reach = Reach::new(&mut src);
     r.need(mailbox::GIVE_FLOW, mailbox::GIVE_ENTRY)
 }

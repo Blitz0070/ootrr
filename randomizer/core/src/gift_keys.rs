@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn the_key_copy_holds_up_the_minigame_key_and_names_the_dungeon_key() {
         let Some((mut rf, _)) = sage_of_fire() else { return };
-        assert!(rf.root.join(format!("Pack/Actor/{SMALL_KEY_SHOWN}.pack.zs")).is_file());
+        assert!(rf.has(&format!("Pack/Actor/{SMALL_KEY_SHOWN}.pack.zs")).unwrap());
         let mut c: crate::item_window::Cache = crate::item_window::Cache::new();
         let files: Vec<StagedFile> = Vec::new();
         let k: String = crate::item_window::key_window(&mut c, &mut rf, &files, "Dm_SY_GetInEvent", "GetInEvent_NotTurn").unwrap();

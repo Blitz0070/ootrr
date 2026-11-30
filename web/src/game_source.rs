@@ -1,26 +1,26 @@
-//! Where the game files come from, and how a job gets one folder to read them from.
+//! Where the game files come from, and how a job gets one root to read them from.
 //!
 //! A game is an extracted folder or a packed `.nup` / `.nx`, optionally with a separate
 //! v1.1.1 update that is also a folder or a package. The build and the tracker read one
-//! folder, so a job prepares one:
+//! root through `Romfs`, so a job prepares one:
 //!
 //! - Folders only: the game folder itself, or, with an update, the link-only view of
 //!   `game_view` (no game data is copied).
-//! - A package anywhere: only the part of the game the build and tracker read
-//!   (`unpack_set`, about 370 MB, or about 2.3 GB with music or sound effect shuffle) is
-//!   unpacked into a temporary folder in the app's data folder, and that folder is deleted
-//!   when the job ends. Files that come from a folder are hard-linked there, not copied.
+//! - A package anywhere: a root that is not a real path, served by `container::files`. Every
+//!   file of the game can be read through it, and only the files a job reads are unpacked,
+//!   when it reads them, into a temporary folder in the app's data folder. The folder is
+//!   deleted when the job ends. Files that come from a folder are read where they are.
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::io;
 use std::path::{Path as P, PathBuf as PB};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use ootrr_core::container::files::Packed;
 use ootrr_core::container::{Archive, FileRef, Game};
-use ootrr_core::required::{self, Unpack};
-
-use crate::tracker::{icon_map, index};
+use ootrr_core::files::Mount;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -56,7 +56,7 @@ impl Source {
     /// The job step that prepares the files, when there is one.
     pub fn step(&self) -> Option<&'static str> {
         if self.packed() {
-            Some(UNPACK_STEP)
+            Some(PACK_STEP)
         } else if self.update.is_some() {
             Some(VIEW_STEP)
         } else {
@@ -66,7 +66,7 @@ impl Source {
 }
 
 pub const VIEW_STEP: &str = "Lay the v1.1.1 update over the v1.0.0 game (links only, nothing is copied)";
-pub const UNPACK_STEP: &str = "Unpack the game files the build reads into a temporary folder";
+pub const PACK_STEP: &str = "Open the game package (each file is unpacked when it is needed)";
 
 /// What a container holds, for checking it: its newest tree's romfs file names.
 pub struct PackInfo {
@@ -84,25 +84,16 @@ pub fn pack_info(p: &P) -> Result<PackInfo, String> {
     Ok(PackInfo { kind: a.kind(), files, standalone: g.newest.standalone, update_in_pack: g.newest.update && g.base.is_some() })
 }
 
-/// The files a build and the tracker read. `sound` adds what music and sound effect
-/// shuffle read.
-pub fn unpack_set(sound: bool) -> Result<Unpack, String> {
-    let d = ootrr_core::slice::data::Data::load().map_err(|e| e.to_string())?;
-    let mut u: Unpack = required::unpack(&d, sound);
-    u.trees.insert("UI/Tex".to_string());
-    u.files.extend([index::CAPTURE, index::MENU, index::MAP_PARAM].map(|s| s.to_string()));
-    u.files.extend(icon_map::all().into_iter().map(|s| s.file));
-    Ok(u)
-}
-
-/// One folder holding the game files a job reads. A temporary unpack is removed on drop.
+/// One root to read the game from, through `Romfs`. What a package unpacked is removed on drop.
 pub struct Prepared {
     pub romfs: PB,
+    mount: Option<Mount>,
     temp: Option<PB>,
 }
 
 impl Drop for Prepared {
     fn drop(&mut self) {
+        self.mount = None;
         if let Some(t) = &self.temp {
             let _ = remove_ours(t);
         }
@@ -137,64 +128,35 @@ fn sweep(root: &P) {
     }
 }
 
-enum From {
-    Dir(PB),
-    Pack(usize, FileRef),
-}
-
-pub fn prepare(src: &Source, sound: bool) -> Result<Prepared, String> {
+pub fn prepare(src: &Source) -> Result<Prepared, String> {
     let data = || crate::datadir::base().ok_or_else(|| "Game folder: there is no app data folder to work in. Set OOTRR_DATA_DIR.".to_string());
     if !src.packed() {
         return match (&src.base, &src.update) {
-            (Side::Folder(b), None) => Ok(Prepared { romfs: b.clone(), temp: None }),
-            (Side::Folder(b), Some(Side::Folder(u))) => crate::game_view::layered(&data()?, b, u).map(|r| Prepared { romfs: r, temp: None }).map_err(|e| format!("Game folder: {e}")),
+            (Side::Folder(b), None) => Ok(Prepared { romfs: b.clone(), mount: None, temp: None }),
+            (Side::Folder(b), Some(Side::Folder(u))) => crate::game_view::layered(&data()?, b, u).map(|r| Prepared { romfs: r, mount: None, temp: None }).map_err(|e| format!("Game folder: {e}")),
             _ => unreachable!(),
         };
     }
-    let want: Unpack = unpack_set(sound)?;
-    let mut arcs: Vec<Archive> = Vec::new();
-    let mut pick: BM<String, From> = BM::new();
-    for side in std::iter::once(&src.base).chain(src.update.iter()) {
-        match side {
-            Side::Folder(r) => {
-                for f in crate::game_view::files(r).map_err(|e| format!("Game folder: {e}"))? {
-                    if want.wants(&f) {
-                        let p: PB = f.split('/').fold(r.clone(), |a, s| a.join(s));
-                        pick.insert(f, From::Dir(p));
-                    }
-                }
-            }
-            Side::Pack(p) => {
-                let a: Archive = Archive::open(p).map_err(|e| format!("Game package: {e}"))?;
-                let g: Game = a.game().map_err(|e| format!("Game package: {e}"))?;
-                let i: usize = arcs.len();
-                for (k, f) in g.newest.files {
-                    if let Some(r) = k.strip_prefix("romfs/").filter(|r| want.wants(r)) {
-                        pick.insert(r.to_string(), From::Pack(i, f));
-                    }
-                }
-                arcs.push(a);
-            }
-        }
-    }
-    let root: PB = unpack_root(&data()?);
-    fs::create_dir_all(&root).map_err(|e| format!("Game folder: {e}"))?;
+    packed(src, &data()?)
+}
+
+fn packed(src: &Source, data: &P) -> Result<Prepared, String> {
+    let root: PB = unpack_root(data);
+    fs::create_dir_all(&root).map_err(|e| format!("Game package: {e}"))?;
     sweep(&root);
     let dir: PB = root.join(format!("{}-{}", pid(), SEQ.fetch_add(1, Ordering::Relaxed)));
     let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).and_then(|_| fs::write(dir.join(MARK), b"A temporary unpack of game files for one build. Safe to delete.")).map_err(|e| format!("Game folder: {e}"))?;
-    let out: Prepared = Prepared { romfs: dir.join("romfs"), temp: Some(dir) };
-    for (r, from) in pick {
-        let to: PB = r.split('/').fold(out.romfs.clone(), |a, s| a.join(s));
-        let made: Result<(), String> = (|| {
-            fs::create_dir_all(to.parent().unwrap()).map_err(|e| e.to_string())?;
-            match from {
-                From::Dir(p) => fs::hard_link(&p, &to).or_else(|_| fs::copy(&p, &to).map(|_| ())).map_err(|e| e.to_string()),
-                From::Pack(i, f) => fs::write(&to, arcs[i].read(&f).map_err(|e| e.to_string())?).map_err(|e| e.to_string()),
-            }
-        })();
-        made.map_err(|e| format!("Game folder: could not unpack {r}: {e}"))?;
+    let cache: PB = dir.join("files");
+    fs::create_dir_all(&cache).and_then(|_| fs::write(dir.join(MARK), b"Temporary game files for one job. Safe to delete.")).map_err(|e| format!("Game package: {e}"))?;
+    let mut out: Prepared = Prepared { romfs: dir.join("romfs"), mount: None, temp: Some(dir) };
+    let mut files: Packed = Packed::new(&cache);
+    for side in std::iter::once(&src.base).chain(src.update.iter()) {
+        match side {
+            Side::Folder(r) => files.add_folder(r, crate::game_view::files(r).map_err(|e| format!("Game folder: {e}"))?),
+            Side::Pack(p) => Archive::open(p).and_then(|a| files.add_pack(a)).map_err(|e| format!("Game package: {e}"))?,
+        }
     }
+    out.mount = Some(Mount::new(&out.romfs, Arc::new(files)).map_err(|e| format!("Game package: {e}"))?);
     Ok(out)
 }
 
@@ -271,15 +233,45 @@ pub fn add_update(src: &Source, root: &P) -> Result<usize, String> {
 mod tests {
     use super::*;
 
+    use ootrr_core::container::fixture::{Item, write};
+    use ootrr_core::container::nup::KIND_BASE;
+    use ootrr_core::romfs::Romfs;
+
+    const BASE: u64 = 0x0400486024DEC000;
+
+    fn tmp(tag: &str) -> PB {
+        let d: PB = std::env::temp_dir().join(format!("ootrr_source_{tag}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
     #[test]
-    fn a_package_build_unpacks_the_title_logo_and_gerudo_schedule_files() {
-        let u: Unpack = unpack_set(false).unwrap();
-        let logo = ootrr_core::title_logo::patch().unwrap();
-        let mut files: Vec<String> = ootrr_core::title_logo::touched(&logo);
-        assert!(!files.is_empty());
-        files.extend(ootrr_core::gerudo_card::MEMBERS.iter().map(|n| ootrr_core::gerudo_card::schedule_path(n)));
-        for f in files {
-            assert!(u.wants(&f), "{f}");
+    fn a_package_job_reads_any_file_and_leaves_nothing_behind() {
+        let d: PB = tmp("job");
+        let p: PB = d.join("g.nup");
+        let game = vec![Item::Dir("Pack", vec![Item::File("a", b"packed", true)]), Item::Dir("Nobody", vec![Item::Dir("Listed", vec![Item::File("This.bgyml", b"read me", false)])])];
+        write(&p, &[(BASE, 0, KIND_BASE, 0, game, vec![])]);
+        let f: PB = d.join("update");
+        fs::create_dir_all(f.join("Pack")).unwrap();
+        fs::write(f.join("Pack").join("a"), b"updated").unwrap();
+        let alone: Source = Source { base: Side::Pack(p.clone()), update: None, update_in_pack: false };
+        let mixed: Source = Source { base: Side::Pack(p.clone()), update: Some(Side::Folder(f)), update_in_pack: false };
+        for (src, want) in [(alone, "packed"), (mixed, "updated")] {
+            let job: Prepared = packed(&src, &d.join("data")).unwrap();
+            let romfs: PB = job.romfs.clone();
+            assert!(!romfs.exists(), "a package is never served as a half-filled folder");
+            let rf: Romfs = Romfs::bare(&romfs);
+            assert_eq!(rf.read("Pack/a").unwrap(), want.as_bytes());
+            assert_eq!(rf.read("Nobody/Listed/This.bgyml").unwrap(), b"read me");
+            assert_eq!(rf.list("Nobody").unwrap(), ["Nobody/Listed/This.bgyml"]);
+            assert!(!rf.has("Pack/none").unwrap());
+            drop(job);
+            assert_eq!(fs::read_dir(unpack_root(&d.join("data"))).unwrap().count(), 0);
         }
+        let bad: Source = Source { base: Side::Pack(d.join("none.nup")), update: None, update_in_pack: false };
+        assert!(packed(&bad, &d.join("data")).is_err());
+        assert_eq!(fs::read_dir(unpack_root(&d.join("data"))).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -236,7 +236,7 @@ pub(crate) fn earlier(rf: &mut Romfs, base: Option<&PB>, own: &str) -> Res<Vec<F
     names.sort();
     for n in names.iter().filter(|n| n.ends_with(".pack.zs")) {
         let path: String = format!("Pack/Actor/{n}");
-        if path == own || rf.root.join("Pack").join("Actor").join(n).is_file() {
+        if path == own || rf.has(&path)? {
             continue;
         }
         let z: Vec<u8> = fs::read(dir.join(n))?;
@@ -451,10 +451,10 @@ pub fn run_with(romfs: &P, load: &P, mod_name: &str, s: &Spec, o: &Opts, l: &Lay
     }
     let o: &Opts = &Opts { base: base_dir(o)?, ..o.clone() };
     let mut rf: Romfs = Romfs::open(romfs)?;
-    if rf.root.join(pack_of(&s.name)).is_file() {
+    if rf.has(&pack_of(&s.name))? {
         return Err(E::Msg(format!("the game already ships {}, use that actor", s.name)));
     }
-    if !rf.root.join(pack_of(&s.item)).is_file() {
+    if !rf.has(&pack_of(&s.item))? {
         return Err(E::Msg(format!("the game has no actor pack for {}", s.item)));
     }
     let posed: Layers = crate::pickup_pack::model::layers(&mut rf, l)?;

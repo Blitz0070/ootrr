@@ -39,7 +39,7 @@ pub fn missing(src: &mut dyn Src, flows: &HM<String, Flow>) -> Res<Vec<String>> 
 
 pub fn check(rf: &mut Romfs, root: &P) -> Res<()> {
     let flows: HM<String, Flow> = crate::flow_extra::analyzed::flows_in(rf, root)?;
-    let mut src: Over = Over { disk: Disk::new(Romfs::open(&rf.root)?, None, Vec::new()), flows: HM::new() };
+    let mut src: Over = Over { disk: Disk::new(rf.again()?, None, Vec::new()), flows: HM::new() };
     let bad: Vec<String> = missing(&mut src, &flows)?;
     if bad.is_empty() {
         return Ok(());
@@ -71,12 +71,10 @@ mod tests {
     #[test]
     fn no_flow_of_the_game_calls_a_missing_entry() {
         let Some(mut rf) = game() else { return };
-        let dir: std::path::PathBuf = rf.root.join("Event/EventFlow");
         let mut flows: HM<String, Flow> = HM::new();
-        for e in std::fs::read_dir(&dir).unwrap() {
-            let p: std::path::PathBuf = e.unwrap().path();
-            let Some(n) = p.file_name().and_then(|s| s.to_str()).and_then(|s| s.strip_suffix(".bfevfl.zs")) else { continue };
-            if n.contains('.') {
+        for f in rf.list("Event/EventFlow").unwrap() {
+            let Some(n) = f.strip_prefix("Event/EventFlow/").and_then(|s| s.strip_suffix(".bfevfl.zs")) else { continue };
+            if n.contains(['.', '/']) {
                 continue;
             }
             let n: String = n.to_string();
@@ -85,7 +83,7 @@ mod tests {
             }
         }
         assert!(flows.len() > 100, "{} flows", flows.len());
-        let mut src: Over = Over { disk: Disk::new(Romfs::open(&rf.root).unwrap(), None, Vec::new()), flows: HM::new() };
+        let mut src: Over = Over { disk: Disk::new(rf.again().unwrap(), None, Vec::new()), flows: HM::new() };
         let bad: Vec<String> = missing(&mut src, &flows).unwrap();
         eprintln!("game flows: {}, calls into a missing entry: {}", flows.len(), bad.len());
         assert!(bad.is_empty(), "{bad:#?}");
@@ -102,7 +100,7 @@ mod tests {
         });
         let mut flows: HM<String, Flow> = HM::new();
         flows.insert("DoorOfTime".to_string(), f.clone());
-        let mut src: Over = Over { disk: Disk::new(Romfs::open(&rf.root).unwrap(), None, Vec::new()), flows: HM::new() };
+        let mut src: Over = Over { disk: Disk::new(rf.again().unwrap(), None, Vec::new()), flows: HM::new() };
         let bad: Vec<String> = missing(&mut src, &flows).unwrap();
         assert_eq!(bad, vec![format!("DoorOfTime event {at} (OOTRRProbe) calls Dm_SY_GetInEvent:OOTRR_K_GetInEvent_NotTurn_NotNpc, which Dm_SY_GetInEvent does not have")]);
         f.events[at].kind = Kind::Sub { next: crate::bfevfl::flow::NONE, params: None, flow: String::new(), entry: "NoSuchEntry".to_string() };

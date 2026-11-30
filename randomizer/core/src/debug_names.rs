@@ -432,7 +432,7 @@ pub fn stage_flows(rf: &mut Romfs, d: &Data, work: &P, late: &mut Vec<Out>, scen
     for (stem, hs) in &by_file {
         let path: String = format!("Event/EventFlow/{stem}.bfevfl.zs");
         let staged: bool = late.iter().any(|o| o.path == path) || path.split('/').fold(work.to_path_buf(), |a, s| a.join(s)).is_file();
-        if !staged && rf.read(&path).is_err() {
+        if !staged && !rf.has(&path)? {
             missed.extend(hs.iter().map(|(ev, _)| format!("{stem}:{ev}")));
             continue;
         }

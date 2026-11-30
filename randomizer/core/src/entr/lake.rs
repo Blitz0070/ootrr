@@ -287,13 +287,12 @@ mod tests {
             return;
         };
         let mut writers: Vec<String> = Vec::new();
-        for e in std::fs::read_dir(rf.root.join("Logic")).unwrap() {
-            let p: PB = e.unwrap().path();
-            let n: String = p.file_name().unwrap().to_string_lossy().to_string();
-            if !n.ends_with(".ainb") {
+        for f in rf.list("Logic").unwrap() {
+            let n: &str = f.trim_start_matches("Logic/");
+            if n.contains('/') || !n.ends_with(".ainb") {
                 continue;
             }
-            let a: Ainb = Ainb::parse(&std::fs::read(&p).unwrap()).unwrap();
+            let a: Ainb = Ainb::parse(&rf.read(&f).unwrap()).unwrap();
             if a.find_els(SET).into_iter().any(|i| a.in_str(i, "GameDataNameBool") == Some(FLAG)) {
                 writers.push(format!("Logic/{n}"));
             }

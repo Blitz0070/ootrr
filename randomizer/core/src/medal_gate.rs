@@ -456,7 +456,7 @@ mod tests {
         let medals: Vec<String> = ["Forest", "Fire", "Water"].iter().map(|m| medal(m)).collect();
         let mut run = |pairs: &[(&str, &str)]| -> Vec<String> {
             let st: State = with(&mut db, pairs);
-            let src = crate::flow_sim::load::Disk::new(Romfs::open(&rf.root).unwrap(), None, Vec::new());
+            let src = crate::flow_sim::load::Disk::new(rf.again().unwrap(), None, Vec::new());
             let mut sim = crate::flow_sim::run::Sim::new(db.clone(), Box::new(src), crate::flow_sim::run::Opts::default());
             let m = sim.start("Dm_SY_Ocarina_SariaSong", "SariaSong_Child_Story", st, Default::default()).unwrap();
             let mut out: Vec<String> = sim
