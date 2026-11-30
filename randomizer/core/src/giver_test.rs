@@ -503,6 +503,36 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn a_build_with_a_map_or_a_compass_leaves_the_kokiri_talk_unedited_and_says_so() {
+        let Some(p) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/giver_test_kokiri");
+        let _ = std::fs::remove_dir_all(&load);
+        let mut bad: Vec<String> = Vec::new();
+        for (dir, item, gives) in [("bean", "Magic Bean", true), ("map", "Map (Deku Tree)", false), ("compass", "Compass (Deku Tree)", false)] {
+            let same: Settings = Mode::new(&d, &wallets(), item).unwrap().settings;
+            let off: Generated = generate_data(&d, &same, "giver kokiri", &GenOpts::default()).unwrap();
+            let with: Generated = generate_data(&d, &wallets(), "giver kokiri", &on(item)).unwrap();
+            let a: crate::slice::edit::Built = crate::slice::edit::build_for(&off.seed_file, &p, &load.join(format!("{dir}_off")), "ootrr-giver-test", crate::modpack::Host::Eden).unwrap();
+            let b: crate::slice::edit::Built = crate::slice::edit::build_for(&with.seed_file, &p, &load.join(dir), "ootrr-giver-test", crate::modpack::Host::Eden).unwrap();
+            let want: Flow = flow_of(&mut rf, Some(&a.root.join("romfs")), story::NPC).unwrap();
+            let got: Flow = flow_of(&mut rf, Some(&b.root.join("romfs")), story::NPC).unwrap();
+            let added: usize = got.events.iter().filter(|e| e.name.starts_with(story::EVENT)).count();
+            let left: bool = b.report.contains(&format!("{LINE}: {item} is shown by the story give but never counted, so the Kokiri {} is left out\n", story::NPC));
+            let calls: bool = b.report.contains(&format!("{LINE}: story give"));
+            println!("{item}: {added} give events, same flow as without the flag {}, left out line {left}, story give line {calls}", got == want);
+            assert!(!want.events.iter().any(|e| e.name.starts_with(story::EVENT)), "{item}: the build without the flag holds the give");
+            if (added > 0, got != want, calls, !left) != (gives, gives, gives, gives) {
+                bad.push(item.to_string());
+            }
+        }
+        assert!(bad.is_empty(), "wrong Kokiri flow or report: {bad:?}");
+    }
+
     fn stock(rf: &mut Romfs, root: &PP, key: &str) -> i64 {
         let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(root.join(crate::chest_slot::LIST)).unwrap()).unwrap();
         let y: crate::byml::Byml = crate::byml::Byml::parse(&raw).unwrap();
