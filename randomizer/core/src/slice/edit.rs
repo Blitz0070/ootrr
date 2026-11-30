@@ -597,6 +597,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.qol.free_scarecrow {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::FLOW, crate::qol::scarecrow::patch_flow)?;
+        crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::COVER_FLOW, crate::qol::scarecrow::patch_cover)?;
     }
     if p.qol.first_dig {
         for flow in crate::qol::dampe_dig::FLOWS {
