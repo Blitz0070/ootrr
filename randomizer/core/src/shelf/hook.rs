@@ -544,6 +544,85 @@ pub fn child_tunics(f: &mut Flow) -> Res<bool> {
     Ok(n)
 }
 
+/// The shelf actors that sell Bombs. None names another pouch actor, so Shop_SelectItemName holds
+/// these names, like the game's own captions for them ("Bomb bag required for purchase").
+pub const BOMB_SHELVES: [&str; 4] = ["Shop_BombBundle_01", "Shop_BombBundle_02", "Shop_BombBundle_03", "Shop_BombBundle_04"];
+/// The item category of Bombs and Bombchus.
+const BOMBS: u32 = 4;
+/// Whether Goron's Ruby is done, which is all [`AVAILABLE`] asks for [`BOMBS`].
+const RUBY: &str = "Get_StoneOfFire_IsCompleted_Exp";
+const RUBY_ASK: &str = "EventQueryIsGameDataBoolExp";
+/// The item category question of a refused selection: each answer says why.
+pub const REFUSED: (usize, &str) = (285, "Event328");
+const TALK: &str = "EventTalk";
+const MESSAGE: &str = "MessageId";
+
+/// The shop sells Bombs only to a player with a Bomb Bag, as it asks for the Quiver and the Bullet
+/// Bag. The game has no such question, since its Dodongo's Cavern needs the bag; without one the
+/// purchase set up a usable Bomb slot. Bombchus share the category and keep the game's answer. The
+/// game's refusal says the Gorons cannot get into the cavern, so once the Ruby is done it says
+/// [`crate::shelf::text::NO_BAG`] instead. Idempotent. Returns whether it changed the flow.
+pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
+    let bad = |what: &str| E::Msg(format!("bomb bag: {what}, the game files differ"));
+    let answer = |f: &Flow, (i, name): (usize, &str)| -> Res<u16> {
+        sort_switch_kind(f, i, name).and_then(|k| case_of(k, BOMBS)).ok_or_else(|| bad(&format!("event {i} is not the item category question {name}")))
+    };
+    let (pick, why): (u16, u16) = (answer(f, AVAILABLE)?, answer(f, REFUSED)?);
+    let line = |k: &Kind| matches!(k.params().and_then(|c| c.get(MESSAGE)), Some(Val::Str(s)) if s.ends_with(&format!(":{}", crate::shelf::text::NO_BAG)));
+    if f.events.iter().any(|e| line(&e.kind)) {
+        return Ok(false);
+    }
+    let ruby: Kind = match f.events.get(usize::from(pick)).map(|e| &e.kind) {
+        Some(k @ Kind::Switch { actor, query, .. })
+            if f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == DATA && a.queries.get(usize::from(*query)).is_some_and(|q| q == RUBY_ASK))
+                && k.params().and_then(|c| c.get("GameDataName")) == Some(&Val::Str(RUBY.to_string())) =>
+        {
+            k.clone()
+        }
+        _ => return Err(bad("the shop does not ask for Goron's Ruby before it sells Bombs")),
+    };
+    let refuse: u16 = case_of(&ruby, 1).ok_or_else(|| bad("the Goron's Ruby question has no refusal"))?;
+    let mut say: Kind = match f.events.get(usize::from(why)).map(|e| &e.kind) {
+        Some(k @ Kind::Action { actor, act, .. }) if action_name(f, *actor, *act) == Some((STARTER, TALK)) => k.clone(),
+        _ => return Err(bad("the refusal of Bombs is not a line of the keeper")),
+    };
+    match say.params_mut().and_then(|c| c.items.iter_mut().find(|(k, _)| k == MESSAGE)) {
+        Some((_, Val::Str(s))) if s.contains(':') => {
+            let file: String = s.split(':').next().unwrap_or("").to_string();
+            *s = format!("{file}:{}", crate::shelf::text::NO_BAG);
+        }
+        _ => return Err(bad("the refusal of Bombs names no message")),
+    }
+    let bags: &[&str] = crate::progressive::bags_of("Item_Bomb").ok_or(E::Format("bomb bag: Bombs need no bag"))?;
+    let mut ask: u16 = refuse;
+    for b in bags.iter().rev() {
+        ask = owned(f, b, pick, ask)?;
+    }
+    let mut head: u16 = pick;
+    for s in BOMB_SHELVES.iter().rev() {
+        head = is_name(f, s, ask, head)?;
+    }
+    let say: u16 = push(f, say)?;
+    let mut which: Kind = ruby;
+    if let Kind::Switch { cases, .. } = &mut which {
+        *cases = vec![Case { val: YES, ev: say }, Case { val: 1, ev: why }];
+    }
+    let which: u16 = push(f, which)?;
+    for ((i, _), to) in [(AVAILABLE, head), (REFUSED, which)] {
+        if let Kind::Switch { cases, .. } = &mut f.events[i].kind {
+            cases.iter_mut().filter(|c| c.val == BOMBS).for_each(|c| c.ev = to);
+        }
+    }
+    Ok(true)
+}
+
+fn case_of(k: &Kind, val: u32) -> Option<u16> {
+    match k {
+        Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == val).map(|c| c.ev),
+        _ => None,
+    }
+}
+
 /// The selection check (main of entry [`AVAILABLE_ENTRY`]): its bottle answer asks for an empty
 /// bottle, as the purchase question [`CHECK`] then pours the goods into one.
 pub const AVAILABLE: (usize, &str) = (284, "Event318");
@@ -595,14 +674,18 @@ pub fn bottles(jobs: &[Job], who: &dyn Fn(&str) -> Option<String>) -> Res<Vec<Bo
     Ok(out)
 }
 
-fn sort_switch(f: &Flow, i: usize, name: &str) -> Res<u16> {
-    let e: &Event = f.events.get(i).ok_or_else(|| E::Msg(format!("bottle deals: the shop flow has no event {i}, the game files differ")))?;
+/// Event `i`, when it is the item category question `name`.
+fn sort_switch_kind<'a>(f: &'a Flow, i: usize, name: &str) -> Option<&'a Kind> {
+    let e: &Event = f.events.get(i)?;
     match &e.kind {
-        Kind::Switch { actor, query, cases, .. } if e.name == name && f.actors.get(*actor as usize).is_some_and(|a| a.name == STARTER && a.queries.get(*query as usize).is_some_and(|q| q == SORT)) => {
-            cases.iter().find(|c| c.val == PLAIN).map(|c| c.ev).ok_or_else(|| E::Msg(format!("bottle deals: {name} has no answer for an ordinary item")))
-        }
-        _ => Err(E::Msg(format!("bottle deals: event {i} is not the item category question {name}, the game files differ"))),
+        k @ Kind::Switch { actor, query, .. } if e.name == name && f.actors.get(*actor as usize).is_some_and(|a| a.name == STARTER && a.queries.get(*query as usize).is_some_and(|q| q == SORT)) => Some(k),
+        _ => None,
     }
+}
+
+fn sort_switch(f: &Flow, i: usize, name: &str) -> Res<u16> {
+    let k: &Kind = sort_switch_kind(f, i, name).ok_or_else(|| E::Msg(format!("bottle deals: event {i} is not the item category question {name}, the game files differ")))?;
+    case_of(k, PLAIN).ok_or_else(|| E::Msg(format!("bottle deals: {name} has no answer for an ordinary item")))
 }
 
 /// "Is the selected slot `slot`?": the int question answers 1 for equal.
@@ -1201,6 +1284,93 @@ mod tests {
     fn target_of(f: &Flow, i: usize, val: u32) -> u16 {
         let Kind::Switch { cases, .. } = &f.events[i].kind else { panic!("{i} is not a switch") };
         cases.iter().find(|c| c.val == val).unwrap().ev
+    }
+
+    /// Where the questions from `at` lead with `name` selected, in the category of Bombs.
+    fn bombs_lead(f: &Flow, at: u16, name: &str, bag: Option<&str>, ruby: bool) -> u16 {
+        let mut at: u16 = at;
+        for _ in 0..256 {
+            let Kind::Switch { actor, query, cases, params } = &f.events[usize::from(at)].kind else { return at };
+            let text = |k: &str| match params.as_ref().and_then(|c| c.get(k)) {
+                Some(Val::Str(s)) => s.as_str(),
+                _ => "",
+            };
+            let val: u32 = match f.actors[usize::from(*actor)].queries[usize::from(*query)].as_str() {
+                SORT => BOMBS,
+                ASK => u32::from(text("Value") != name),
+                OWNS => u32::from(bag != Some(text("ActorName"))),
+                RUBY_ASK => u32::from(!ruby),
+                _ => return at,
+            };
+            at = cases.iter().find(|c| c.val == val).unwrap().ev;
+        }
+        panic!("the questions do not end");
+    }
+
+    #[test]
+    fn bombs_need_a_bomb_bag_and_bombchus_sell_as_before() {
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
+        let vanilla: Bf = Bf::parse(&raw).unwrap();
+        let mut bf: Bf = vanilla.clone();
+        assert!(bomb_bag(&mut bf.flows[0]).unwrap());
+        let once: Bf = bf.clone();
+        assert!(!bomb_bag(&mut bf.flows[0]).unwrap());
+        assert_eq!(bf, once);
+        let patched: Vec<u8> = bf.write().unwrap();
+        assert_eq!(Bf::parse(&patched).unwrap(), bf);
+        let a: &Flow = &vanilla.flows[0];
+        let (sells, shut): (u16, u16) = (172, 188);
+        let old: u16 = target_of(a, REFUSED.0, BOMBS);
+        assert_eq!(bombs_lead(a, AVAILABLE.0 as u16, BOMB_SHELVES[0], None, true), sells, "the game sells Bombs without a bag");
+        // The shelf edits of a seed with deals go on top of it.
+        let sold: Vec<Sold> = vec![Sold { family: "BombBag", shelves: vec![vec!["B.0".into()]] }];
+        let bs: Vec<Bottle> = vec![Bottle { who: "Item_Bottle".into(), slot: 6, talking: "GoronCity_Shop_Talking" }];
+        let shelves: Vec<u8> = edit_with(&patched, &sold, &[], &[], &bs, true).unwrap();
+        for f in [bf.flows[0].clone(), Bf::parse(&shelves).unwrap().flows.remove(0)] {
+            let main: u16 = f.entries.iter().find(|e| e.name == AVAILABLE_ENTRY).unwrap().main;
+            let bags: &[&str] = crate::progressive::bags_of("Item_Bomb").unwrap();
+            for name in BOMB_SHELVES {
+                for ruby in [false, true] {
+                    assert_eq!(bombs_lead(&f, main, name, None, ruby), shut, "{name} {ruby}");
+                    assert_eq!(bombs_lead(&f, main, name, Some("Item_Quiver_Small"), ruby), shut, "{name} {ruby}");
+                    for bag in bags {
+                        assert_eq!(bombs_lead(&f, main, name, Some(bag), ruby), if ruby { sells } else { shut }, "{name} {bag} {ruby}");
+                    }
+                }
+            }
+            for i in 1..=8 {
+                let chu: String = format!("Shop_BombchuBundle_{i:02}");
+                assert_eq!(bombs_lead(&f, main, &chu, None, true), sells, "{chu}");
+                assert_eq!(bombs_lead(&f, main, &chu, None, false), shut, "{chu}");
+            }
+            // Before the Ruby the game's own line, after it the one about the missing bag.
+            let why: u16 = REFUSED.0 as u16;
+            assert_eq!(bombs_lead(&f, why, BOMB_SHELVES[0], None, false), old);
+            let say: u16 = bombs_lead(&f, why, BOMB_SHELVES[0], None, true);
+            let (x, y) = (&f.events[usize::from(say)].kind, &a.events[usize::from(old)].kind);
+            assert_eq!(x.params().unwrap().get(MESSAGE), Some(&Val::Str(format!("EventFlowMsg/Npc_Kokiri_001_Shop_Child:{}", crate::shelf::text::NO_BAG))));
+            assert_eq!(x.params().unwrap().get("ChangeMstxtForActor"), y.params().unwrap().get("ChangeMstxtForActor"));
+            assert_eq!(targets(x), targets(y), "both lines go on to the same event");
+        }
+    }
+
+    #[test]
+    fn the_bomb_shelves_are_every_bomb_actor_a_shop_sells_by_the_name_the_game_gives_them() {
+        let t = crate::shops::data::table().unwrap();
+        let sold: BS<&str> = t.slots.iter().map(|s| s.actor.as_str()).chain(t.stack.iter().map(|s| s.1.as_str())).filter(|a| a.starts_with("Shop_BombBundle")).collect();
+        assert_eq!(sold, BOMB_SHELVES.into_iter().collect());
+        let Some(mut rf) = real() else { return };
+        let l: String = crate::hints::languages(&rf).unwrap().into_iter().find(|l| l.contains("USen")).unwrap();
+        let es = crate::sarc::parse(&rf.read_zs(&l).unwrap()).unwrap();
+        let m = crate::msbt::parse(&crate::sarc::get(&es, crate::shelf::text::POUCH_MSG).unwrap().data).unwrap();
+        for a in BOMB_SHELVES {
+            assert!(m.find(&crate::shelf::text::caption(a)).is_some(), "{a}");
+            let pack = crate::sarc::parse(&rf.read_zs(&format!("Pack/Actor/{a}.pack.zs")).unwrap()).unwrap();
+            let pouch = crate::sarc::get(&pack, &crate::pickup_pack::actor::pouch_file(a)).unwrap();
+            let y = crate::byml::Byml::parse(&pouch.data).unwrap();
+            assert!(y.root.get(crate::pickup_pack::actor::POUCH_ACTOR).is_none(), "{a} is known to the pouch by another name");
+        }
     }
 
     #[test]

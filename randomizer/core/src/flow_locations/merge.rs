@@ -16,7 +16,8 @@ struct Work<'a> {
     ops: Vec<Op>,
     grants: Vec<&'a Grant>,
     cow_grants: Vec<&'a crate::flow_extra::cows::ProgressiveGrant>,
-    ammo: Vec<(usize, String, String)>,
+    /// The event, the parameter that names the item, and for a sale the flag a purchase sets.
+    ammo: Vec<(usize, String, String, Option<&'static str>)>,
     shown: Vec<(usize, String, String)>,
     bags: Vec<(usize, String)>,
 }
@@ -24,6 +25,21 @@ struct Work<'a> {
 /// The roles whose change hands the placed item to the player.
 const GIVES: [&str; 2] = ["grant", "give"];
 const SHOWS: &str = "display";
+
+/// How a change hands its item out, when that takes the bag check here: the parameter that names
+/// the item and, for a sale, the flag a purchase sets. The crater scrub's shared sale event stays
+/// plain and takes its check last (scrubs_b::shared_ammo). The cows take theirs with their once
+/// grant (flow_extra::apply_op).
+fn hands_out(d: &Data, c: &Change) -> Option<(String, Option<&'static str>)> {
+    if crate::scrubs_b::flow::is_sale(c.index, &c.event) {
+        return None;
+    }
+    if c.location == crate::flow_extra::MEDIGORON {
+        return Some((crate::flow_extra::MEDIGORON_SELLS.to_string(), Some(crate::flow_extra::MEDIGORON_SOLD)));
+    }
+    let sale: bool = d.by_name(&c.location).is_some_and(crate::slice::flow_rules::priced_loc);
+    GIVES.contains(&c.role.as_str()).then(|| (c.param.clone(), sale.then_some(crate::scrubs_b::flow::BOUGHT)))
+}
 
 /// Once one frog song's payout is edited, every song's payout caller must pass an actor
 /// (flow_locations::build::plan completes the unchosen ones). A song wrapped as a tier chain makes
@@ -58,8 +74,10 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
             old: c.old.clone(),
             new: c.new.clone(),
         });
-        if GIVES.contains(&c.role.as_str()) && crate::progressive::guarded(&c.new) && !d.by_name(&c.location).is_some_and(crate::scrubs_b::is_b) && !crate::scrubs_b::flow::is_sale(c.index, &c.event) {
-            by.entry(c.file.clone()).or_default().ammo.push((c.index, c.event.clone(), c.param.clone()));
+        if crate::progressive::guarded(&c.new)
+            && let Some((param, bought)) = hands_out(d, c)
+        {
+            by.entry(c.file.clone()).or_default().ammo.push((c.index, c.event.clone(), param, bought));
         }
         if c.role == SHOWS && crate::progressive::guarded(&c.new) {
             by.entry(c.file.clone()).or_default().shown.push((c.index, c.event.clone(), c.param.clone()));
@@ -67,6 +85,11 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
         if GIVES.contains(&c.role.as_str()) && crate::starter_bags::bag_for(&c.new).is_some() {
             by.entry(c.file.clone()).or_default().bags.push((c.index, c.new.clone()));
         }
+    }
+    // A frog call also returns without a payout (a lost bug game, which retries inside its own
+    // call, or a song they know), so its no-bag give stays at the Blue Rupee.
+    for c in changes.iter().filter(|c| c.role == crate::flow_extra::frogs::ROLE && crate::progressive::guarded(&c.new)) {
+        by.entry(c.file.clone()).or_default().shown.push((c.index, c.event.clone(), c.param.clone()));
     }
     for (f, os) in ops_with(&changes, o.cuts)? {
         by.entry(f).or_default().ops.extend(os);
@@ -105,9 +128,12 @@ pub fn stage_merged(rf: &mut Romfs, d: &Data, cs: &[Choice], gs: &[Grant], cows:
             g.apply(f)?;
         }
         // Ammo that needs a bag gives a green rupee to a player without one (progressive::ammo_guard).
-        for (index, event, param) in &w.ammo {
+        for (index, event, param, bought) in &w.ammo {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
-            crate::progressive::ammo_guard(f, *index, event, param)?;
+            match bought {
+                Some(flag) => crate::progressive::ammo_sale(f, *index, event, param, flag)?,
+                None => crate::progressive::ammo_guard(f, *index, event, param)?,
+            };
         }
         for (index, event, param) in &w.shown {
             let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("flow_locations: the file holds no flow"))?;
@@ -183,6 +209,76 @@ mod tests {
         assert!(matches!(back.flows[0].events[0].kind, Kind::Switch { .. }));
         let p: Option<Val> = back.flows[0].events[1].kind.params().and_then(|c| c.get("ActorName").cloned());
         assert_eq!(p, Some(Val::Str("Item_Longshot".to_string())));
+    }
+
+    /// The events of `f` that hand out `item` and can run without a question about its bag.
+    fn bare(f: &Flow, item: &str) -> Vec<String> {
+        let bags: &[&str] = crate::progressive::bags_of(item).unwrap();
+        let mut out: Vec<String> = Vec::new();
+        for (i, e) in f.events.iter().enumerate() {
+            let gives: bool = matches!(e.kind, Kind::Sub { .. } | Kind::Action { .. })
+                && e.kind.params().is_some_and(|c| c.get("NecessaryActor").is_none() && c.items.iter().any(|(k, v)| k != "DisplayItemActor" && *v == Val::Str(item.to_string())));
+            if !gives {
+                continue;
+            }
+            let at: u16 = u16::try_from(i).unwrap();
+            let asked = |k: &Kind| match k {
+                Kind::Switch { cases, params, .. } => {
+                    let bag: bool = matches!(params.as_ref().and_then(|c| c.get("ActorName")), Some(Val::Str(s)) if bags.contains(&s.as_str()));
+                    cases.iter().all(|c| c.ev != at || (bag && c.val == 0))
+                }
+                Kind::SubSwitch { cases, .. } => cases.iter().all(|c| c.ev != at),
+                Kind::Action { next, .. } | Kind::Sub { next, .. } | Kind::Join { next } => *next != at,
+                Kind::Fork { join, forks } => *join != at && !forks.contains(&at),
+                Kind::Label { .. } => true,
+            };
+            if f.entries.iter().any(|x| x.main == at) || !f.events.iter().all(|x| asked(&x.kind)) {
+                out.push(format!("{} {}", f.name, e.name));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_event_that_hands_out_ammo_asks_for_its_bag() {
+        let r: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !r.join("Event/EventFlow").is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", r.display());
+            return;
+        }
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let o: Opts = Opts { untested: true, songs: true, ..Opts::default() };
+        let item: &str = "Item_BombBundle_Small";
+        let mut seen: usize = 0;
+        let mut open: Vec<String> = Vec::new();
+        let mut none: Vec<String> = Vec::new();
+        for l in sd.flow.locs.iter().filter(|l| sd.flow_ok(&l.name)) {
+            let cs: Vec<Choice> = vec![Choice { location: l.name.clone(), item: item.to_string() }];
+            let mut staged: Stage = match stage_merged(&mut rf, &sd.flow, &cs, &[], &[], &BM::new(), &o) {
+                Ok(s) => s,
+                Err(e) => {
+                    none.push(format!("{}: {e}", l.name));
+                    continue;
+                }
+            };
+            crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files).unwrap();
+            let mut found: bool = false;
+            for f in &staged.files {
+                let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
+                found |= b.flows[0].events.iter().any(|e| e.kind.params().is_some_and(|c| c.items.iter().any(|(_, v)| *v == Val::Str(item.to_string()))));
+                open.extend(bare(&b.flows[0], item).into_iter().map(|x| format!("{}: {x}", l.name)));
+            }
+            if found {
+                seen += 1;
+            } else {
+                none.push(format!("{}: no event names the item", l.name));
+            }
+        }
+        println!("{seen} locations hand out {item}, {} without its bag: {open:#?}", open.len());
+        println!("not covered here: {none:#?}");
+        assert!(seen > 60, "{seen}");
+        assert_eq!(open, Vec::<String>::new());
     }
 
     #[test]

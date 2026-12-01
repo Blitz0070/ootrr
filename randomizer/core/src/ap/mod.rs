@@ -67,15 +67,18 @@ pub fn give_need(rf: &Romfs) -> Res<Need> {
     r.need(mailbox::GIVE_FLOW, mailbox::GIVE_ENTRY)
 }
 
-/// Stages the markers, the mailbox for `recs` and the saved flags, `marks` (crate::ap::checks) with them.
-pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[Record], marks: &[String]) -> Res<()> {
+/// Stages the markers, the mailbox for `recs` and the saved flags, `marks` (crate::ap::checks) with
+/// them. The flags in `given` are some of `marks`: the checks whose items a new game gives
+/// (crate::ap::checks::given), set together with the seed flag.
+pub fn stage(rf: &mut Romfs, outs: &mut Vec<Out>, work: &P, seed: &str, recs: &[Record], marks: &[String], given: &[String]) -> Res<()> {
     let seed_flag: String = markers::seed_flag(seed);
     let goal_flag: String = markers::goal_flag(seed);
     let mut names: Vec<String> = vec![seed_flag.clone(), goal_flag.clone()];
     names.extend(mailbox::flags(recs));
     names.extend(marks.iter().cloned());
     edit_staged(rf, outs, work, crate::chest_slot::LIST, true, |raw| table_edit(raw, |y| saved::add_bools(y, &names).map(|_| ())))?;
-    for (h, flag) in [(markers::SEED, &seed_flag), (markers::GOAL, &goal_flag)] {
+    // The seed flag goes in last, so it is set first and a save that has it can be linked.
+    for (h, flag) in given.iter().map(|g| (markers::SEED, g)).chain([(markers::SEED, &seed_flag), (markers::GOAL, &goal_flag)]) {
         edit_staged(rf, outs, work, h.file, true, |raw| flow_edit(raw, "markers", |b| markers::patch(b, h, flag).map(|_| ())))?;
     }
     if recs.is_empty() {
@@ -114,7 +117,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let mut outs: Vec<Out> = Vec::new();
         let r: Record = Record::new("00000000a11e", "Item_Arrow_Fire").unwrap();
-        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg")]).unwrap();
+        stage(&mut rf, &mut outs, P::new("nowhere-on-purpose"), "testseed", std::slice::from_ref(&r), &[checks::flag("HC Malon Egg"), checks::flag("Song from Impa")], &[checks::flag("Song from Impa")]).unwrap();
         let paths: Vec<&str> = outs.iter().map(|o| o.path.as_str()).collect();
         for want in [crate::chest_slot::LIST, markers::SEED.file, markers::GOAL.file, mailbox::GIVE_FILE, WINDOW_FILE, SETTING_TABLE, ANALYZED_TABLE, watch::MAIN] {
             assert!(paths.contains(&want), "{want} missing from {paths:?}");
@@ -125,8 +128,23 @@ mod tests {
         };
         let list: Byml = Byml::parse(&get(crate::chest_slot::LIST)).unwrap();
         let l = crate::flags::FlagList::from_byml(&list).unwrap();
-        for f in [r.recv(), r.got(), r.open(), mailbox::BUSY.to_string(), checks::flag("HC Malon Egg"), markers::seed_flag("testseed"), markers::goal_flag("testseed")] {
+        for f in [r.recv(), r.got(), r.open(), mailbox::BUSY.to_string(), checks::flag("HC Malon Egg"), checks::flag("Song from Impa"), markers::seed_flag("testseed"), markers::goal_flag("testseed")] {
             assert!(l.by_hash(saved::hash(&f) as u64).is_some(), "{f}");
+        }
+        // A new game sets the flag of a check it gives on every way into it, like the seed flag.
+        let b: Bf = Bf::parse(&get(markers::SEED.file)).unwrap();
+        let f: &Flow = b.flows.iter().find(|f| f.name == markers::SEED.flow).unwrap();
+        assert!(!f.entries.is_empty());
+        for e in &f.entries {
+            let mut set: Vec<String> = Vec::new();
+            let mut at: u16 = e.main;
+            while let Some(Kind::Action { next, params: Some(c), .. }) = f.events.get(at as usize).filter(|e| e.name.starts_with(markers::PREFIX)).map(|e| &e.kind) {
+                if let Some(Val::Str(n)) = c.get("GameDataName") {
+                    set.push(n.clone());
+                }
+                at = *next;
+            }
+            assert_eq!(set, [markers::seed_flag("testseed"), checks::flag("Song from Impa")], "{}", e.name);
         }
         let b: Bf = Bf::parse(&get(mailbox::GIVE_FILE)).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == mailbox::GIVE_FLOW).unwrap();

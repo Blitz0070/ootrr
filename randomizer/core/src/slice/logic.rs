@@ -387,14 +387,25 @@ mod tests {
         }
     }
 
+    // Under the shuffled layout the Water key chests are always shuffled (dungeon_items::
+    // chest_conflict refuses the rest), so its keys are handed out instead of sitting in them.
     #[test]
     fn the_real_keys_open_every_dungeon_location_under_both_layouts() {
         let d: Data = Data::load().unwrap();
         for lay in ["vanilla", "shuffled"] {
             let w: World = world_with(&d, &[("water_key_layout", lay)]).unwrap();
-            let p: Placement = vanilla_place(&w, &d).unwrap();
-            for (k, dg, _) in REAL_KEYS {
-                let s: Search = explore(&w, &p, &all_but(&w, k));
+            let v: Placement = vanilla_place(&w, &d).unwrap();
+            for (k, dg, n) in REAL_KEYS {
+                let mut p: Placement = v.clone();
+                let mut more: Vec<ItemId> = all_but(&w, k);
+                if lay == "shuffled" && dg == "Water Temple" {
+                    let key: ItemId = w.item(k).unwrap();
+                    for l in w.real.iter().filter(|l| v.get(**l) == Some(key)) {
+                        p.item[*l] = None;
+                    }
+                    more.extend(vec![key; n]);
+                }
+                let s: Search = explore(&w, &p, &more);
                 for l in w.real.iter().filter(|l| w.regions[w.locs[**l].region].dungeon.as_deref() == Some(dg)) {
                     assert!(s.loc_access(*l), "{lay} {}", w.locs[*l].name);
                 }
@@ -486,6 +497,8 @@ mod tests {
             let w: World = world_with(&d, &crate::slice::support::plan(&s).unwrap().logic()).unwrap();
             let placed: std::collections::BTreeMap<String, String> = g.seed_file.placements.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             for (k, _, n) in REAL_KEYS {
+                // Own dungeon keys leave the Water Temple one key short, for its unlocked door.
+                let n: usize = if mode == "dungeon" && crate::start_items::pool::SPARE_KEYS.iter().any(|(s, _, _)| *s == k) { n - 1 } else { n };
                 assert_eq!(final_count(&w, &d, &placed, k), n, "{mode} {remake} {k}");
             }
         }

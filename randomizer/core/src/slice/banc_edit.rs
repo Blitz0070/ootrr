@@ -213,6 +213,6 @@ mod tests {
         }
         println!("default seeds 1 to 20: {hit} put an upgrade in a summoned story chest");
         crate::slice::pins::verify("story_chest_upgrades", &got);
-        assert!(got.get("default 20").is_some_and(|v| v.contains("Ice Cavern Iron Boots Chest=")));
+        assert!(hit > 0, "no default seed puts an upgrade in a summoned story chest");
     }
 }

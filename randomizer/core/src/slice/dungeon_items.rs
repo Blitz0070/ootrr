@@ -430,7 +430,8 @@ mod tests {
         assert!(f.iter().all(|(_, v)| *v));
         assert!(f.iter().any(|(n, _)| n == "DungeonInfo.InsideGanonCastle.IsGetBossKey"));
         assert!(f.iter().any(|(n, _)| n == "DungeonInfo.IceCavern.IsGetCompass"));
-        assert!(p.start_flags().len() == 26 + 1);
+        // The Fire Temple loop door and the Water Temple north door start unlocked.
+        assert_eq!(p.start_flags().len(), 26 + 2);
         let d: Data = Data::load().unwrap();
         assert_eq!(start_items(&d, &p).len(), 6);
         let q: Plan = plan(&with(&[("shuffle_mapcompass", "remove")])).unwrap();
@@ -480,9 +481,11 @@ mod tests {
                     *kept.entry(w.items.names[i].clone()).or_insert(0) += 1;
                 }
             }
-            if p.fire_loop_open() && w.loc(crate::slice::support::FIRE_SPARE_KEY).is_some_and(|l| fr.contains(&l)) {
-                if let Some(c) = kept.get_mut("Small Key (Fire Temple)") {
-                    *c -= 1;
+            for (key, spot, _) in crate::start_items::pool::SPARE_KEYS {
+                if p.fire_loop_open() && w.loc(spot).is_some_and(|l| fr.contains(&l)) {
+                    if let Some(c) = kept.get_mut(key) {
+                        *c -= 1;
+                    }
                 }
             }
             assert_eq!(dungeon_items(&counts(&w, &pl)), kept, "{tag} {k}");

@@ -784,14 +784,19 @@ mod tests {
             }
             let fire: usize = d.cat.locs.iter().filter(|l| at(&l.name).as_deref() == Some("Small Key (Fire Temple)")).count();
             assert_eq!(fire, 7, "own keys {n}");
+            let water: usize = d.cat.locs.iter().filter(|l| at(&l.name).as_deref() == Some("Small Key (Water Temple)")).count();
+            assert_eq!(water, 3, "own keys {n}");
             assert!(g.report.contains(crate::start_items::pool::FIRE_NOTE), "own keys {n}");
+            assert!(g.report.contains(crate::start_items::pool::WATER_NOTE), "own keys {n}");
         }
         assert_eq!(moved.len(), 3, "{moved:?}");
         let p: Plan = plan(&s).unwrap();
-        assert!(p.start_flags().contains(&(crate::slice::support::FIRE_LOOP_FLAG.to_string(), true)));
         let mut r: Settings = Settings::default();
         r.set("shuffle_smallkeys", Value::s("keysanity")).unwrap();
-        assert!(!plan(&r).unwrap().start_flags().iter().any(|(f, _)| f == crate::slice::support::FIRE_LOOP_FLAG));
+        for flag in [crate::slice::support::FIRE_LOOP_FLAG, crate::slice::support::WATER_NORTH_FLAG] {
+            assert!(p.start_flags().contains(&(flag.to_string(), true)), "{flag}");
+            assert!(!plan(&r).unwrap().start_flags().iter().any(|(f, _)| f == flag), "{flag}");
+        }
     }
 
     #[test]

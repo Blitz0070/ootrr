@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(o.defaults(), vec![(ZORA, "open"), (JABU, "true"), (TIME, "true")]);
         let n: Vec<String> = o.notes().unwrap();
         assert_eq!(n.len(), 6);
-        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds offer"] {
+        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds let you sleep"] {
             assert!(n.iter().any(|x| x.contains(t)), "{t}");
         }
         let (b, _) = opts(&[(BEDS, Value::Bool(true)), (TIME, Value::Bool(false))]);

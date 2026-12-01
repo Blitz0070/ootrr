@@ -32,6 +32,7 @@ pub const BIG_FLOW: &str = "Event/EventFlow/Dm_SY_Treasurebox.bfevfl.zs";
 pub const SETTING_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
 pub const ANALYZED_TABLE: &str = "RSDB/GameAnalyzedEventInfo.Product.111.rstbl.byml.zs";
 const QUERY: &str = "EventQueryCheckIsGet";
+const FLAG: &str = "EventQueryIsGameDataBool";
 const POUCH: &str = "PouchSystemActor";
 const EXISTS: &str = "EventQueryIsExistInPouch";
 const HOLDER: &str = "GameDataActor";
@@ -529,14 +530,33 @@ pub fn guard_grant(f: &mut Flow, index: usize, event: &str, param: &str, family:
 /// bag, the give becomes a question: a player with a bag gets it, anyone else a green rupee given
 /// the same way. Other actors, and a give that is already a question, are left alone.
 pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
-    ammo_swap(f, index, event, param, true)
+    ammo_swap(f, index, event, param, Extra::Always)
 }
 
+/// ammo_guard for an event that pays no extra rupees after the Blue Rupee: one that only shows the
+/// item, or a call that can come back without having given it (the frogs' games).
 pub fn ammo_shown(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
-    ammo_swap(f, index, event, param, false)
+    ammo_swap(f, index, event, param, Extra::Never)
 }
 
-fn ammo_swap(f: &mut Flow, index: usize, event: &str, param: &str, pays: bool) -> Res<bool> {
+/// ammo_guard for a sale, which returns whether or not the player bought: the extra rupees of the
+/// no-bag give follow only when the sale set `bought`, or every refusal would pay them. The sale
+/// must write `bought` well before it returns, since a game data write cannot be read in the same
+/// frame.
+pub fn ammo_sale(f: &mut Flow, index: usize, event: &str, param: &str, bought: &str) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Bought(bought))
+}
+
+/// When the no-bag give pays its extra rupees (NO_BAG_EXTRA).
+#[derive(Clone, Copy)]
+enum Extra<'a> {
+    Never,
+    Always,
+    /// Only when this flag is set after the give.
+    Bought(&'a str),
+}
+
+fn ammo_swap(f: &mut Flow, index: usize, event: &str, param: &str, extra: Extra) -> Res<bool> {
     let kept: Kind = {
         let e: &Event = f.events.get(index).ok_or_else(|| Error::Msg(format!("event index {index} is out of range")))?;
         if e.name != event {
@@ -559,11 +579,19 @@ fn ammo_swap(f: &mut Flow, index: usize, event: &str, param: &str, pays: bool) -
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),
         _ => None,
     };
-    if let Some(t) = then.filter(|_| pays) {
-        let more: u16 = extra_rupees(f, t)?;
-        if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut rupee {
-            *next = more;
+    if let Some(t) = then.filter(|_| !matches!(extra, Extra::Never)) {
+        let mut more: u16 = extra_rupees(f, t)?;
+        if let Extra::Bought(flag) = extra {
+            let (a, q) = ensure(f, HOLDER, FLAG)?;
+            let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(flag.to_string()))] };
+            let mut cases: Vec<Case> = vec![Case { val: 0, ev: more }];
+            // A question with no case for its answer ends the flow, like the game's own sale rows.
+            if t != NONE {
+                cases.push(Case { val: 1, ev: t });
+            }
+            more = push(f, Kind::Switch { actor: a, query: q, cases, params: Some(c) })?;
         }
+        set_next(&mut rupee, more)?;
     }
     let (a, q) = ensure_query(f)?;
     let keep: u16 = push(f, kept)?;

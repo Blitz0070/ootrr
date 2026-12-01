@@ -72,6 +72,13 @@ pub fn wanted<'a>(d: &Data, names: impl Iterator<Item = &'a str>) -> Res<BM<Stri
     Ok(names.filter(|n| det.needs_mark(d, &shared, n)).map(|n| (n.to_string(), flag(n))).collect())
 }
 
+/// The flags of `marks` whose checks the plan skips: a new game gives their items, so the scenes
+/// that would set them never play (crate::slice::edit::skipped_locations). Without them, another
+/// player's item there was never sent.
+pub fn given(p: &crate::slice::support::Plan, marks: &BM<String, String>) -> Vec<String> {
+    crate::slice::edit::skipped_locations(p).into_iter().filter_map(|l| marks.get(l).cloned()).collect()
+}
+
 /// Sets `flag` right before the event named `event`, on every way into it.
 fn mark(b: &mut Bf, event: &str, flag: &str) -> Res<bool> {
     for f in b.flows.iter_mut() {
@@ -159,6 +166,18 @@ pub fn verify(rf: &mut Romfs, d: &Data, work: &P, marks: &BM<String, String>, pl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_game_keeps_its_own_items_and_leaves_another_player_s_to_them() {
+        use crate::ap::item::{register, Foreign, LABEL};
+        let mut d: Data = Data::load().unwrap();
+        let label: String = format!("{LABEL}0123456789ab");
+        register(&mut d, &[Foreign { label: label.clone(), item: "Bow".to_string(), player: "Ami".to_string(), progression: true }]).unwrap();
+        let [letter, song] = crate::start_state::KAKARIKO_LOCATIONS;
+        let placed: BM<String, String> = [(letter.to_string(), label), (song.to_string(), "Boomerang".to_string())].into();
+        let seed = crate::settings::seed::SeedFile::new("x", &crate::settings::Settings::default(), "game", placed).unwrap();
+        assert_eq!(crate::slice::edit::skipped_items(&d, &seed, &[letter, song]).unwrap(), ["Item_Boomerang"]);
+    }
 
     #[test]
     fn a_check_flag_is_a_valid_saved_flag_and_each_check_has_its_own() {

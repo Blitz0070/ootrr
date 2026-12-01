@@ -83,8 +83,8 @@ pub const TEMPLE_FLAGS: [&str; 4] = [
 /// Owls the maps start on their own while the scene is unplayed (Hyrule Field near the castle,
 /// toward Gerudo Valley and toward Lake Hylia, Zora's River after Saria's Song). They write nothing
 /// but their played flag. The Death Mountain and Lake Hylia flight owls only talk when spoken to
-/// and are left alone, as are the dream owl (it opens the dream world) and the owl after the
-/// Spirit Temple (other flows branch on its scene).
+/// and are left alone, as is the dream owl (it opens the dream world). The owl's goodbye after the
+/// Spirit Temple is never started (crate::dungeon_scenes): marking it played sends these owls away.
 pub const OWL_FLAGS: [&str; 4] = [
     "HavePlayedEvent.Dm_HrlField_0030",
     "HavePlayedEvent.Dm_HrlField_0040",
@@ -172,7 +172,7 @@ fn set_bool(f: &mut Flow, name: &str, v: bool) -> Res<Kind> {
     Ok(Kind::Action { next: NONE, actor: a, act: x, params: Some(Cont { items: vec![item("Index", Val::Int(-1)), item("GameDataName", Val::Str(name.to_string())), item("Value", flag(v))] }) })
 }
 
-fn step(f: &mut Flow, quest: &str, step: &str) -> Res<Kind> {
+pub fn step(f: &mut Flow, quest: &str, step: &str) -> Res<Kind> {
     let (a, x) = crate::start_state::slot(f, CHALLENGE_ACTOR, PROGRESS)?;
     Ok(Kind::Action {
         next: NONE,

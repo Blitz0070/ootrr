@@ -134,6 +134,23 @@ pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()
     Ok(())
 }
 
+/// Adds the Death Mountain Crater scrub's bag check ([`crate::scrubs_b::flow::guard_shared`]) when
+/// the scrub flow was staged. Runs after every other edit of the scrub sales.
+pub fn shared_ammo(rf: &mut Romfs, files: &mut [StagedFile]) -> Res<()> {
+    let path: String = path_of(crate::scrubs_b::flow::FILE);
+    let Some(s) = files.iter_mut().find(|x| x.path == path) else {
+        return Ok(());
+    };
+    let mut bf: Bf = Bf::parse(&rf.zs.decompress(&s.z)?)?;
+    let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
+    if crate::scrubs_b::flow::guard_shared(f)? {
+        let out: Vec<u8> = bf.write()?;
+        s.z = zs::compress_raw(&out, dict_id(&s.z))?;
+        s.new = out.len();
+    }
+    Ok(())
+}
+
 fn add(raw: &[u8], template: &str, rows: &[(String, Option<String>)]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     add_rows(&mut y, template, rows)?;

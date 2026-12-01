@@ -246,6 +246,26 @@ class Rooms(Case):
         g.taken.add("123")
         self.assertEqual(self.steps(), [{"cmd": "LocationChecks", "locations": [777]}])
 
+    def test_checks_that_a_new_game_gives_are_sent_at_once(self):
+        # Skip Zelda Meeting: a Bow at Zelda's Letter could never be found, as the scene never plays.
+        sent = "HavePlayedEvent.HyruleField_DoorOfTime_SendOff"
+        flags = ("OOTRR.Check.letter", "OOTRR.Check.song", "OOTRR.Check.egg", sent)
+        g = Game(A, flags=flags)
+        detect = {"HC Zeldas Letter": [[flags[0]], []], "Song from Impa": [[flags[1]], []], "HC Malon Egg": [[flags[2]], []]}
+        self.connect(A, g, detect, missing=[1, 2, 3], ids={"HC Zeldas Letter": 1, "Song from Impa": 2, "HC Malon Egg": 3})
+        self.assertEqual(self.steps(5), [], "without the skip, the scene has to give them first")
+        g.on[sent] = True
+        msgs = self.steps()
+        self.assertEqual([m["cmd"] for m in msgs], ["LocationChecks"])
+        self.assertEqual(sorted(msgs[0]["locations"]), [1, 2])
+
+    def test_checks_that_a_new_game_gives_wait_for_this_room_s_save(self):
+        sent = "HavePlayedEvent.HyruleField_DoorOfTime_SendOff"
+        g = Game(B, flags=("OOTRR.Check.letter", sent))
+        g.on[sent] = True
+        self.connect(A, g, {"HC Zeldas Letter": [["OOTRR.Check.letter"], []]}, missing=[1], ids={"HC Zeldas Letter": 1})
+        self.assertEqual(self.steps(5), [])
+
     def test_an_older_room_with_no_ids_says_which_locations_are_lost(self):
         with self.logs() as log:
             self.connect(A, self.game(), {"Old Name": [["FlagA"], []]}, missing=[777])

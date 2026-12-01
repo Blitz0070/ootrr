@@ -14,6 +14,11 @@ from NetUtils import ClientStatus
 
 from .tables import GAME, LOCATION_NAME_TO_ID, bundle
 
+# Skip Zelda Meeting gives these checks' items at new game, so the scene that would set their own
+# flags never plays. The send off after that scene is marked as played at new game then, and
+# otherwise it plays only once the scene has given both items. Older rooms need it too.
+SKIPPED_CHECKS = ("HC Zeldas Letter", "Song from Impa")
+SKIPPED_FLAG = "HavePlayedEvent.HyruleField_DoorOfTime_SendOff"
 # Flags that do not show that a check is done: ones an item sets wherever it comes from, and the
 # one a Gold Skulltula sets when it is killed. Older rooms still list them.
 OTHER_FLAGS = ("HavePlayedGetEvent.", "IsGet_SmallKey_GerudoFortress.", "IsGoldSkullDead.")
@@ -403,6 +408,8 @@ class OOTRRContext(CommonContext):
             lid = ids.get(n, LOCATION_NAME_TO_ID.get(n))
             f = [x for x in f if not x.startswith(OTHER_FLAGS) and uses[x] == 1]
             k = [x for x in k if uses[x] == 1]
+            if n in SKIPPED_CHECKS:
+                f.append(SKIPPED_FLAG)
             if lid is None:
                 unknown.append(n)
             elif f or k:

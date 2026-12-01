@@ -14,7 +14,7 @@ pub mod trade;
 
 pub use apply::{always_ops, cut_ops, edit_bytes, edit_flow, ops_for, ops_of, ops_with, wrapped_ops};
 pub use data::{Extra, Spec, JSON};
-pub use gate::{bound, fits, open, pouch, MEDIGORON, POUCH_ONLY};
+pub use gate::{bound, fits, open, pouch, MEDIGORON, MEDIGORON_SELLS, MEDIGORON_SOLD, POUCH_ONLY};
 pub use op::{apply as apply_op, How, Once, Op, ITEM};
 pub(crate) use op::progressive_once;
 

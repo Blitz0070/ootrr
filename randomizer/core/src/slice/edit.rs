@@ -88,6 +88,10 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str]) -> Res<Vec<String
             continue;
         };
         let i = d.item(name).ok_or_else(|| E::Msg(format!("{loc} holds {name}, which is not an item")))?;
+        // Another player's item goes to them (crate::ap::checks::given), not into this pouch.
+        if crate::ap::item::foreign_actor(d, name).is_some() {
+            continue;
+        }
         if !given_at_start(i) {
             return Err(E::Msg(format!("{loc} holds {name}, which cannot be given when a new game starts")));
         }
@@ -380,6 +384,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let mut staged: Stage = flow_locations::stage_merged(&mut rf, &d.flow, &flows, &gs, &cow_grants, &placed, &FlowOpts { songs: p.songs != Songs::Off, untested: true, cuts: p.qol.cuts() })?;
     crate::scrubs_b::stage_flow(&mut rf, &scrub_jobs, &mut staged.files)?;
     crate::scrub_prices::stage(&mut rf, &d, seed, p.rewards.scrub_prices, &mut staged.files)?;
+    crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files)?;
     crate::merchant_prices::stage_medigoron(&mut rf, seed, p.rewards.merchant_prices, p.rewards.medigoron, &mut staged.files)?;
     if p.songs != Songs::Off {
         crate::song_lessons::stage_flow(&mut rf, &mut staged.files)?;
@@ -614,8 +619,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::story_skip::stage_late(&mut rf, &mut late, &work, "DisplayShop", |b| {
         let f = b.flows.first_mut().ok_or(crate::error::Error::Format("child tunics: DisplayShop holds no flow"))?;
-        crate::shelf::hook::child_tunics(f).map(|_| ())
+        crate::shelf::hook::child_tunics(f)?;
+        crate::shelf::hook::bomb_bag(f).map(|_| ())
     })?;
+    crate::shelf::text::stage_no_bag(&mut rf, &mut late, &work)?;
     if ts.iter().any(|t| t.name == crate::slice::pickups::JAR_SPOT && t.new_actor != t.old_actor) {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::slice::pickups::JAR_FLOW, crate::slice::pickups::jar_patch)?;
     }
@@ -657,6 +664,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     // Rooms that could lock Link in once their item is shuffled away (crate::dungeon_fixes).
     crate::dungeon_fixes::stage(&mut rf, &mut late, &work)?;
+    // The dungeons start past their story scenes (the new game half is in stages::start_defaults).
+    crate::dungeon_scenes::stage(&mut rf, &mut late, &work)?;
     if p.short {
         crate::short_get::stage(&mut rf, &mut late, &work)?;
     }

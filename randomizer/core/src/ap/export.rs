@@ -671,6 +671,46 @@ mod tests {
         assert!(arr(kf, "flags").iter().all(|f| f.as_str().unwrap().starts_with("Shop_SoldNum.Npc_Kokiri_001_Shop_")));
     }
 
+    /// With Skip Zelda Meeting, a Bow at Zelda's Letter and a Boss Key at Impa's song were never
+    /// sent: a new game gives those checks, so their scene never plays. A check the logic has at
+    /// once, without going anywhere, must be one whose flag the new game sets.
+    #[test]
+    fn every_check_the_logic_has_at_once_is_marked_at_new_game() {
+        use crate::settings::model::{Kind, Value};
+        let d: Data = Data::load().unwrap();
+        let mut cases: Vec<Settings> = ["default", "easy", "keysanity", "full_shuffle", "open_world", "races"].iter().map(|id| preset(id)).collect();
+        let mut base: Settings = Settings::default();
+        base.set("open_forest", Value::s("open")).unwrap();
+        base.set("shuffle_songs", Value::s("anywhere")).unwrap();
+        for x in crate::settings::schema().settings.iter().filter(|x| !x.legacy && x.kind == Kind::Toggle && (x.id.contains("skip") || x.id.contains("open"))) {
+            let mut s: Settings = base.clone();
+            s.set(&x.id, Value::Bool(true)).unwrap();
+            cases.extend(s.finish().ok());
+        }
+        let num = |j: &Json, k: &str| j.get(k).unwrap().as_i64().unwrap();
+        let mut most: usize = 0;
+        for s in cases {
+            let Ok(b) = export(&d, &s, "custom") else { continue };
+            let w: &Json = b.get("world").unwrap();
+            let name = |list: &str, i: i64| arr(w, list)[i as usize].get("name").unwrap().as_str().unwrap().to_string();
+            let root: i64 = num(w, "root");
+            let mut near: BS<i64> = [root].into();
+            near.extend(arr(w, "exits").iter().filter(|e| num(e, "from") == root && e.get("rule") != Some(&Json::Bool(false))).map(|e| num(e, "to")).filter(|r| name("regions", *r) != "Root Exits"));
+            let free: Vec<i64> = arr(&b, "free").iter().map(|r| num(r, "loc")).collect();
+            let at_once: BS<String> = free.iter().filter(|l| near.contains(&num(&arr(w, "locs")[**l as usize], "region"))).map(|l| name("locs", *l)).collect();
+            let p: Plan = crate::slice::support::plan(&s).unwrap();
+            let shuffled: Vec<String> = free.iter().map(|l| name("locs", *l)).collect();
+            let marks = super::super::checks::wanted(&d, shuffled.iter().map(|n| n.as_str())).unwrap();
+            let set: BS<String> = super::super::checks::given(&p, &marks).into_iter().collect();
+            assert_eq!(set, at_once.iter().map(|n| super::super::checks::flag(n)).collect::<BS<String>>(), "{at_once:?}");
+            for n in &at_once {
+                assert!(arr(row(&b, n), "flags").contains(&Json::Str(super::super::checks::flag(n))), "{n}");
+            }
+            most = most.max(at_once.len());
+        }
+        assert_eq!(most, 2, "Zelda's Letter and Impa's song with Skip Zelda Meeting");
+    }
+
     /// Every NPC, song and scene was an own item spot the client could not see.
     #[test]
     fn npc_checks_are_seen_and_hold_other_players_items() {

@@ -985,7 +985,12 @@ fn case_to(k: &Kind, val: u32) -> Option<u16> {
 pub fn hook_sale(b: &mut Bf, entry: &str, id: &str) -> Res<bool> {
     let Some(f) = b.flows.iter_mut().find(|f| f.name == SCRUB_FLOW) else { return Ok(false) };
     let Some(gate) = f.entries.iter().find(|e| e.name == entry).map(|e| e.main) else { return Ok(false) };
-    let Some(sub) = case_to(&f.events[usize::from(gate)].kind, 1) else { return Ok(false) };
+    let Some(mut sub) = case_to(&f.events[usize::from(gate)].kind, 1) else { return Ok(false) };
+    // An upgrade or ammo first asks what the player owns, so follow one answer to its sale call.
+    while let Some(k @ Kind::Switch { .. }) = f.events.get(usize::from(sub)).map(|e| &e.kind) {
+        let Some(next) = case_to(k, 0) else { return Ok(false) };
+        sub = next;
+    }
     let chk: u16 = match &f.events[usize::from(sub)].kind {
         Kind::Sub { next, .. } => *next,
         _ => return Ok(false),

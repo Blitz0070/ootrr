@@ -12,7 +12,8 @@ const HEART: &str = "Enemy_Scrub_Business_Heart_02";
 const HOLDER: &str = "GameDataActor";
 const ASK: &str = "EventQueryIsGameDataBool";
 const SET: &str = "EventTriggerSetGameDataBool";
-const BOUGHT: &str = "ScrubBusiness_BuySuccess";
+/// The flag the one time sale clears when it starts and sets once the player has bought.
+pub(crate) const BOUGHT: &str = "ScrubBusiness_BuySuccess";
 const ARGS: [(&str, &str); 3] = [("ActorName", "SaleActor"), ("Price", "SalePrice"), ("SellerMessageId", "SaleMsg")];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -148,11 +149,22 @@ pub fn add(f: &mut Flow, s: &Sale, label: &str) -> Res<()> {
     let sub: u16 = push(f, Kind::Sub { next: chk, params: Some(Cont { items }), flow: String::new(), entry: POUCH.to_string() })?;
     let gate: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: idx(LEAVE.0)? }, Case { val: 1, ev: sub }], params: Some(flag(&s.flag)) })?;
     f.entries.push(Entry { name: s.entry.clone(), subs: vec![sub], vars: Vec::new(), main: gate, pad });
-    if let Some(fam) = s.family {
-        let name: String = f.events[usize::from(sub)].name.clone();
-        crate::progressive::wrap_sale_as(f, usize::from(sub), &name, "SaleActor", fam, &s.forms)?;
+    let name: String = f.events[usize::from(sub)].name.clone();
+    match s.family {
+        Some(fam) => crate::progressive::wrap_sale_as(f, usize::from(sub), &name, "SaleActor", fam, &s.forms)?,
+        None => {
+            crate::progressive::ammo_sale(f, usize::from(sub), &name, "SaleActor", BOUGHT)?;
+        }
     }
     Ok(())
+}
+
+/// The bag check of the Death Mountain Crater scrub's sale: the shared sale event itself, or after
+/// base() his own row, which passes the item to it. Both base() and the price and text edits need
+/// these as plain calls, so this runs after them. Returns whether a check was added.
+pub fn guard_shared(f: &mut Flow) -> Res<bool> {
+    let sale: bool = crate::progressive::ammo_sale(f, SALE.0, SALE.1, "ActorName", BOUGHT)?;
+    Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT)?)
 }
 
 pub fn edit(f: &mut Flow, sales: &[Sale], label: &str) -> Res<()> {

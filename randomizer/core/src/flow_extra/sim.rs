@@ -851,6 +851,65 @@ mod tests {
         assert_eq!(broken(&b), broken(&a));
     }
 
+    /// The flows of a build with `item` at `loc`.
+    fn placed(r: &P, loc: &str, item: &str) -> HM<String, Flow> {
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let cs: Vec<Choice> = vec![Choice { location: loc.to_string(), item: item.to_string() }];
+        let mut st = crate::flow_locations::stage_merged(&mut rf, &d, &cs, &[], &[], &BM::new(), &FlowOpts { untested: true, ..FlowOpts::default() }).unwrap();
+        crate::scrubs_b::shared_ammo(&mut rf, &mut st.files).unwrap();
+        let mut out: HM<String, Flow> = HM::new();
+        for f in &st.files {
+            let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
+            let name: String = f.path.rsplit('/').next().and_then(|n| n.split('.').next()).unwrap().to_string();
+            out.insert(name, b.flows.remove(0));
+        }
+        out
+    }
+
+    #[test]
+    fn a_sale_of_ammo_gives_ten_rupees_without_the_bag_and_nothing_when_refused() {
+        use crate::progressive::{bags_of, NO_BAG, NO_BAG_EXTRA};
+        // A player bought Bombs from Medigoron without a Bomb Bag and got a usable Bomb slot.
+        let Some(r) = root() else { return };
+        let rupee: &str = "PlayerStatus.CurrentRupee";
+        let start: i64 = 300;
+        let scrub: &str = "Enemy_Scrub_Business_Common";
+        let cases: [(&str, &str, &str, &str, &str, i64); 5] = [
+            (crate::flow_extra::MEDIGORON, "Npc_Goron_Medigoron_Adult", "Talk", "", crate::flow_extra::MEDIGORON_SOLD, 200),
+            ("DMC Deku Scrub", scrub, "Enemy_Scrub_Business_Heart_02", "Obj_Heart_Piece", "DeathMountain_Enemy_Scrub_Business_HeartPiece_01", 100),
+            ("LW Deku Scrub Near Bridge", scrub, "Enemy_Scrub_Business_DekuStickPouch_01", "Item_StickBag_Medium", "LostWood_Enemy_Scrub_Business_DekuStickPouch_01", 40),
+            ("LW Deku Scrub Grotto Front", scrub, "Enemy_Scrub_Business_DekuNutsPouch_01", "Item_NutBag_Medium", "Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01", 40),
+            ("HF Deku Scrub Grotto", scrub, "Enemy_Scrub_Business_Heart", "Obj_Heart_Piece", "HyruleField_Enemy_Scrub_Business_HeartPiece_01", 100),
+        ];
+        for item in ["Item_BombBundle_Small", "TBox_ArrowBundle_Medium", "TBox_DekuSeedBundle"] {
+            for (loc, flow, entry, shown, sold, price) in cases {
+                let fl: HM<String, Flow> = placed(&r, loc, item);
+                for bag in std::iter::once(None).chain(bags_of(item).unwrap().iter().map(Some)) {
+                    let own: Vec<(&str, i64)> = bag.map(|b| vec![(*b, 1)]).unwrap_or_default();
+                    let money: String = start.to_string();
+                    let mut set: Vec<(&str, &str)> = vec![(rupee, &money), (sold, "false"), ("Enemy_Scrub_Business_Secret_Success", "true"), ("IsGet.Item_DekuStick", "true")];
+                    if !shown.is_empty() {
+                        set.push(("Scrub_Business_TempItemName_00", shown));
+                    }
+                    let sc: Scene = scene(flow, entry, &set, &own);
+                    let fins: Vec<Fin> = run(&mut sim(&r, fl.clone()).unwrap(), &sc).unwrap();
+                    let (bought, refused): (Vec<&Fin>, Vec<&Fin>) = fins.iter().filter(|f| f.end == End::Done).partition(|f| f.m.writes.get(sold).map(|s| s.as_str()) == Some("true"));
+                    assert!(!bought.is_empty() && !refused.is_empty(), "{loc} {item} {bag:?}");
+                    let (want, not, extra): (&str, &str, i64) = if bag.is_some() { (item, NO_BAG, 0) } else { (NO_BAG, item, i64::from(NO_BAG_EXTRA)) };
+                    for f in &bought {
+                        assert_eq!((granted(f, want), granted(f, not)), (1, 0), "{loc} {item} {bag:?}");
+                        assert_eq!(f.m.writes.get(rupee), Some(&(start - price + extra).to_string()), "{loc} {item} {bag:?}");
+                    }
+                    for f in &refused {
+                        assert_eq!((granted(f, item), granted(f, NO_BAG)), (0, 0), "{loc} {item} {bag:?}");
+                        assert_eq!(f.m.writes.get(rupee), None, "{loc} {item} {bag:?}: a refused sale changes the rupees");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_chained_medigoron_sells_the_tier_it_shows() {
         // Each tier's copy of the SimpleShop call named the tier as DisplayItemActor only, and

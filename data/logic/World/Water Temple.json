@@ -2,8 +2,12 @@
 # The remake has 4 small keys (Torches, Dragon, Compass Room and Central Bow Target chests)
 # and 4 locked doors, opened in this order: the central pillar door on 1F, the pink pillar
 # door on 2F west (the room that raises the water to 3F), the 3F door to the falling
-# platforms and Dark Link, and the 1F north door to the Boss Key. water_keys(n) keeps one
-# key of slack when keys are shuffled, because the 3F door can take a key on the first visit.
+# platforms and Dark Link, and the 1F north door to the Boss Key. Two of them can take a key
+# out of that order: the 3F door on the first visit, before the water is lowered, and the
+# north door as soon as Link has the Longshot. water_keys(n) is the n-th door of the order
+# (1 to 3). When keys can leave the temple it leaves room for both. Otherwise the north door
+# starts unlocked (water_north_door, the IsChainLockDoorOpen flag of the door) and the exact
+# count holds, as no counted key can be found before the water is lowered.
 [
     {
         "region_name": "Water Temple Lobby",
@@ -58,7 +62,7 @@
             # Push the block, dive, hookshot the dragon's eye.
             "Water Temple Dragon Statue": "Progressive_Strength_Upgrade and can_use(Hookshot)",
             # The locked door at the foot of the central pillar is the only way in.
-            "Water Temple Central Pillar": "water_keys(2)"
+            "Water Temple Central Pillar": "water_keys(1)"
         }
     },
     {
@@ -109,9 +113,12 @@
             # The north room is above the 2F water line.
             "Water Temple Central Bow Target": "can_use(Longshot)",
             # The pink pillar door.
-            "Water Temple High Water Room": "water_keys(3)",
-            # Drop to 1F and swim north to the last locked door.
-            "Water Temple North Basement": "(Small_Key_Water_Temple, 4)"
+            "Water Temple High Water Room": "water_keys(2)",
+            # Drop to 1F, walk the flooded tunnel to the north and surface in its air pocket. The
+            # target above the last locked door is out of reach of the Hookshot.
+            "Water Temple North Basement": "
+                can_use(Longshot) and
+                ((Small_Key_Water_Temple, 4) or water_north_door == 'open')"
         }
     },
     {
@@ -142,7 +149,7 @@
             "Raise Water Level": "can_play(Zeldas_Lullaby)"
         },
         "exits": {
-            "Water Temple Falling Platform Room": "can_play(Zeldas_Lullaby) and water_keys(4)"
+            "Water Temple Falling Platform Room": "can_play(Zeldas_Lullaby) and water_keys(3)"
         }
     },
     {

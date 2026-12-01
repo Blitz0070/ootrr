@@ -1,12 +1,14 @@
 #[cfg(test)]
 mod tests {
     use crate::logic_items::ItemId;
+    use crate::logic_json::Json;
     use crate::search::{explore, Search};
     use crate::settings::{Settings, Value};
     use crate::slice::data::Data;
     use crate::slice::dungeon_items::chest_ok;
     use crate::slice::fill::vanilla_place;
-    use crate::slice::logic::{world, world_with};
+    use crate::slice::generate::{generate_data, settle_keys, GenOpts, Generated};
+    use crate::slice::logic::{spec, world, world_from, world_with};
     use crate::slice::pick::pick;
     use crate::slice::support::{plan, Plan};
     use crate::world::{Placement, World};
@@ -103,23 +105,187 @@ mod tests {
         }
     }
 
-    // The four doors open in a fixed order. The 3F door can be reached on the first visit,
-    // before the water is lowered, so roaming keys carry one key of slack until the last door.
+    // The 3F door can take a key on the first visit and the north door one as soon as Link has
+    // the Longshot. Keys that can leave the temple leave room for both.
     #[test]
-    fn each_water_key_door_costs_its_place_and_one_key_of_slack_when_keys_roam() {
+    fn each_water_key_door_leaves_room_for_both_early_doors_when_keys_roam() {
         let d: Data = Data::load().unwrap();
-        let doors: [(usize, &str); 4] = [
-            (1, "Water Temple Central Pillar"),
-            (2, "Water Temple High Water Room"),
-            (3, "Water Temple Falling Platform Room"),
-            (4, "Water Temple North Basement"),
+        let doors: [(usize, usize, &str); 4] = [
+            (1, 3, "Water Temple Central Pillar"),
+            (2, 4, "Water Temple High Water Room"),
+            (3, 4, "Water Temple Falling Platform Room"),
+            (4, 4, "Water Temple North Basement"),
         ];
-        for (n, at) in doors {
-            let roam: usize = if n == 4 { n } else { n + 1 };
-            assert!(!opens_with(&d, "vanilla", n - 1, at), "vanilla {at} opens with {}", n - 1);
-            assert!(opens_with(&d, "vanilla", n, at), "vanilla {at} stays shut with {n}");
-            assert!(!opens_with(&d, "shuffled", roam - 1, at), "shuffled {at} opens with {}", roam - 1);
-            assert!(opens_with(&d, "shuffled", roam, at), "shuffled {at} stays shut with {roam}");
+        for (own, roam, at) in doors {
+            for (lay, n) in [("vanilla", own), ("shuffled", roam)] {
+                assert!(!opens_with(&d, lay, n - 1, at), "{lay} {at} opens with {}", n - 1);
+                assert!(opens_with(&d, lay, n, at), "{lay} {at} stays shut with {n}");
+            }
+        }
+    }
+
+    // The target above the north door is about 14 m from the platform. The Hookshot reaches 10 m
+    // and the Longshot 20 m. Unlocked, the door costs no key.
+    #[test]
+    fn the_north_door_wants_the_longshot_and_no_key_once_it_is_unlocked() {
+        let d: Data = Data::load().unwrap();
+        for door in ["locked", "open"] {
+            let w: World = world_with(&d, &[("open_door_of_time", "open"), ("water_north_door", door)]).unwrap();
+            let p: Placement = stripped(&w, &d, &["Progressive Hookshot", KEY]);
+            let north = |hooks: usize, keys: usize| -> bool {
+                let more: Vec<&str> = [vec!["Progressive Hookshot"; hooks], vec![KEY; keys]].concat();
+                region(&w, &p, &more, "Water Temple North Basement")
+            };
+            assert!(!north(1, 4), "{door}");
+            assert!(north(2, 4), "{door}");
+            assert_eq!(north(2, 1), door == "open");
+            assert!(!north(2, 0), "{door}");
+        }
+    }
+
+    const PILLAR: u8 = 1;
+    const PINK: u8 = 2;
+    const THIRD: u8 = 4;
+    const NORTH: u8 = 8;
+    /// The Map Chest was taken on the first visit, before the water went down.
+    const MAP: u8 = 16;
+    const DOOR: &str = "Test North Door";
+
+    fn rule(files: &mut [Json], region: &str, part: &str, key: &str, text: &str) {
+        for f in files {
+            let Json::Arr(rs) = f else { continue };
+            for r in rs {
+                let Json::Obj(fields) = r else { continue };
+                if !fields.iter().any(|(k, v)| k == "region_name" && v.as_str() == Some(region)) {
+                    continue;
+                }
+                for (_, v) in fields.iter_mut().filter(|(k, _)| k == part) {
+                    let Json::Obj(rules) = v else { continue };
+                    rules.retain(|(k, _)| k != key);
+                    rules.push((key.to_string(), Json::Str(text.to_string())));
+                    return;
+                }
+            }
+        }
+        panic!("no {part} in {region}");
+    }
+
+    /// The temple with the doors in `open` unlocked and the others shut, whatever keys Link has.
+    /// `low` is false on the first visit, while the water is still at 3F.
+    fn doors(d: &Data, p: &Plan, open: u8, low: bool) -> World {
+        let mut s = spec(d, &p.logic()).unwrap();
+        let on = |b: u8, text: &'static str| if open & b != 0 { text } else { "False" };
+        let f: &mut Vec<Json> = &mut s.regions;
+        if !low {
+            rule(f, "Water Temple Dive", "exits", "Water Temple Lowered Water Levels", "False");
+        }
+        if open & MAP != 0 {
+            rule(f, "Water Temple Dive", "locations", "Water Temple Map Chest", "True");
+        }
+        rule(f, "Water Temple Lowered Water Levels", "exits", "Water Temple Central Pillar", on(PILLAR, "True"));
+        rule(f, "Water Temple Middle Water Level", "exits", "Water Temple High Water Room", on(PINK, "True"));
+        rule(f, "Water Temple High Water Room", "exits", "Water Temple Falling Platform Room", on(THIRD, "can_play(Zeldas_Lullaby)"));
+        for level in ["Water Temple Lowered Water Levels", "Water Temple Middle Water Level"] {
+            rule(f, level, "exits", "Water Temple North Basement", on(NORTH, "can_use(Longshot)"));
+            rule(f, level, "exits", DOOR, "can_use(Longshot)");
+        }
+        f.push(Json::Arr(vec![Json::Obj(vec![("region_name".to_string(), Json::Str(DOOR.to_string()))])]));
+        world_from(s).unwrap()
+    }
+
+    fn placed(d: &Data, w: &World, g: &Generated) -> Placement {
+        let mut p: Placement = vanilla_place(w, d).unwrap();
+        for (loc, item) in &g.seed_file.placements {
+            if let (Some(l), Some(i)) = (w.loc(loc), w.item(item)) {
+                p.put(l, i);
+            }
+        }
+        p
+    }
+
+    fn keys_found(w: &World, p: &Placement, s: &Search) -> u32 {
+        let k: ItemId = w.item(KEY).unwrap();
+        w.real.iter().filter(|l| p.get(**l) == Some(k) && s.loc_access(**l)).count() as u32
+    }
+
+    /// Opens the doors of a seed in every order Link can and returns the orders that leave
+    /// checks out of reach for good.
+    fn locks(d: &Data, s: &Settings, seeds: &[String]) -> Vec<String> {
+        let mut p: Plan = plan(s).unwrap();
+        let w0: World = world_with(d, &p.logic()).unwrap();
+        settle_keys(d, &mut p, &w0);
+        let free: u8 = if p.water_north_open() { NORTH } else { 0 };
+        let worlds: Vec<World> = (0..32).map(|o| doors(d, &p, o, true)).collect();
+        let first: [World; 2] = [doors(d, &p, 0, false), doors(d, &p, MAP, false)];
+        let mut out: Vec<String> = Vec::new();
+        for seed in seeds {
+            let g: Generated = generate_data(d, s, seed, &GenOpts::default()).unwrap();
+            let all: &World = &worlds[15];
+            let ap: Placement = placed(d, all, &g);
+            let full: Search = explore(all, &ap, &[]);
+            let mut todo: Vec<u8> = vec![free];
+            for (w, got) in first.iter().zip([0, MAP]) {
+                let fp: Placement = placed(d, w, &g);
+                let x: Search = explore(w, &fp, &[]);
+                if x.region_reached(w.region("Water Temple Dive").unwrap(), None) && keys_found(w, &fp, &x) > 0 {
+                    todo.push(free | THIRD | got);
+                }
+            }
+            let mut seen = [false; 32];
+            while let Some(open) = todo.pop() {
+                if std::mem::replace(&mut seen[open as usize], true) {
+                    continue;
+                }
+                let w: &World = &worlds[open as usize];
+                let wp: Placement = placed(d, w, &g);
+                let x: Search = explore(w, &wp, &[]);
+                let spent: u32 = (open & 15 & !free).count_ones();
+                let mut moved: bool = false;
+                if keys_found(w, &wp, &x) > spent {
+                    for (b, at) in [
+                        (PILLAR, "Water Temple Lowered Water Levels"),
+                        (PINK, "Water Temple Middle Water Level"),
+                        (THIRD, "Water Temple High Water Room"),
+                        (NORTH, DOOR),
+                    ] {
+                        if open & b == 0 && x.region_reached(w.region(at).unwrap(), None) {
+                            moved = true;
+                            todo.push(open | b);
+                        }
+                    }
+                }
+                let lost = || all.real.iter().filter(|l| full.loc_access(**l) && !x.loc_access(w.loc(&all.locs[**l].name).unwrap())).count();
+                if !moved && lost() > 0 {
+                    out.push(format!("{seed}: doors {open:05b} lose {} checks", lost()));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn no_door_order_locks_a_seed_in_any_key_mode() {
+        let d: Data = Data::load().unwrap();
+        for mode in ["vanilla", "dungeon", "any_dungeon", "keysanity"] {
+            let mut s: Settings = Settings::default();
+            s.set("shuffle_smallkeys", Value::s(mode)).unwrap();
+            let seeds: Vec<String> = (0..4).map(|n| format!("wt {n}")).collect();
+            let bad: Vec<String> = locks(&d, &s, &seeds);
+            assert!(bad.is_empty(), "{mode}: {bad:?}");
+        }
+    }
+
+    // One key before the pillar is enough, so two of the three chests there can be excluded.
+    #[test]
+    fn own_dungeon_keys_fit_with_two_of_the_three_early_chests_excluded() {
+        let d: Data = Data::load().unwrap();
+        let early: [&str; 3] = ["Water Temple Torches Chest", "Water Temple Compass Chest", "Water Temple Dragon Chest"];
+        for left in 0..3 {
+            let gone: Vec<&str> = (0..3).filter(|n| *n != left).map(|n| early[n]).collect();
+            let mut s: Settings = Settings::default();
+            s.set("disabled_locations", Value::set(&gone)).unwrap();
+            let g: Generated = generate_data(&d, &s, "early", &GenOpts::default()).unwrap_or_else(|e| panic!("{gone:?}: {e}"));
+            assert_eq!(g.seed_file.placements.get(early[left]).map(|i| i.as_str()).or(d.vanilla_of(early[left])), Some(KEY));
         }
     }
 

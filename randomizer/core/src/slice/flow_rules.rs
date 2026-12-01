@@ -72,8 +72,9 @@ const BOTTLE_ROUTINES: [&str; 3] = ["Dm_SY_GetInEvent:GetInEventInBottle", "Dm_S
 
 /// Reward events built by their own modules (clones, tiers of a chain, sales with prices).
 /// A sale whose price a module sets on its sale event (crate::scrub_prices, crate::merchant_prices,
-/// crate::scrubs_b): the scrub sales and Medigoron. Their event stays one plain call, so an
-/// upgrade there gets a fixed tier (crate::slice::tier_order) and ammo no bag check.
+/// crate::scrubs_b): the scrub sales and Medigoron. The sale returns whether or not the player
+/// bought, so an upgrade there is wrapped with progressive::wrap_sale_as, and ammo asks for its
+/// bag with progressive::ammo_sale.
 pub fn priced_sale(d: &Data, name: &str) -> bool {
     d.flow.by_name(name).is_some_and(priced_loc)
 }

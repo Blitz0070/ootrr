@@ -139,11 +139,17 @@ fn chest_mode(s: &Settings, bad: &mut Vec<String>) -> Mode {
 }
 
 pub const STRICT_KEYS: [(&str, &str); 3] = [("fire_key_layout", "shuffled"), ("water_key_layout", "shuffled"), ("spirit_key_layout", "shuffled")];
-pub const OWN_STRICT: [(&str, &str); 2] = [("water_key_layout", "shuffled"), ("spirit_key_layout", "shuffled")];
+pub const OWN_STRICT: [(&str, &str); 1] = [("spirit_key_layout", "shuffled")];
 pub const FIRE_LOOP: (&str, &str) = ("fire_loop_door", "open");
 pub const FIRE_LOOP_FLAG: &str = "IsChainLockDoorOpen.4189300454150217955";
 pub const FIRE_SPARE_KEY: &str = "Fire Temple Highest Goron Chest";
-pub const OWN_KEYS: [(&str, &str); 3] = [OWN_STRICT[0], OWN_STRICT[1], FIRE_LOOP];
+/// The north door of the Water Temple (Boss Key side). The flag is the door's, and its two
+/// chains remove themselves when they load with it set (DoorChainLock.root.ainb).
+pub const WATER_NORTH: (&str, &str) = ("water_north_door", "open");
+pub const WATER_NORTH_FLAG: &str = "IsChainLockDoorOpen.8936252369722474095";
+pub const WATER_SPARE_KEY: &str = "Water Temple Central Bow Target Chest";
+pub const WATER_NORTH_NOTE: &str = "The Water Temple north door, which leads to the Boss Key, starts unlocked. It takes the Longshot to reach it.";
+pub const OWN_KEYS: [(&str, &str); 3] = [OWN_STRICT[0], FIRE_LOOP, WATER_NORTH];
 
 impl Plan {
     pub fn keys_roam(&self) -> bool {
@@ -152,6 +158,12 @@ impl Plan {
 
     pub fn fire_loop_open(&self) -> bool {
         self.keys.small == Keep::Dungeon
+    }
+
+    /// With keys that stay in the temple this door starts unlocked, so it can never take one.
+    /// Keys in their vanilla chests stay four, own dungeon keys lose one (start_items::pool).
+    pub fn water_north_open(&self) -> bool {
+        matches!(self.keys.small, Keep::Dungeon | Keep::Vanilla)
     }
 
     pub fn strict_layouts(&self) -> &[(&'static str, &'static str)] {
@@ -174,6 +186,9 @@ impl Plan {
         if self.fire_loop_open() {
             out.push((FIRE_LOOP_FLAG.to_string(), true));
         }
+        if self.water_north_open() {
+            out.push((WATER_NORTH_FLAG.to_string(), true));
+        }
         if self.first_pickups {
             out.extend(crate::first_pickups::start_flags());
         }
@@ -195,6 +210,9 @@ impl Plan {
         out.extend(self.strict_layouts().iter().copied());
         if self.fire_loop_open() {
             out.push(FIRE_LOOP);
+        }
+        if self.water_north_open() {
+            out.push(WATER_NORTH);
         }
         if self.chus {
             out.push((crate::slice::bombchus::LOGIC_KEY, "true"));
@@ -376,10 +394,12 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (world.on(), world.note().unwrap_or_default()),
         (fast, "Chest and item pickup scenes are sped up."),
         (true, crate::fire_gorons::NOTE),
+        (true, crate::dungeon_scenes::NOTE),
         (true, crate::open_world::trade::NOTE),
         (intro, "The new game intro is skipped. The opening movie and the wake up scene are bypassed, and the harmless first-visit scenes of the areas are marked as played."),
         (start.reward != Reward::Off, "You start the game with one random Stone or Medallion."),
         (!start.pouch.is_empty(), "The ticked Kokiri Sword, Deku Shield or Slingshot is added to the pouch when a new game starts. A ticked Big or Biggest Bullet Bag brings the Slingshot with it."),
+        (matches!(keys.small, Keep::Dungeon | Keep::Vanilla), WATER_NORTH_NOTE),
         (keys.small.roams(), "Small keys can be found in other dungeons or outside them. A chest key is counted for the dungeon it belongs to and the chest says which."),
         (gates.forest != Forest::Closed, "Kokiri Forest starts open. The blocker walls are switched off when a new game starts."),
         (gates.zelda, crate::open_world::zelda::SKIP_NOTE),
@@ -493,7 +513,7 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 28);
+        assert_eq!(p.notes.len(), 30);
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::qol::gear_cycle::NOTE), "the gear cycle is always on");
@@ -563,7 +583,7 @@ mod tests {
         assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[("open_kakariko", "open"), ("skip_child_zelda", "true"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n == crate::open_world::zelda::SKIP_NOTE) && !p.notes.iter().any(|n| n == crate::open_world::zelda::GATE_NOTE));
         s.set(crate::open_world::zelda::SKIP, Value::Bool(false)).unwrap();
-        assert_eq!(p.start_flags(), vec![(MIDO_WALL.to_string(), false), (EXIT_WALL.to_string(), false), (FIRE_LOOP_FLAG.to_string(), true)]);
+        assert_eq!(p.start_flags(), vec![(MIDO_WALL.to_string(), false), (EXIT_WALL.to_string(), false), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         s.set("open_kakariko", Value::s("closed")).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert!(!p.gates.kakariko);
@@ -633,10 +653,16 @@ mod tests {
             assert_eq!(p.logic().len(), 5);
             assert!(p.logic().iter().filter(|(k, _)| *k != crate::open_world::EPONA && *k != crate::open_world::trade::LOGIC[0].0).all(|(k, v)| k.ends_with("_key_layout") && *v == "shuffled"));
             assert!(p.notes.iter().any(|n| n.contains("Small keys can be found")));
+            assert!(!p.start_flags().iter().any(|(f, _)| f == WATER_NORTH_FLAG));
+            assert!(!p.notes.iter().any(|n| n == WATER_NORTH_NOTE));
         }
         s.set("shuffle_smallkeys", Value::s("vanilla")).unwrap();
         assert!(plan(&s).unwrap().strict_layouts().is_empty());
         assert!(!plan(&s).unwrap().logic().iter().any(|(k, _)| k.ends_with("_key_layout")));
+        let v: Plan = plan(&s).unwrap();
+        assert!(v.logic().contains(&WATER_NORTH) && !v.logic().contains(&FIRE_LOOP));
+        assert!(v.start_flags().contains(&(WATER_NORTH_FLAG.to_string(), true)));
+        assert!(v.notes.iter().any(|n| n == WATER_NORTH_NOTE));
         s.set("shuffle_smallkeys", Value::s("overworld")).unwrap();
         assert!(plan(&s).is_err());
         s.set("shuffle_smallkeys", Value::s("dungeon")).unwrap();
@@ -652,12 +678,12 @@ mod tests {
         assert!(!plan(&s).unwrap().gates.door);
         s.set("open_door_of_time", Value::Bool(true)).unwrap();
         let p: Plan = plan(&s).unwrap();
-        assert_eq!(p.start_flags(), vec![(DOOR_OPENED.to_string(), true), (FIRE_LOOP_FLAG.to_string(), true)]);
+        assert_eq!(p.start_flags(), vec![(DOOR_OPENED.to_string(), true), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         assert_eq!(p.logic(), [&[("open_door_of_time", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0], ("door_of_time_escape", "moat")]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Door of Time starts open")));
         s.set("open_door_of_time", Value::Bool(false)).unwrap();
         let p: Plan = plan(&s).unwrap();
-        assert_eq!(p.start_flags(), vec![(FIRE_LOOP_FLAG.to_string(), true)]);
+        assert_eq!(p.start_flags(), vec![(FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         assert_eq!(p.logic(), [&OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(!p.notes.iter().any(|n| n.contains("Door of Time starts open")));
     }
@@ -735,10 +761,10 @@ mod tests {
         s.set("open_door_of_time", Value::Bool(false)).unwrap();
         s.set("open_kakariko", Value::s("closed")).unwrap();
         s.set("open_forest", Value::s("closed")).unwrap();
-        assert_eq!(plan(&s).unwrap().start_flags(), vec![(FIRE_LOOP_FLAG.to_string(), true)]);
+        assert_eq!(plan(&s).unwrap().start_flags(), vec![(FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         s.set("open_forest", Value::s("open")).unwrap();
         let p: Plan = plan(&s).unwrap();
-        assert_eq!(p.start_flags().len(), 3);
+        assert_eq!(p.start_flags().len(), 4);
         assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Kokiri Forest starts open")));
     }
@@ -757,7 +783,7 @@ mod tests {
         assert_eq!(p.defaults(), vec![KAKARIKO, (crate::open_world::TIME, "true"), ("open_forest", "open")]);
         assert_eq!(p.logic(), [&[("open_forest", "open")][..], &OWN_KEYS, &[KAKARIKO, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n.contains("Death Mountain starts open") && n.contains("Mask Shop")));
-        assert_eq!(p.start_flags(), vec![(MIDO_WALL.to_string(), false), (EXIT_WALL.to_string(), false), (FIRE_LOOP_FLAG.to_string(), true)]);
+        assert_eq!(p.start_flags(), vec![(MIDO_WALL.to_string(), false), (EXIT_WALL.to_string(), false), (FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)]);
         s.set("open_kakariko", Value::s("closed")).unwrap();
         assert!(!plan(&s).unwrap().gates.kakariko);
     }

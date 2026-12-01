@@ -277,6 +277,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     }
     edits.push(crate::always::exp());
     edits.extend(crate::trap_rooms::edits());
+    edits.extend(crate::dungeon_scenes::edits());
     crate::start_defaults::stage(rf, more, &edits)
 }
 

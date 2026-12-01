@@ -395,7 +395,11 @@ pub fn apply(b: &mut Bf, o: &Op) -> Res<()> {
         How::Query { from, to, params } => query(f, o, from, to, params),
         How::Insert { flag } => insert(f, o, flag),
         How::Rename { old, new } => rename(f, old, new),
-        How::Once(w) => once(f, o, w).map(|_| ()),
+        How::Once(w) => {
+            let grant: usize = usize::from(once(f, o, w)?);
+            let name: String = f.events[grant].name.clone();
+            crate::progressive::ammo_guard(f, grant, &name, "ActorName").map(|_| ())
+        }
         How::Next { old, new } => next(f, o, *old, *new),
         How::Backfill(w) => backfill(f, o, w),
         How::Set { .. } => Ok(()),
