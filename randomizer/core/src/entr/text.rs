@@ -3,7 +3,7 @@ use std::fmt::Write as W;
 use crate::entr::layout::Layout;
 use crate::entr::pools::{Conn, DUNGEONS};
 
-pub const NOTE: &str = "Dungeon entrances are shuffled (coupled, both ways). The eleven dungeon doors lead to other dungeons and each dungeon's way out leads back to the door you came in by. Ganon's Castle, boss rooms, blue warps, warp songs and the Spirit Temple hands stay as they are. Experimental and untested in the game.";
+pub const NOTE: &str = "Dungeon entrances are shuffled (coupled, both ways). The eleven dungeon doors lead to other dungeons and each dungeon's way out leads back to the door you came in by, the blue warps too. Ganon's Castle, boss rooms, warp songs and the Spirit Temple hands stay as they are. Experimental and untested in the game.";
 
 pub fn spoiler(l: &Layout) -> String {
     let mut out: String = String::new();
