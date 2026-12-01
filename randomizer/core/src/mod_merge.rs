@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::TITLE_ID;
+use crate::byml::{Byml, Node};
+use crate::pickup_pack::rows;
 use crate::error::{Error as E, Res};
 use crate::modpack::Host;
 use crate::msbt;
@@ -215,6 +217,36 @@ fn merge_sarc(file: &str, base: &[Entry], layers: &[(String, Vec<Entry>)], log: 
     out
 }
 
+fn rows_of(raw: &[u8]) -> Option<Byml> {
+    let y: Byml = Byml::parse(raw).ok()?;
+    let ok: bool = y.root.as_arr().is_some_and(|rs| rs.iter().all(|r| rows::id(r).is_some()));
+    ok.then_some(y)
+}
+
+fn merge_rows(file: &str, base: &Byml, layers: &[(String, Byml)], log: &mut Vec<String>) -> Vec<Node> {
+    let game: BM<&str, &Node> = base.root.as_arr().unwrap_or(&[]).iter().filter_map(|r| Some((rows::id(r)?, r))).collect();
+    let mut out: BM<Vec<u8>, Node> = game.iter().map(|(k, r)| (k.as_bytes().to_vec(), (*r).clone())).collect();
+    let mut owner: BM<String, String> = BM::new();
+    for (who, y) in layers {
+        for r in y.root.as_arr().unwrap_or(&[]) {
+            let Some(name) = rows::id(r) else {
+                continue;
+            };
+            if game.get(name).is_some_and(|g| *g == r) {
+                continue;
+            }
+            if let Some(prev) = owner.get(name) {
+                if out.get(name.as_bytes()) != Some(r) {
+                    log.push(format!("  {file}: row {name} is changed by both {prev} and {who}, so {who}'s version is used"));
+                }
+            }
+            out.insert(name.as_bytes().to_vec(), r.clone());
+            owner.insert(name.to_string(), who.clone());
+        }
+    }
+    out.into_values().collect()
+}
+
 fn read_raw(rf: &mut Romfs, path: &P) -> Res<Vec<u8>> {
     rf.zs.decompress(&fs::read(path)?)
 }
@@ -263,6 +295,31 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged
         let z: Vec<u8> = fs::read(ours.join(f))?;
         let raw: Vec<u8> = rf.zs.decompress(&z)?;
         if !raw.starts_with(b"SARC") {
+            if let Some(seed_rows) = rows_of(&raw) {
+                let base: Byml = match rf.read_opt(f)? {
+                    Some(z) => rows_of(&rf.zs.decompress(&z)?).ok_or(E::Format("mod merge: the game's actor table is not a row list"))?,
+                    None => Byml { root: Node::Arr(Vec::new()), ..seed_rows.clone() },
+                };
+                let mut layers: Vec<(String, Byml)> = Vec::new();
+                for m in &holders {
+                    match read_raw(&mut rf, &m.dir.join("romfs").join(f)).ok().and_then(|b| rows_of(&b)) {
+                        Some(y) => {
+                            layers.push((short(&m.name).to_string(), y));
+                            per_mod.entry(m.name.clone()).or_default().push(f.clone());
+                        }
+                        None => unread.push(format!("{} ({f})", short(&m.name))),
+                    }
+                }
+                let shape: Byml = seed_rows.clone();
+                layers.push(("the seed".to_string(), seed_rows));
+                let merged: Byml = Byml { root: Node::Arr(merge_rows(f, &base, &layers, &mut log)), ..shape };
+                let out: Vec<u8> = merged.write()?;
+                if out.len() > raw.len() {
+                    grew.push((f.clone(), raw.len(), out.len()));
+                }
+                writes.push((f.clone(), zs::compress_raw(&out, zs::dict_of(&z))?));
+                continue;
+            }
             lost.push(format!("  {f}: the seed's copy is used, so {}'s changes to it are not", holders.iter().map(|m| short(&m.name)).collect::<Vec<_>>().join(", ")));
             continue;
         }
@@ -335,12 +392,16 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged
         if let Some(fs_) = per_mod.get(&m.name) {
             let text: usize = fs_.iter().filter(|f| f.starts_with("Mals/")).count();
             let packs: usize = fs_.iter().filter(|f| f.starts_with("Pack/")).count();
-            let rest: usize = fs_.len() - text - packs;
+            let tables_: usize = fs_.iter().filter(|f| f.starts_with("RSDB/")).count();
+            let rest: usize = fs_.len() - text - packs - tables_;
             if text > 0 {
                 what.push(format!("{text} text archives"));
             }
             if packs > 0 {
                 what.push(format!("{packs} actor packs"));
+            }
+            if tables_ > 0 {
+                what.push(format!("{tables_} actor tables"));
             }
             if rest > 0 {
                 what.push(format!("{rest} other archives"));
