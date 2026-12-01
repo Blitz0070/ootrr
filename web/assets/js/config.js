@@ -9,14 +9,14 @@ import { marked } from "./controls.js";
 const NAME_RE = /^[A-Za-z0-9 _\-!.]{1,64}$/;
 
 export function name_ok(s) {
-  return NAME_RE.test(s) && !s.includes("..") && s.trim() === s;
+  const t = s.replaceAll("<seed>", "seed");
+  return NAME_RE.test(t) && !t.includes("..") && t.trim() === t;
 }
 
 export function gen_missing() {
   const miss = [];
   if (!state.paths.game.trim()) miss.push("the extracted game folder");
   else if (update_needed() && !state.paths.update.trim()) miss.push("the v1.1.1 update folder");
-  if (!state.paths.mod.trim()) miss.push("the mod folder");
   return miss.join(" and ");
 }
 
@@ -53,16 +53,13 @@ const SHUFFLE = (what) => [
 
 const CONFIG = { id: "config", label: "Configuration", heading: "Configuration" };
 const COSMETICS = { id: "cosmetics", label: "Cosmetics", heading: "Configuration" };
+const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 
 export const FIELDS = [
-  { id: "host", page: CONFIG, section: "Where you play", label: "Game", choices: HOSTS,
-    tip: "Lichii and Eden use their load folder. Hookshot, Longshot and NX2navi use the mods folder inside the game folder." },
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
     tip: "The folder with your extracted game files, version 1.1.1 (the game with its 1.1.1 update installed), or the game packed as a .nup or .nx (Package…). Version 1.0.0 is not enough on its own: if a 1.0.0 game is picked, a second field for the 1.1.1 update appears below it. A package holding the base and its update is read as both. Games are only read, never changed. From a package, each file a build needs is unpacked into the app's data folder when it is needed, and all of them are deleted afterwards." },
-  { id: "mod", page: CONFIG, section: "Folders", label: "Mod folder", tip: "The folder your emulator or loader reads mods from. Generate writes the mod here." },
-  { id: "name", page: CONFIG, section: "Folders", label: "Mod name", tip: "The name of the mod's own folder. Use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends." },
-  { id: "delete_others", page: CONFIG, section: "Folders", label: "Delete all other seeds",
-    tip: "After Generate writes this mod, every other seed beside it in the mod folder is deleted: the folders that hold a Spoiler.txt and a romfs folder, which only randomizer seeds have. Other mods are left alone. Seeds built without a spoiler log are not found." },
+  { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
+    tip: "Optional. The folder your other mods are in: Eden's load folder, or the mods folder Hookshot, Longshot or NX2navi read. Each build merges the seed with the mods that are on there, so the files both change (text, actor packs and the size table) hold both sets of changes and model, voice and text mods keep working. The folder is only read. Keep those mods on after the build, and build the seed again if you change them. Experimental, only partly tested in the game." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
     tip: "Type a seed to make the same game again. Left empty, Generate picks a random seed. This box is never filled in for you. The seed that was used is in the spoiler log and on the Seed page." },
   { id: "spoiler_log", page: CONFIG, section: "Seed", label: "Include Spoiler Log",
@@ -261,10 +258,44 @@ export function field_el(f, terms = []) {
       check();
     };
     const from = () => inp.value.trim();
-    const browse = pick_button("Browse", f.id === "game" ? "Browse for the game folder" : "Browse for the mod folder", pick_folder, from, f.id === "game" ? "Pick the game folder" : "Pick the mod folder", set);
-    const pack = f.id === "game" ? pick_button("Package…", "Pick the game as a .nup or .nx file", pick_package, from, "Pick the game .nup or .nx", set) : null;
+    const browse = pick_button(f.id === "game" ? "Browse for Extracted" : "Browse", f.id === "game" ? "Browse for the game folder" : "Browse for the mod folder", pick_folder, from, f.id === "game" ? "Pick the game folder" : "Pick the mod folder", set);
+    const pack = f.id === "game" ? pick_button("Browse for .nup", "Pick the game as a .nup or .nx file", pick_package, from, "Pick the game .nup or .nx", set) : null;
     check();
     return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);
+  }
+  if (f.id === "merge") {
+    const out = h("div", { class: "why err", "aria-live": "polite" });
+    const stat = h("span", { class: "stat", role: "img", hidden: true });
+    const inp = h("input", { type: "text", id: "f_merge", value: p.merge || "", spellcheck: "false", autocomplete: "off", placeholder: "Leave empty to merge with the mods in the mod folder" });
+    const check = async () => {
+      const v = (p.merge || "").trim();
+      out.textContent = "";
+      if (!v) return set_status(stat, "none", "");
+      set_status(stat, "wait", "Checking the folder");
+      try {
+        await get(`/api/fs?path=${q(v)}`);
+        if (v !== (p.merge || "").trim()) return;
+        set_status(stat, "ok", "Folder found");
+      } catch (e) {
+        set_status(stat, "bad", e.message);
+        out.textContent = e.message;
+      }
+    };
+    const later = debounce(check, 350);
+    inp.addEventListener("input", () => {
+      p.merge = inp.value;
+      touch();
+      later();
+    });
+    const set = (v) => {
+      inp.value = v;
+      p.merge = v;
+      touch();
+      check();
+    };
+    const browse = pick_button("Browse", "Browse for the folder your other mods are in", pick_folder, () => inp.value.trim(), "Pick the mods to merge with", set);
+    check();
+    return row(f, terms, h("div", { class: "pathrow" }, inp, browse), [out], stat);
   }
   if (f.id === "name") {
     const out = h("div", { class: "hint", "aria-live": "polite" });
@@ -344,7 +375,7 @@ export function gen_line() {
     line.classList.toggle("ready", !miss);
     line.textContent = miss
       ? `Fill in ${miss}, then use Generate at the top right.`
-      : `Generate, at the top right, writes the mod to ${mod_target()}${state.race_seed ? ", a race seed with no spoiler log, with the race file Seed.ootrr beside it" : state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr beside it" : ""}.`;
+      : `Generate, at the top right, builds the seed and downloads the mod as a zip${state.race_seed ? ", a race seed with no spoiler log, with the race file Seed.ootrr inside" : state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr inside" : ""}.`;
   };
   draw();
   return { el: line, draw };

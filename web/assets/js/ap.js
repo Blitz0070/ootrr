@@ -4,6 +4,7 @@ import { state, color_request } from "./store.js";
 import { effective, match_preset } from "./rules.js";
 import { gen_missing, update_used } from "./config.js";
 import { pick_folder } from "./picker.js";
+import { save_zip, zip_button } from "./download.js";
 import { go } from "./nav.js";
 
 // The Archipelago page, in the order a player goes through it: set up Archipelago, make the
@@ -253,6 +254,11 @@ async function build() {
       if (job.finished) {
         if (job.state !== "done") throw new Error(job.message || "The build failed.");
         ap.phase = "done";
+        try {
+          await save_zip(ap.sum.mod_name);
+        } catch (e) {
+          ap.error = `The mod is built, but its zip could not be downloaded: ${e.message}`;
+        }
         return changed();
       }
       await new Promise((ok) => setTimeout(ok, 400));
@@ -318,7 +324,7 @@ function build_status() {
     job && !job.finished ? h("progress", { max: "100", value: String(job.percent), "aria-label": "Build progress" }) : null,
     ap.phase === "building" && !job ? h("progress", { "aria-label": "Build progress" }) : null,
     job ? steps_view(job) : null,
-    done && ap.target ? h("p", { class: "genline ready" }, `Mod written to ${ap.target}. Start a new save with it.`) : null,
+    done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, "The mod is ready. Its zip downloads on its own; unzip it into your mods folder and start a new save with it."), zip_button(ap.sum ? ap.sum.mod_name : "ootrr", (e) => { ap.error = e.message; changed(); })) : null,
     ap.phase === "failed" && ap.error ? notice("error", ap.error) : null,
     done && job && job.message ? h("details", { class: "fold" }, h("summary", null, "Build report"), h("pre", { class: "report" }, job.message)) : null,
   ];
@@ -338,7 +344,7 @@ function build_section() {
     "div",
     { class: "msec" },
     h("h4", null, "3. Build your mod"),
-    h("p", null, "When the host has generated the room, they send you a file that ends in .apootrr. A room on archipelago.gg also offers it for download. It builds your mod the same way Generate does, into the mod folder on the Configuration page."),
+    h("p", null, "When the host has generated the room, they send you a file that ends in .apootrr. A room on archipelago.gg also offers it for download. It builds your mod the same way Generate does, and downloads it as a zip."),
     miss ? notice("warn", `Fill in ${miss} on the `, h("a", { href: "#/config", onclick: (e) => (e.preventDefault(), go("config")) }, "Configuration"), " page first.") : null,
     state.paths.host === "longshot" ? null : notice("warn", "The Archipelago client can only link to Longshot. Choose Longshot on the Configuration page, or no checks are sent and no items arrive."),
     h("div", { class: "row" }, btn, pick),

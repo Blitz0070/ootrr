@@ -58,6 +58,10 @@ export async function api(method, path, body) {
 }
 
 export const get = (path) => api("GET", path);
+
+export function last_zip() {
+  return null;
+}
 export const post = (path, body) => api("POST", path, body);
 export const q = (v) => encodeURIComponent(v);
 

@@ -948,10 +948,17 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
                 f.unread.join(", ")
             ));
         }
-        if host == Host::Longshot && !f.later.is_empty() {
+    }
+    if host == Host::Longshot {
+        let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
+        rsizetable::enabled_mods(load, "", 0, &mut found);
+        let own: String = mod_name.to_ascii_lowercase();
+        let mut first: Vec<String> = found.into_iter().map(|(n, _)| n.rsplit('/').next().unwrap_or(&n).to_string()).filter(|n| n.to_ascii_lowercase() < own).collect();
+        first.sort();
+        if !first.is_empty() {
             notes.push(format!(
-                "The game uses the size table of the mod whose folder name sorts last, and {} sorts after this one. Rename this mod so it sorts last (for example zz-{mod_name}), or the larger files here may not load.",
-                f.later.join(", ")
+                "Longshot loads a file two mods ship from the mod whose folder name sorts first, and {} sorts before this one. Rename this mod so it sorts first (for example 0_{mod_name}), or that mod's copies replace the seed's files.",
+                first.join(", ")
             ));
         }
     }
@@ -1011,7 +1018,7 @@ mod tests {
         let ours: Rst = Rst::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
-        assert!(b.report.contains("zz-late sorts after this one"), "{}", b.report);
+        assert!(b.report.contains("00-other sorts before this one"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
 

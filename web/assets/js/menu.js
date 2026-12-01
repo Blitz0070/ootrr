@@ -208,7 +208,7 @@ function config_page(id, title, sub) {
       gen_draw = g.draw;
       kids.push(g.el);
     }
-    secs.push(section(label, kids, id === "cosmetics" && label === "Colours"));
+    secs.push(section(label, kids, (id === "cosmetics" && label === "Colours") || label === "Folders" || label === "Mods"));
   }
   const own = id === "cosmetics" ? pages.find((p) => p.id === "cosmetics") : null;
   if (own) secs.push(...settings_secs(own).secs.filter(Boolean));
@@ -295,6 +295,7 @@ function nav_items() {
   }
   if (!out.some((x) => x.id === "cosmetics")) out.push({ heading: "Gameplay", id: "cosmetics", label: "Cosmetics" });
   if (!out.some((x) => x.id === "plando")) out.push({ heading: "Randomizer", id: "plando", label: "Plandomizer" });
+  out.push({ heading: "Mods", id: "mods", label: "Mods" });
   return out;
 }
 
@@ -469,7 +470,7 @@ function draw_top() {
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();
   top.gen.disabled = Boolean(miss) || busy();
-  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : "Generate a seed and write the mod to the mod folder";
+  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : "Generate a seed and download the mod as a zip";
   refresh_str();
   gen_draw();
 }
@@ -480,8 +481,12 @@ export function start_menu() {
   set_pages(pages);
   topbar();
   sidebar();
-  register("config", screen(() => config_page("config", "Configuration", "Where you play, where the mod goes, and the seed")));
+  register("config", screen(() => config_page("config", "Configuration", "Where you play, the game, and the seed")));
   register("cosmetics", screen(() => config_page("cosmetics", "Cosmetics", "Changes the mod you build, never the seed")));
+  register("mods", screen(() => {
+    const [top, grid] = config_page("mods", "Mods", "Merge the seed with the other mods you play with");
+    return [top, h("p", { class: "notice warn mwarn" }, "Experimental. Merging the seed with other mods is new and only partly tested in the game. If a merged seed misbehaves, build it again with no mods folder and report it on the Discord."), grid];
+  }));
   register("seed", screen(() => [head("Seed", state.result ? `Seed ${state.result.seed}` : ""), ...render_seed(show)]));
   register("plando", screen(plando_page));
   register("archipelago", screen(() => [head("Archipelago", "Play your seed in a multiworld with other games"), ...ap_page()]));
