@@ -330,7 +330,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let shops: crate::shops::Opts = crate::shops::plan::read(s, &mut bad);
     let bridge: bool = crate::deku_bridge::mode(s, &mut bad);
     let debug_names: bool = toggle(s, crate::debug_names::SETTING, &mut bad);
-    let silver: bool = crate::slice::silver::mode(s, chests, &mut bad);
+    let silver: bool = crate::slice::silver::mode(s, chests, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
     let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
