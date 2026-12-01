@@ -981,8 +981,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         after.sort();
         if !after.is_empty() {
             notes.push(format!(
-                "Longshot uses the copy from the mod lowest in its list, and new mods join the list by folder name. {} sorts after this one, so its copies may replace the seed's files. Rename this mod so it sorts last (for example zz_{mod_name}), or move it below that mod in Longshot's list.",
-                after.join(", ")
+                "Longshot uses the copy from the mod lowest in its list, and new mods join the list by folder name. These sort after this seed, so their copies may replace the seed's files: {}. Keep the default name ({}), which sorts last, or move the seed to the bottom of Longshot's list.",
+                after.join(", "),
+                crate::mod_out::DEFAULT_NAME
             ));
         }
     }
@@ -1042,7 +1043,8 @@ mod tests {
         let ours: Rst = Rst::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
-        assert!(b.report.contains("00-other sorts before this one"), "{}", b.report);
+        assert!(b.report.contains("sort after this seed, so their copies may replace the seed's files: zz-late."), "{}", b.report);
+        assert!(!b.report.contains("00-other"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
 
