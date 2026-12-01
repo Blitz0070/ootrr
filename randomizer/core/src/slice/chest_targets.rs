@@ -190,7 +190,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
                 Some(a) => crate::ocarina_hold::shown_at(d, loc, a).unwrap_or_else(|| a.clone()),
                 None => given.get(loc).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?,
             };
-            if Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
+            if !crate::flow_extra::cows::is(loc) && Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
                 same += 1;
             } else {
                 flows.push(Choice { location: loc.clone(), item: actor });

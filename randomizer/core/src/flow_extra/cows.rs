@@ -664,4 +664,62 @@ mod tests {
         assert!(b.report.contains("actor classes of their own"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
+
+    const MILK: &str = "Item_Bottle_Milk";
+
+    #[test]
+    fn a_bottle_with_milk_at_each_cow_makes_a_choice() {
+        let d: Data = Data::load().unwrap();
+        for loc in LOCS.iter().chain(OTHER.iter()) {
+            let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse(&format!("{loc}=Bottle with Milk")).unwrap()], ..GenOpts::default() };
+            let g: Generated = generate_data(&d, &with(true), &format!("cow milk {loc}"), &o).unwrap();
+            assert_eq!(g.seed_file.placements.get(*loc).map(|s| s.as_str()), Some("Bottle with Milk"), "{loc}");
+            let (_, _, flows): (Vec<crate::slice::chest_targets::Target>, usize, Vec<crate::flow_locations::Choice>) = crate::slice::chest_targets::targets(&d, &g.seed_file).unwrap();
+            println!("{loc}: choices {}", flows.iter().filter(|c| c.location == *loc).count());
+            assert!(flows.iter().any(|c| c.location == *loc && c.item == MILK), "{loc} has no once gate for its milk");
+            let own: Vec<crate::flow_locations::Choice> = flows.into_iter().filter(|c| c.location == *loc).collect();
+            let (ch, _, _): (Vec<Change>, usize, Vec<String>) = crate::flow_locations::plan(&d.flow, &own,&crate::flow_locations::Opts::default()).unwrap();
+            assert!(ch.iter().any(|c| c.location == *loc && c.role == ROLE && c.new == MILK), "{loc} loses its once gate in the plan");
+        }
+    }
+
+    fn milks(fins: &[Fin]) -> BS<i64> {
+        fins.iter().map(|f| granted(f, MILK)).collect()
+    }
+
+    #[test]
+    fn a_bottle_with_milk_at_a_cow_is_handed_out_once_by_the_gate_apart_from_the_vanilla_milk() {
+        let Some(r) = root() else { return };
+        for loc in LOCS.iter().chain(OTHER.iter()) {
+            let flag: String = flag_of(loc).unwrap();
+            let age: Vec<(&str, &str)> = match *loc {
+                "GV Cow" => vec![(CHILD, "true")],
+                "GF Cow" => vec![(CHILD, "false")],
+                _ => Vec::new(),
+            };
+            let entry: &str = if crate::cow_clone::by_location(loc).is_some() { crate::cow_clone::flow::PUSH } else if *loc == "KF Links House Cow" { "PushToBottleMilk_LinkHouse" } else { "PushToBottleMilk_LinkHouse0" };
+            let mut rf: Romfs = Romfs::open(&r).unwrap();
+            let cs: Vec<crate::flow_locations::Choice> = vec![crate::flow_locations::Choice { location: loc.to_string(), item: MILK.to_string() }];
+            let fl: HM<String, Flow> = crate::flow_extra::sim::edited_many(&mut rf, &cs).unwrap();
+            let mut vanilla_sim: Sim = sim(&r, plain_of(&mut rf, loc)).unwrap();
+            let mut edited_sim: Sim = sim(&r, fl).unwrap();
+            let first: Scene = scene_in(&flow_of(loc), entry, &age);
+            let a: Vec<Fin> = run(&mut vanilla_sim, &first).unwrap();
+            let b: Vec<Fin> = run(&mut edited_sim, &first).unwrap();
+            let with_bottle: usize = b.iter().filter(|f| gave(f, &flag) && called(f, BOTTLE) && granted(f, MILK) == 1).count();
+            let without: usize = b.iter().filter(|f| gave(f, &flag) && !called(f, BOTTLE) && granted(f, MILK) == 1).count();
+            println!("{loc}: gate milk with a bottle path {with_bottle}, without {without}, vanilla milk counts {:?}", milks(&a));
+            assert!(with_bottle > 0 && without > 0, "{loc}");
+            for f in &b {
+                assert_eq!(granted(f, MILK), if gave(f, &flag) { 1 } else { 0 }, "{loc} only the gate grants the milk, the vanilla milk is not counted");
+            }
+            let mut done: Vec<(&str, &str)> = age.clone();
+            done.push((flag.as_str(), "true"));
+            let second: Scene = scene_in(&flow_of(loc), entry, &done);
+            let c: Vec<Fin> = run(&mut vanilla_sim, &second).unwrap();
+            let e: Vec<Fin> = run(&mut edited_sim, &second).unwrap();
+            assert!(e.iter().all(|f| !gave(f, &flag)), "{loc}");
+            assert_eq!(milks(&c), milks(&e), "{loc} the second milking is vanilla");
+        }
+    }
 }
