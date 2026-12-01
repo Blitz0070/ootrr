@@ -38,6 +38,14 @@ pub fn flag_of(name: &str) -> Option<String> {
     })
 }
 
+pub fn once_of(name: &str) -> Option<(String, String)> {
+    let s: Spec = spec(name).ok()?;
+    s.ops.iter().find_map(|o| match &o.how {
+        How::Once(w) => Some((o.file.clone(), w.flag.clone())),
+        _ => None,
+    })
+}
+
 pub fn changes(l: &Loc, item: &str) -> Res<Vec<Change>> {
     let s: Spec = spec(&l.name)?;
     let mut out: Vec<Change> = Vec::new();
@@ -401,6 +409,71 @@ mod tests {
             assert!(talk.iter().any(|f| called(f, "Animal_Cow:CowTalk")), "{}", c.class);
             assert_eq!(broken(&give) + broken(&talk) + broken(&fins), 0, "{}", c.class);
         }
+    }
+
+    fn credit_of(loc: &str) -> crate::debug_names::LocCredit {
+        crate::debug_names::LocCredit { loc: loc.to_string(), item: crate::gift_keys::Item::Small, dungeon: "ShadowTemple" }
+    }
+
+    fn credited(r: &P, locs: &[&str], credit: &str, set: &[(&str, &str)]) -> Vec<Fin> {
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let cs: Vec<crate::flow_locations::Choice> = locs.iter().map(|l| crate::flow_locations::Choice { location: l.to_string(), item: NEW.to_string() }).collect();
+        let mut fl: HM<String, Flow> = crate::flow_extra::sim::edited_many(&mut rf, &cs).unwrap();
+        let c: crate::debug_names::LocCredit = credit_of(credit);
+        for (stem, spot) in crate::debug_names::spots_of(&d, &c).unwrap() {
+            let f: &mut Flow = fl.get_mut(&stem).unwrap();
+            assert!(crate::debug_names::credit_flow(f, &spot, &c).unwrap(), "{credit} has no credit hook");
+        }
+        let entry: &str = if crate::cow_clone::by_location(credit).is_some() { crate::cow_clone::flow::PUSH } else if credit == "KF Links House Cow" { "PushToBottleMilk_LinkHouse" } else { "PushToBottleMilk_LinkHouse0" };
+        let mut s: Sim = sim(r, fl).unwrap();
+        run(&mut s, &scene_in(&flow_of(credit), entry, set)).unwrap()
+    }
+
+    fn keys(f: &Fin) -> i64 {
+        f.m.writes.get("DungeonInfo.ShadowTemple.SmallKeyNum").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)
+    }
+
+    #[test]
+    fn a_dungeon_key_at_a_cow_is_credited_once_with_or_without_a_bottle_and_never_again() {
+        let Some(r) = root() else { return };
+        for loc in LOCS.iter().chain(OTHER.iter()) {
+            let flag: String = flag_of(loc).unwrap();
+            let age: Vec<(&str, &str)> = match *loc {
+                "GV Cow" => vec![(CHILD, "true")],
+                "GF Cow" => vec![(CHILD, "false")],
+                _ => Vec::new(),
+            };
+            let first: Vec<Fin> = credited(&r, &[loc], loc, &age);
+            let mut seen: (usize, usize) = (0, 0);
+            for f in &first {
+                assert_eq!(keys(f), if gave(f, &flag) { 1 } else { 0 }, "{loc} the key is credited exactly when the item is handed out");
+                if gave(f, &flag) {
+                    if called(f, BOTTLE) {
+                        seen.0 += 1;
+                    } else {
+                        seen.1 += 1;
+                    }
+                }
+            }
+            println!("{loc}: credited with a bottle path {}, credited without {}", seen.0, seen.1);
+            assert!(seen.0 > 0 && seen.1 > 0, "{loc} needs a credited path with and one without the milk");
+            let mut done: Vec<(&str, &str)> = age.clone();
+            done.push((flag.as_str(), "true"));
+            for f in &credited(&r, &[loc], loc, &done) {
+                assert_eq!(keys(f), 0, "{loc} the second milking credits nothing");
+            }
+        }
+    }
+
+    #[test]
+    fn a_valley_cow_key_is_not_credited_by_the_fortress_cow() {
+        let Some(r) = root() else { return };
+        for f in &credited(&r, &["GV Cow", "GF Cow"], "GV Cow", &[(CHILD, "false")]) {
+            assert_eq!(keys(f), 0);
+        }
+        let gf: Vec<Fin> = credited(&r, &["GV Cow", "GF Cow"], "GF Cow", &[(CHILD, "true")]);
+        assert!(gf.iter().all(|f| keys(f) == 0));
     }
 
     #[test]

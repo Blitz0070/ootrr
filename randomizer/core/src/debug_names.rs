@@ -5,7 +5,7 @@ use std::path::Path as P;
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
-use crate::dungeon_credit::{action_slot, idx, push, set_bool, talk, HOLDER, SET, TALK, TALKER};
+use crate::dungeon_credit::{action_slot, idx, push, query_slot, set_bool, talk, HOLDER, SET, TALK, TALKER};
 use crate::dungeon_text::{FILE, FILE_ID};
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt};
@@ -1287,12 +1287,97 @@ fn credit_at(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
     Ok(true)
 }
 
-fn credit_hook(b: &mut Bf, event: &str, c: &LocCredit) -> Res<bool> {
+#[derive(Clone, Debug, PartialEq)]
+pub enum Spot {
+    Event(String),
+    Once(String),
+    First(String),
+}
+
+fn credit_first(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
+    let Kind::Sub { next, flow, entry, params } = f.events[at].kind.clone() else {
+        return Err(E::Msg(format!("key credit: {} is not a call, the game files differ", f.events[at].name)));
+    };
+    let flag: Val = params
+        .as_ref()
+        .and_then(|p| p.get("GameDataName"))
+        .cloned()
+        .ok_or_else(|| E::Msg(format!("key credit: {} has no GameDataName to ask before it", f.events[at].name)))?;
+    let w: u16 = idx(at)?;
+    let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, next)?;
+    let copy: u16 = push(f, Kind::Sub { next: first, flow, entry, params })?;
+    let (qa, qi): (u16, u16) = query_slot(f, HOLDER, "EventQueryIsGameDataBool")?;
+    let ask: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), flag)] };
+    let head: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: w }, Case { val: 1, ev: copy }], params: Some(ask) })?;
+    retarget_to(f, w, head);
+    for e in f.entries.iter_mut().filter(|e| e.subs.contains(&w)) {
+        e.subs.push(copy);
+    }
+    Ok(true)
+}
+
+fn once_grant_at(f: &Flow, flag: &str) -> Option<usize> {
+    let want: Val = Val::Str(flag.to_string());
+    let mut found: Vec<usize> = Vec::new();
+    for e in &f.events {
+        let Kind::Switch { params: Some(p), .. } = &e.kind else { continue };
+        if p.get("GameDataName") != Some(&want) {
+            continue;
+        }
+        let Some(set) = case_to(&e.kind, 1) else { continue };
+        let Some(Kind::Action { next, .. }) = f.events.get(usize::from(set)).map(|x| &x.kind) else { continue };
+        if matches!(f.events.get(usize::from(*next)).map(|x| &x.kind), Some(Kind::Sub { .. })) {
+            found.push(usize::from(*next));
+        }
+    }
+    match found.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    }
+}
+
+pub fn credit_flow(f: &mut Flow, spot: &Spot, c: &LocCredit) -> Res<bool> {
+    let at: Option<usize> = match spot {
+        Spot::Event(event) | Spot::First(event) => f.events.iter().position(|e| e.name == *event),
+        Spot::Once(flag) => once_grant_at(f, flag),
+    };
+    match (at, spot) {
+        (Some(at), Spot::First(_)) => credit_first(f, at, c),
+        (Some(at), _) => credit_at(f, at, c),
+        (None, _) => Ok(false),
+    }
+}
+
+fn credit_hook(b: &mut Bf, spot: &Spot, c: &LocCredit) -> Res<bool> {
     for f in b.flows.iter_mut() {
-        let Some(at) = f.events.iter().position(|e| e.name == event) else { continue };
-        return credit_at(f, at, c);
+        if credit_flow(f, spot, c)? {
+            return Ok(true);
+        }
     }
     Ok(false)
+}
+
+pub fn spots_of(d: &Data, c: &LocCredit) -> Res<Vec<(String, Spot)>> {
+    if let Some((file, flag)) = crate::flow_extra::cows::once_of(&c.loc) {
+        return Ok(vec![(file.trim_end_matches(".bfevfl").to_string(), Spot::Once(flag))]);
+    }
+    let l: &crate::flow_locations::Loc = d.flow.by_name(&c.loc).ok_or_else(|| E::Msg(format!("key credit: {} is not a flow location", c.loc)))?;
+    let mut grants: Vec<&crate::flow_locations::Edit> = l.edits.iter().filter(|e| e.role == "grant").collect();
+    if grants.is_empty() {
+        grants = l.edits.iter().filter(|e| e.role == "offer").collect();
+    }
+    if grants.is_empty() {
+        return Err(E::Msg(format!("key credit: {} has no grant to credit its dungeon after", c.loc)));
+    }
+    let once: bool = crate::flow_extra::frogs::is_song(&c.loc);
+    let mut out: Vec<(String, Spot)> = Vec::new();
+    for e in grants {
+        for f in std::iter::once(&e.file).chain(e.also.iter()) {
+            let spot: Spot = if once { Spot::First(e.event.clone()) } else { Spot::Event(e.event.clone()) };
+            out.push((f.trim_end_matches(".bfevfl").to_string(), spot));
+        }
+    }
+    Ok(out)
 }
 
 fn credit_sale(b: &mut Bf, entry: &str, c: &LocCredit) -> Res<bool> {
@@ -1310,33 +1395,23 @@ fn credit_sale(b: &mut Bf, entry: &str, c: &LocCredit) -> Res<bool> {
 /// Credits the dungeon items of NPC, offer and scrub sale locations after their grant. `sales`
 /// maps a menu scrub's one time sale entry (crate::scrubs_b) to its location.
 pub fn stage_credit_flows(rf: &mut Romfs, d: &Data, work: &P, late: &mut Vec<Out>, cs: &[LocCredit], sales: &[(String, String)]) -> Res<()> {
-    let mut by_file: BM<String, Vec<(String, LocCredit)>> = BM::new();
+    let mut by_file: BM<String, Vec<(Spot, LocCredit)>> = BM::new();
     let mut by_sale: Vec<(String, LocCredit)> = Vec::new();
     for c in cs {
         if let Some((entry, _)) = sales.iter().find(|(_, loc)| loc == &c.loc) {
             by_sale.push((entry.clone(), c.clone()));
             continue;
         }
-        let l = d.flow.by_name(&c.loc).ok_or_else(|| E::Msg(format!("key credit: {} is not a flow location", c.loc)))?;
-        let mut grants: Vec<&crate::flow_locations::Edit> = l.edits.iter().filter(|e| e.role == "grant").collect();
-        if grants.is_empty() {
-            grants = l.edits.iter().filter(|e| e.role == "offer").collect();
-        }
-        if grants.is_empty() {
-            return Err(E::Msg(format!("key credit: {} has no grant to credit its dungeon after", c.loc)));
-        }
-        for e in grants {
-            for f in std::iter::once(&e.file).chain(e.also.iter()) {
-                by_file.entry(f.trim_end_matches(".bfevfl").to_string()).or_default().push((e.event.clone(), c.clone()));
-            }
+        for (stem, spot) in spots_of(d, c)? {
+            by_file.entry(stem).or_default().push((spot, c.clone()));
         }
     }
     for (stem, hs) in &by_file {
         let mut miss: Vec<String> = Vec::new();
         stage_late(rf, late, work, stem, |b| {
-            for (ev, c) in hs {
-                if !credit_hook(b, ev, c)? {
-                    miss.push(format!("{} ({ev})", c.loc));
+            for (sp, c) in hs {
+                if !credit_hook(b, sp, c)? {
+                    miss.push(format!("{} ({sp:?})", c.loc));
                 }
             }
             Ok(())
