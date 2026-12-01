@@ -6,6 +6,14 @@ pub mod entries;
 pub mod frogs;
 mod gate;
 pub mod goron_pot;
+#[cfg(test)]
+mod matrix;
+#[cfg(test)]
+mod matrix_known;
+#[cfg(test)]
+mod matrix_left_out;
+#[cfg(test)]
+mod matrix_result;
 mod op;
 pub mod potion;
 pub mod sim;

@@ -6,6 +6,25 @@ use crate::flow_sim::run::{push, Env, Mach, Sim, RK};
 use crate::flow_sim::state::{State, V};
 use crate::flow_sim::vocab::Class;
 
+const CONTENTS: [&str; 12] = [
+    "Item_Bottle_RedPotion",
+    "Item_Bottle_GreenPotion",
+    "Item_Bottle_BluePotion",
+    "Item_Bottle_BlueFire",
+    "Item_Bottle_Fish",
+    "Item_Bottle_Letter",
+    "Item_Bottle_BigPoe",
+    "Item_Bottle_Poe",
+    "Item_Bottle_Bug",
+    "Item_Bottle_Fairy",
+    "Item_Bottle_Milk",
+    "Item_Bottle_HalfMilk",
+];
+
+pub fn pushed(item: &str) -> String {
+    format!("push {item}")
+}
+
 fn not_ready() -> u32 {
     hash_name("NotReady")
 }
@@ -189,6 +208,16 @@ impl Sim {
                     self.grant(m, &a, n, ge);
                 }
                 None => self.note(m, name, "actor is not resolvable"),
+            },
+            "EventTriggerPushToEmptyBottle" if self.opts.bottles => match p.i("Item") {
+                Some(n) => match usize::try_from(n).ok().and_then(|i| CONTENTS.get(i)) {
+                    Some(a) => {
+                        push(m, RK::Ev, format!("{name}: {a} into a bottle"));
+                        self.grant(m, &pushed(a), 1, false);
+                    }
+                    None => self.note(m, name, &format!("bottle content {n} is not known")),
+                },
+                None => self.note(m, name, "content is not resolvable"),
             },
             "EventTriggerIncreaseRupee" => match p.i("Value") {
                 Some(v) => {
