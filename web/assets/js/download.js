@@ -6,7 +6,7 @@ const NAME_RE = /[^A-Za-z0-9 _\-!.]/g;
 
 export function mod_name(name, seed) {
   const s = String(seed || "seed").replace(NAME_RE, "-") || "seed";
-  let out = String(name || "0_OOTRR-<seed>").replaceAll("<seed>", s);
+  let out = String(name || "zz_OOTRR-<seed>").replaceAll("<seed>", s);
   while (out.includes("..")) out = out.replaceAll("..", ".");
   return out.slice(0, 64).trim();
 }

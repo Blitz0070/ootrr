@@ -7,7 +7,6 @@ use crate::TITLE_ID;
 use crate::byml::{Byml, Node};
 use crate::pickup_pack::rows;
 use crate::error::{Error as E, Res};
-use crate::modpack::Host;
 use crate::msbt;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst, TABLE_PATH};
@@ -119,7 +118,7 @@ pub fn eden_off(load: &P) -> BS<String> {
     out
 }
 
-pub fn others(load: &P, own: &str, host: Host) -> Found {
+pub fn others(load: &P, own: &str) -> Found {
     let mut found: Vec<(String, PB)> = Vec::new();
     rsizetable::enabled_mods(load, "", 0, &mut found);
     let off: BS<String> = eden_off(load);
@@ -141,9 +140,6 @@ pub fn others(load: &P, own: &str, host: Host) -> Found {
         f.mods.push(Other { name, dir, files });
     }
     f.mods.sort_by_key(|m| leaf(&m.name).to_ascii_lowercase());
-    if host == Host::Longshot {
-        f.mods.reverse();
-    }
     f
 }
 
@@ -255,8 +251,8 @@ fn short(n: &str) -> &str {
     leaf(n)
 }
 
-pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged> {
-    let found: Found = others(load, own, host);
+pub fn apply(root: &P, romfs: &P, load: &P, own: &str) -> Res<Merged> {
+    let found: Found = others(load, own);
     let old: PB = root.join(OLD_RECORD);
     if old.is_file() {
         fs::remove_file(&old)?;
@@ -427,13 +423,70 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged
     if !unread.is_empty() {
         notes.push(format!("Could not read, so not merged: {}.", unread.join(", ")));
     }
-    notes.push("Keep these mods on, and keep this seed loading after them. If you add, remove, update or turn off a mod, build the seed again.".to_string());
+    notes.push("Keep these mods on, and keep this seed loading last, so its copies of shared files win. If you add, remove, update or turn off a mod, build the seed again.".to_string());
     Ok(Merged { notes, mods: merged })
 }
 
 pub fn title_taken(load: &P, own: &str) -> Res<Vec<String>> {
     let p = crate::title_logo::patch()?;
     let files: Vec<String> = crate::title_logo::touched(&p);
-    let hit: BS<String> = others(load, own, Host::Eden).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
+    let hit: BS<String> = others(load, own).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
     Ok(hit.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: &str, v: i32) -> Node {
+        Node::Map(vec![(rows::ROW_ID.to_string(), Node::Str(id.to_string())), ("V".to_string(), Node::I32(v))])
+    }
+
+    fn table(rs: Vec<Node>) -> Byml {
+        Byml { root: Node::Arr(rs), version: 7, big: false }
+    }
+
+    fn ids(rs: &[Node]) -> Vec<(String, i32)> {
+        rs.iter()
+            .map(|r| {
+                let v: i32 = match r.get("V") {
+                    Some(Node::I32(v)) => *v,
+                    _ => -1,
+                };
+                (rows::id(r).unwrap_or("").to_string(), v)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn actor_tables_keep_every_side_new_and_changed_rows() {
+        let base: Byml = table(vec![row("A", 1), row("B", 1), row("C", 1)]);
+        let m: Byml = table(vec![row("A", 1), row("B", 2), row("C", 1), row("B_Child", 5)]);
+        let seed: Byml = table(vec![row("A", 3), row("B", 1), row("C", 1), row("Obj_New", 9)]);
+        let mut log: Vec<String> = Vec::new();
+        let out: Vec<Node> = merge_rows("t", &base, &[("m".to_string(), m), ("the seed".to_string(), seed)], &mut log);
+        assert_eq!(ids(&out), vec![("A".to_string(), 3), ("B".to_string(), 2), ("B_Child".to_string(), 5), ("C".to_string(), 1), ("Obj_New".to_string(), 9)]);
+        assert!(log.is_empty());
+        assert!(rows::sorted(&table(out)).unwrap_or(false));
+    }
+
+    #[test]
+    fn a_row_two_sides_change_takes_the_later_side_and_is_named() {
+        let base: Byml = table(vec![row("A", 1)]);
+        let a: Byml = table(vec![row("A", 2)]);
+        let b: Byml = table(vec![row("A", 4)]);
+        let mut log: Vec<String> = Vec::new();
+        let out: Vec<Node> = merge_rows("t", &base, &[("a".to_string(), a), ("b".to_string(), b)], &mut log);
+        assert_eq!(ids(&out), vec![("A".to_string(), 4)]);
+        assert_eq!(log.len(), 1);
+        assert!(log[0].contains("row A"));
+    }
+
+    #[test]
+    fn row_tables_are_told_apart_from_other_byml() {
+        let t: Vec<u8> = table(vec![row("A", 1)]).write().unwrap();
+        assert!(rows_of(&t).is_some());
+        let other: Vec<u8> = Byml { root: Node::Arr(vec![Node::I32(1)]), version: 7, big: false }.write().unwrap();
+        assert!(rows_of(&other).is_none());
+    }
 }

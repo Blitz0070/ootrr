@@ -223,7 +223,7 @@ pub fn build(a: &[String]) -> Res<()> {
     for n in cosmetic::apply(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }
-    let merged: ootrr_core::mod_merge::Merged = ootrr_core::mod_merge::apply(&b.root, romfs, P::new(load), name, host)?;
+    let merged: ootrr_core::mod_merge::Merged = ootrr_core::mod_merge::apply(&b.root, romfs, P::new(load), name)?;
     for n in &merged.notes {
         println!("{n}");
     }

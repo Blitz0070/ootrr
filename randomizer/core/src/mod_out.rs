@@ -10,7 +10,7 @@ use crate::rsizetable::crc32;
 use crate::settings::seed::SeedFile;
 
 pub const SEED_TOKEN: &str = "<seed>";
-pub const DEFAULT_NAME: &str = "0_OOTRR-<seed>";
+pub const DEFAULT_NAME: &str = "zz_OOTRR-<seed>";
 pub const MOD_JSON: &str = "mod.json";
 pub const SEED_DETAILS: &str = "OOTRR randomizer seed";
 const NAME_MAX: usize = 64;

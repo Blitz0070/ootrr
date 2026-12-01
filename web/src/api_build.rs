@@ -359,7 +359,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                     built.report.push_str(&format!("{n}\n"));
                 }
                 c.begin("Merge with your other mods");
-                let merged: ootrr_core::mod_merge::Merged = match ootrr_core::mod_merge::apply(&built.root, &romfs, &p.merge, &p.name, p.host) {
+                let merged: ootrr_core::mod_merge::Merged = match ootrr_core::mod_merge::apply(&built.root, &romfs, &p.merge, &p.name) {
                     Ok(m) => m,
                     Err(e) => ootrr_core::mod_merge::Merged { notes: vec![format!("Mod merge failed, so the seed is not merged with your other mods: {e}")], mods: Vec::new() },
                 };
