@@ -237,7 +237,7 @@ fn start_items(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     if c.p.full_wallet {
         crate::start_items::stage::stage_list(rf, more, &crate::full_wallet::start_sets(&c.p.kit))?;
     }
-    crate::start_items::stage::stage(rf, more, &c.p.kit)
+    crate::start_items::stage::stage(rf, more, &crate::giver_test::one(c.seed, &c.p.kit))
 }
 
 fn dpad(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
