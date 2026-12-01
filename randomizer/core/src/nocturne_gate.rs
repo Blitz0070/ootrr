@@ -11,9 +11,9 @@ pub const NOTE: &str = "Nocturne Trigger, Classic: Kakariko burns and Sheik teac
 
 pub fn settings() -> Vec<Setting> {
     vec![Setting::choice(137, SETTING, "goal", "Nocturne Trigger", VANILLA)
-        .tip("What makes Kakariko burn, where Sheik teaches the Nocturne of Shadow to adult Link. Untested in the game.")
-        .opt(VANILLA, "Vanilla", "The Forest, Fire and Water Temples are cleared, as in the remake.")
-        .opt(CLASSIC, "Classic", "Hold the Forest, Fire and Water Medallions, as in the original game.")]
+        .tip("What makes Kakariko burn and Sheik teach the Nocturne of Shadow. Untested in game.")
+        .opt(VANILLA, "Vanilla", "Clear the Forest, Fire and Water Temples.")
+        .opt(CLASSIC, "Classic", "Hold the Forest, Fire and Water Medallions.")]
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> bool {

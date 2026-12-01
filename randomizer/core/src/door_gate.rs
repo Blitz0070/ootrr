@@ -173,18 +173,18 @@ pub fn settings() -> Vec<Setting> {
     vec![
         Setting::choice(109, SETTING, "world", "Door of Time", VANILLA)
             .tip("What it takes to open the Door of Time. With a Closed choice, play the Song of Time at the altar in the Temple of Time once the requirement is met.")
-            .opt(VANILLA, "Closed - Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly, as in the remake.")
+            .opt(VANILLA, "Closed - Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly.")
             .opt(STONES, "Closed - Classic", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too.")
             .opt(SONG_ONLY, "Closed - Song Only", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly.")
             .opt(OPEN, "Open", "The Door of Time is open from the start."),
         Setting::choice(133, ESCAPE, "world", "Zelda's Escape", MOAT_CHOICE)
-            .tip("With the Door of Time Open or Closed - Song Only: what it takes for Zelda's escape, which leads to the Ocarina of Time in the castle moat and the Song of Time.")
-            .opt(VANILLA, "Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly, as in the remake.")
-            .opt(STONES, "Classic", "Hold all three Spiritual Stones, as in the original game.")
-            .opt(MOAT_CHOICE, "Not Required", "Zelda's escape never plays. The Ocarina of Time waits in the castle moat from the start, with the Song of Time after it.")
+            .tip("When Zelda escapes and drops the Ocarina of Time in the moat. Used with Door of Time set to Open or Song Only.")
+            .opt(VANILLA, "Vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly.")
+            .opt(STONES, "Classic", "Hold all three Spiritual Stones.")
+            .opt(MOAT_CHOICE, "Not Required", "Zelda never escapes. The Ocarina of Time is in the moat from the start.")
             .dep(SETTING, crate::settings::model::Cond::In(vec![Value::s(OPEN), Value::s(SONG_ONLY)])),
         Setting::toggle(134, SONG, "world", "Additionally requires Song of Time", true)
-            .tip("On, the Song of Time must be played at the altar once the requirement is met. Off, the door opens by itself as soon as the requirement is met.")
+            .tip("On, play the Song of Time at the altar to open the door. Off, it opens by itself once you meet the requirement.")
             .when_not(SETTING, OPEN)
             .when_not(SETTING, SONG_ONLY),
     ]

@@ -88,7 +88,7 @@ const fn gray_slider(label: &'static str, min: i64, max: i64, at: i64, tip: &'st
 const NO_LOGIC: View = View {
     id: "logic_rules",
     label: "No Logic",
-    tip: "Item placement is completely random without any verification for obtainability. MAY BE IMPOSSIBLE TO BEAT.",
+    tip: "Items are placed with no logic check. The seed may be impossible to beat.",
     kind: Kind::Check,
     opts: &[yes("Off", "glitchless"), broken("On", "no_logic")],
 };
@@ -96,7 +96,7 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Choose which age Link will start as.\n\nStarting as adult means you start with the Master Sword in your inventory.\nThe child option is forcefully set if it would conflict with other options.",
+    tip: "Start as child or adult. Adult starts with the Master Sword.\n\nSome settings force child.",
     kind: Kind::Pick,
     opts: &[yes("Child", "child"), broken("Adult", "adult"), broken("Random", "random")],
 };
@@ -104,7 +104,7 @@ const STARTING_AGE: View = View {
 const BIG_POE: View = View {
     id: "big_poe_one",
     label: "Big Poe Target Count",
-    tip: "The Poe collector will give a reward for turning in this many Big Poes.",
+    tip: "How many Big Poes the Poe collector wants.",
     kind: Kind::Steps(1, 5),
     opts: &[yes("1", "true"), yes("5", "false")],
 };
@@ -112,7 +112,7 @@ const BIG_POE: View = View {
 const PLANT_BEANS: View = View {
     id: "plant_beans",
     label: "Skip Planting Beans",
-    tip: "Beans will be planted once you find beans.\nIf bean souls are shuffled, you must still find the soul.",
+    tip: "Every bean patch starts planted, so the adult bean platforms are there from the start. The Magic Bean is taken out of the item pool.",
     kind: Kind::Check,
     opts: &[yes("Off", "false"), yes("On", "true")],
 };
@@ -120,7 +120,7 @@ const PLANT_BEANS: View = View {
 const EPONA: View = View {
     id: "skip_epona_race",
     label: "Skip Epona Race",
-    tip: "Epona can be summoned with Epona's Song without needing to race Ingo.",
+    tip: "Epona's Song is enough to call Epona. No race against Ingo.",
     kind: Kind::Check,
     opts: &[yes("Don't Skip", "false"), yes("Skip", "true")],
 };
@@ -146,7 +146,7 @@ const RAINBOW_BRIDGE: View = View {
 const GANON_BK: View = View {
     id: "shuffle_ganon_bosskey",
     label: "Ganon's Boss Key",
-    tip: "Vanilla - Ganon's Boss Key will appear in the vanilla location.\n\nOwn dungeon - Ganon's Boss Key can appear anywhere inside Ganon's Castle.\n\nStart with - Places Ganon's Boss Key in your starting inventory.\n\nAny dungeon - Ganon's Boss Key can only appear inside of any dungeon.\n\nOverworld - Ganon's Boss Key can only appear outside of dungeons.\n\nAnywhere - Ganon's Boss Key can appear anywhere in the world.\n\nTrigger - These settings put the boss key on a trigger, granting the key once the requirements are met:\n- Stones: Obtain the specified amount of Spiritual Stones.\n- Medallions: Obtain the specified amount of medallions.\n- Dungeon rewards: Obtain the specified total sum of Spiritual Stones or medallions.\n- Dungeons: Complete the specified amount of dungeons. Dungeons are considered complete after stepping into the blue warp after the boss.\n- Tokens: Obtain the specified amount of Skulltula tokens.\n- Triforce Pieces: Obtain the specified amount of Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives Ganon's Boss Key in the Light Arrows Cutscene, which plays once you hold the set number of Stones and Medallions together. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.\n\nLACS - Medallions - Zelda gives Ganon's Boss Key in the Light Arrows Cutscene, which plays once you hold the set number of Medallions. The Light Arrows are shuffled into the item pool. Experimental, untested in the game.\n\nSame Region - Ganon's Boss Key can only appear in Ganon's Castle or a nearby area.",
+    tip: "Where Ganon's Boss Key is.\n\nVanilla - Its usual spot.\n\nOwn dungeon - Anywhere in Ganon's Castle.\n\nStart with - You start with it.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nTrigger - Given once you have the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.\n\nLACS - Dungeon Rewards - Zelda gives it in the Light Arrows Cutscene once you hold the set number of Stones and Medallions. Untested in game.\n\nLACS - Medallions - The same, counting only Medallions. Untested in game.\n\nSame Region - In Ganon's Castle or an area near it.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -170,9 +170,7 @@ const GANON_BK: View = View {
 const FOREST: View = View {
     id: "open_forest",
     label: "Kokiri Forest",
-    tip: "Whether the way out of the forest and into the Deku Tree is blocked.\n\nOpen - Nothing blocks the forest or the Deku Tree.\n\nClosed - The forest and the Deku Tree stay closed until the story opens them.
-
-Skip Zelda Meeting needs Open: with it on, Closed is locked out.",
+    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.",
     kind: Kind::Pick,
     // Skip Zelda Meeting needs the forest open (settings/list.rs), so the closed choice locks out.
     opts: &[yes("Open", "open"), needs("Closed", "closed", "!skip_child_zelda")],
@@ -181,7 +179,7 @@ Skip Zelda Meeting needs Open: with it on, Closed is locked out.",
 const GV_BRIDGE: View = View {
     id: "gerudo_bridge_open",
     label: "Gerudo Valley Bridge",
-    tip: "Vanilla - The bridge in Gerudo Valley is broken until the carpenters are rescued.\n\nRepaired - The broken bridge in Gerudo Valley is repaired from the start, so adult Link can cross without Epona or the Longshot. The carpenters in the Thieves' Hideout are not rescued, so the guards, the rescue and the Gerudo Membership Card stay as they are. Experimental, untested in the game.",
+    tip: "Vanilla - The Gerudo Valley bridge is broken until the carpenters are rescued.\n\nRepaired - The bridge is fixed from the start. Untested in game.",
     kind: Kind::Pick,
     opts: &[yes("Vanilla", "false"), yes("Repaired", "true")],
 };
@@ -189,7 +187,7 @@ const GV_BRIDGE: View = View {
 const DOOR_OF_TIME: View = View {
     id: "door_of_time_condition",
     label: "Door of Time",
-    tip: "What it takes to open the Door of Time. With a Closed choice, walk up to the altar in the Temple of Time and play the Song of Time once the requirement is met.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly (the remake's own rule).\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - No other requirement: just the Song of Time and an Ocarina. Zelda's Escape then sets what the Ocarina of Time in the castle moat waits for.\n\nOpen - The Door of Time is already open. Zelda's Escape then sets what the Ocarina of Time in the castle moat waits for.",
+    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.",
     kind: Kind::Pick,
     opts: &[
         yes("Closed - Vanilla", "vanilla"),
@@ -202,7 +200,7 @@ const DOOR_OF_TIME: View = View {
 const ZORAS_FOUNTAIN: View = View {
     id: "zora_fountain",
     label: "Zora's Fountain",
-    tip: "Closed - King Zora obstructs the way to Zora's Fountain. Ruto's Letter must be shown as child Link in order to move him in both time periods.\n\nClosed as child - Ruto's Letter is only required to move King Zora as child Link. Zora's Fountain starts open as adult.\n\nOpen - King Zora has already mweeped out of the way in both time periods. Ruto's Letter is removed from the item pool.",
+    tip: "Closed - Show Ruto's Letter to King Zora as a child to move him.\n\nClosed as child - Only the child needs the letter. As an adult he has already moved.\n\nOpen - King Zora has already moved. Ruto's Letter is taken out of the item pool.",
     kind: Kind::Pick,
     opts: &[yes("Closed", "closed"), broken("Closed as child", "adult"), yes("Open", "open")],
 };
@@ -210,7 +208,7 @@ const ZORAS_FOUNTAIN: View = View {
 const JABU: View = View {
     id: "jabu_open",
     label: "Jabu-Jabu",
-    tip: "Closed - A fish is required to open Jabu-Jabu's mouth.\n\nOpen - Jabu-Jabu's mouth opens without the need for a fish.",
+    tip: "Closed - Jabu-Jabu needs a fish.\n\nOpen - Jabu-Jabu's mouth is already open.",
     kind: Kind::Pick,
     opts: &[yes("Closed", "false"), yes("Open", "true")],
 };
@@ -218,7 +216,7 @@ const JABU: View = View {
 const CARPENTERS: View = View {
     id: "gerudo_fortress",
     label: "Fortress Carpenters",
-    tip: "Sets the state of the carpenters captured by Gerudo in Gerudo Fortress, and with it the number of guards that spawn.\n\nNormal - All 4 carpenters are required to be saved.\n\nFast - Tested in game. Three carpenters start free. The guard gives the Membership Card check when the last carpenter is rescued: the card itself, or a random item when Shuffle Gerudo Membership Card is on.\n\nOpen - Tested in game. Start with the Gerudo Membership Card and the bridge built. The Membership Card check is still in the game and randomized. It triggers when you interact with your first jail cell.\n\nOnly \"Normal\" is compatible with Gerudo Fortress Keyrings.",
+    tip: "How many carpenters you rescue in Gerudo Fortress.\n\nNormal - All four.\n\nFast - Just one. The last rescue gives the Membership Card check.\n\nOpen - None. You start with the Membership Card, and its check is at the first jail cell.\n\nGerudo Fortress Keyrings need Normal.",
     kind: Kind::Pick,
     opts: &[
         yes("Normal", "normal"),
@@ -230,7 +228,7 @@ const CARPENTERS: View = View {
 const TRIALS: View = View {
     id: "skip_ganon_trials",
     label: "Ganon's Trials",
-    tip: "Sets the number of Ganon's Trials required to dispel the barrier.\n\nSkip - No Trials are required and the barrier is already dispelled.\n\nSet Number - Select a number of trials from the slider below. Clearing that many of the six trials, any of them, dispels the barrier.",
+    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.",
     kind: Kind::Pick,
     opts: &[yes("Skip", "true"), yes("Set Number", "false")],
 };
@@ -238,7 +236,7 @@ const TRIALS: View = View {
 const TRIAL_COUNT: View = View {
     id: "trials",
     label: "Ganon's Trials Count",
-    tip: "Set the number of trials required to enter Ganon's Tower. Any of the six trials count.",
+    tip: "How many of Ganon's six trials you need to clear.",
     kind: Kind::Number(0, 6, true),
     opts: &[],
 };
@@ -246,20 +244,20 @@ const TRIAL_COUNT: View = View {
 const DUNGEON_ENTRANCES: View = View {
     id: "shuffle_entrances",
     label: "Shuffle Dungeon Entrances",
-    tip: "Shuffle the pool of dungeon entrances, including Bottom of the Well, Ice Cavern and Gerudo Training Ground.\n\nShuffling Ganon's Castle can be enabled separately.\n\nAdditionally, the entrances of Deku Tree, Fire Temple, Bottom of the Well and Gerudo Training Ground are opened for both child and adult.\n\n- Deku Tree will be open for adult after Mido has seen child Link with a sword and a shield.\n- Bottom of the Well will be open for adult after playing Song of Storms to the Windmill guy as child.\n- Gerudo Training Ground will be open for child after adult has paid to open the gate once.",
+    tip: "Shuffle the dungeon entrances, including Bottom of the Well, Ice Cavern and Gerudo Training Ground. Ganon's Castle has its own option. Some dungeons also open to both ages.",
     kind: Kind::Pick,
     opts: &[yes("Off", "off"), yes("On", "dungeons"), missing("On + Ganon")],
 };
 
-const WIN_CONDITION_TIP: &str = "Defeat Ganon - Defeat Ganon to complete the game.\n\nAnywhere - Collect the Triforce to complete the game. It can appear anywhere in the world.\n\nTrigger - These settings put the completing the game on a trigger, playing the credits when the requirements are met:\n- Stones: Obtain the specified amount of Spiritual Stones.\n- Medallions: Obtain the specified amount of medallions.\n- Dungeon rewards: Obtain the specified total sum of Spiritual Stones or medallions.\n- Dungeons: Complete the specified amount of dungeons. Dungeons are considered complete after stepping into the blue warp after the boss.\n- Tokens: Obtain the specified amount of Skulltula tokens.\n- Triforce Pieces: Obtain the specified amount of Triforce Pieces.";
+const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
 
-const RAINBOW_BRIDGE_TIP: &str = "Alters the requirements to open the bridge to Ganon's Castle.\n\nVanilla - Obtain the Shadow Medallion, Spirit Medallion and Light Arrows.\n\nAlways open - No requirements.\n\nStones - Obtain the specified amount of Spiritual Stones.\n\nMedallions - Obtain the specified amount of medallions.\n\nDungeon rewards - Obtain the specified total sum of Spiritual Stones or medallions.\n\nDungeons - Complete the specified amount of dungeons. Dungeons are considered complete after stepping into the blue warp after the boss.\n\nTokens - Obtain the specified amount of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
 
 
 const MAPS: View = View {
     id: "shuffle_mapcompass",
     label: "Maps/Compasses",
-    tip: "Start with - You will start with Maps & Compasses from all dungeons.\n\nVanilla - Maps & Compasses will appear in their vanilla locations.\n\nOwn dungeon - Maps & Compasses can only appear in their respective dungeon.\n\nAny dungeon - Maps & Compasses can only appear inside of any dungeon.\n\nOverworld - Maps & Compasses can only appear outside of dungeons.\n\nAnywhere - Maps & Compasses can appear anywhere in the world.\n\nSame Region - Maps & Compasses can only appear in their dungeon or a nearby area.",
+    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nSame Region - In their dungeon or a nearby area.",
     kind: Kind::Pick,
     opts: &[
         yes("Start With", "startwith"),
@@ -275,7 +273,7 @@ const MAPS: View = View {
 const SMALL_KEYS: View = View {
     id: "shuffle_smallkeys",
     label: "Small Key Shuffle",
-    tip: "Start with - You will start with all Small Keys from all dungeons.\n\nVanilla - Small Keys will appear in their vanilla locations. You start with 3 keys in Spirit Temple MQ because the vanilla key layout is not beatable in logic.\n\nOwn dungeon - Small Keys can only appear in their respective dungeon. If Fire Temple is not a Master Quest dungeon, the door to the Boss Key chest will be unlocked.\n\nAny dungeon - Small Keys can only appear inside of any dungeon.\n\nOverworld - Small Keys can only appear outside of dungeons.\n\nAnywhere - Small Keys can appear anywhere in the world.",
+    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nKeys found outside their own dungeon are coloured by dungeon.",
     kind: Kind::Pick,
     opts: &[
         missing("Start With"),
@@ -290,7 +288,7 @@ const SMALL_KEYS: View = View {
 const BOSS_KEYS: View = View {
     id: "shuffle_bosskeys",
     label: "Boss Key Shuffle",
-    tip: "Start with - You will start with Boss Keys from all dungeons.\n\nVanilla - Boss Keys will appear in their vanilla locations.\n\nOwn dungeon - Boss Keys can only appear in their respective dungeon.\n\nAny dungeon - Boss Keys can only appear inside of any dungeon.\n\nOverworld - Boss Keys can only appear outside of dungeons.\n\nAnywhere - Boss Keys can appear anywhere in the world.\n\nSame Region - Boss Keys can only appear in their dungeon or a nearby area.",
+    tip: "Start with - You start with all of them.\n\nVanilla - Their usual spots.\n\nOwn dungeon - Inside their own dungeon.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.\n\nSame Region - In their dungeon or a nearby area.",
     kind: Kind::Pick,
     opts: &[
         yes("Start With", "remove"),
@@ -306,7 +304,7 @@ const BOSS_KEYS: View = View {
 const DUNGEON_REWARDS: View = View {
     id: "shuffle_dungeon_rewards",
     label: "Dungeon Rewards",
-    tip: "Where the Spiritual Stones and Medallions can be found.\n\nVanilla - Rewards are not shuffled. Each boss and Rauru give their usual Stone or Medallion.\n\nEnd of dungeons - The Stones and Medallions are shuffled only among themselves: each boss and Rauru give one random Stone or Medallion.\n\nAnywhere - The Stones and Medallions can appear anywhere, and the bosses and Rauru can give any item.",
+    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.",
     kind: Kind::Pick,
     opts: &[yes("Vanilla", "vanilla"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
 };
@@ -314,7 +312,7 @@ const DUNGEON_REWARDS: View = View {
 const GERUDO_KEYS: View = View {
     id: "shuffle_hideoutkeys",
     label: "Gerudo Fortress Keys",
-    tip: "Vanilla - Thieves' Hideout Keys will appear in their vanilla locations.\n\nAny dungeon - Thieves' Hideout Keys can only appear inside of any dungeon.\n\nOverworld - Thieves' Hideout Keys can only appear outside of dungeons.\n\nAnywhere - Thieves' Hideout Keys can appear anywhere in the world.",
+    tip: "Vanilla - Their usual spots.\n\nAny dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
     kind: Kind::Pick,
     opts: &[yes("Vanilla", "vanilla"), broken("Any Dungeon", "any_dungeon"), broken("Overworld", "overworld"), broken("Anywhere", "keysanity")],
 };
@@ -360,11 +358,11 @@ const LOGIC: PortSection = port(
                     Entry::View(&STARTING_AGE),
                     gray_check(
                         "Blue Fire Arrows",
-                        "Ice Arrows act like Blue Fire, making them able to melt red ice. Item placement logic will respect this option, so it might be required to use this to progress.",
+                        "Ice Arrows melt red ice like Blue Fire. The logic may expect it.",
                     ),
                     gray_check(
                         "Sunlight Arrows",
-                        "Light Arrows can be used to light up the sun switches instead of using the Mirror Shield. Item placement logic will respect this option, so it might be required to use this to progress.",
+                        "Light Arrows can light sun switches in place of the Mirror Shield. The logic may expect it.",
                     ),
                     Entry::Plain(crate::full_wallet::SETTING),
                     Entry::View(&PLANT_BEANS),
@@ -384,7 +382,7 @@ const WIN_CONDITION: PortSection = port(
                         0,
                         100,
                         0,
-                        "The number of Triforce pieces that will be placed in the world. Set to 0 to disable Triforce Hunt.\n\nTriforce Pieces can be used as a requirement for the Rainbow Bridge, Ganon's Boss Key, Ganon's Soul, or the win condition. Keep in mind seed generation can fail if more pieces are placed than there are junk items in the item pool.",
+                        "How many Triforce Pieces are placed. 0 turns Triforce Hunt off.",
                     ),
                     Entry::Hidden("triforce_hunt"),
                     Entry::Hidden("triforce_count_per_world"),
@@ -393,7 +391,7 @@ const WIN_CONDITION: PortSection = port(
                         "Triforce Hunt Pieces Location",
                         &["Any Dungeon", "Overworld", "Anywhere"],
                         2,
-                        "Any dungeon - Triforce pieces can only appear inside of any dungeon.\n\nOverworld - Triforce pieces can only appear outside of dungeons.\n\nAnywhere - Triforce pieces can appear anywhere in the world.",
+                        "Any dungeon - Inside any dungeon.\n\nOverworld - Outside dungeons.\n\nAnywhere - Anywhere.",
                     ),
                     Entry::View(&GANON_BK),
                     Entry::Plain("lacs_rewards"),
@@ -407,13 +405,13 @@ const WIN_CONDITION: PortSection = port(
                         "GBK Reward Options",
                         &["Standard Reward", "Greg as Reward", "Greg as Wildcard"],
                         0,
-                        "Standard Rewards - Greg does not change logic, Greg does not help obtain GBK, max number of rewards on slider does not change.\n\nGreg as Reward - Greg does change logic (can be part of expected path for obtaining GBK), Greg helps obtain GBK, max number of rewards on slider increases by 1 to account for Greg.\n\nGreg as Wildcard - Greg does not change logic, Greg helps obtain GBK, max number of rewards on slider does not change.",
+                        "Standard Reward - Greg doesn't count.\n\nGreg as Reward - Greg counts as one more reward, and the logic may expect him.\n\nGreg as Wildcard - Greg counts, but the logic never expects him.",
                     ),
                     gray_pick(
                         "Ganon's Soul",
                         &["Start With", "Any Dungeon", "Overworld", "Anywhere", "Trigger-Stones", "Trigger-Medallions", "Trigger-Rewards", "Trigger-Dungeons", "Trigger-Tokens", "Trigger-Triforce Pieces"],
                         0,
-                        "",
+                        "Where Ganon's Soul is. Ganon won't appear until you have it.",
                     ),
                     gray_pick(
                         "Win Condition",
@@ -441,10 +439,10 @@ const AREA_ACCESS: PortSection = port(
                         "Sleeping Waterfall",
                         &["Closed", "Open"],
                         0,
-                        "Closed - Sleeping Waterfall obstructs the entrance to Zora's Domain. Zelda's Lullaby must be played in order to open it (but only once; then it stays open in both time periods).\n\nOpen - Sleeping Waterfall is always open. Link may always enter Zora's Domain.",
+                        "Closed - Play Zelda's Lullaby once to open Zora's Domain.\n\nOpen - Always open.",
                     ),
                     Entry::View(&JABU),
-                    gray_check("Lock Overworld Doors", "Add locks to all wooden overworld doors, requiring specific small keys to open them"),
+                    gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
                     Entry::View(&CARPENTERS),
                     Entry::View(&GV_BRIDGE),
                     Entry::View(&RAINBOW_BRIDGE),
@@ -471,7 +469,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                         "Shuffle Boss Souls",
                         &["Off", "On"],
                         0,
-                        "Shuffles 8 boss souls (one for each blue warp dungeon). A boss will not appear until you collect its respective soul.",
+                        "Each boss stays away until you find its soul.",
                     ),
                 ],
             ),
@@ -481,7 +479,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
                     "Keyrings",
                     &["Off", "Random", "Count", "Selection"],
                     0,
-                    "Keyrings will replace all small keys from a particular dungeon with a single keyring that awards all keys for its associated dungeon.\n\nOff - No dungeons will have their keys replaced with keyrings.\n\nRandom - A random amount of dungeons will have their keys replaced with keyrings.\n\nCount - A specified amount of randomly selected dungeons will have their keys replaced with keyrings.\n\nSelection - Hand select which dungeons will have their keys replaced with keyrings\n(can also be left as random, in which case each one will have a 50% chance of being a keyring).\n\nSelecting keyring for dungeons will have no effect if Small Keys are set to Start With or Vanilla.\n\nThe maximum amount of Keyrings that can be selected by Random or Count is 8, plus one if Gerudo Fortress Carpenters is set to Normal and Gerudo Fortress Keys is set to anything other than Vanilla, plus one if Shuffle Chest Minigame is on.",
+                    "A keyring gives all of a dungeon's small keys at once.\n\nOff - No keyrings.\n\nRandom - A random number of dungeons.\n\nCount - The set number of dungeons.\n\nSelection - Pick the dungeons.\n\nNo effect with Small Keys set to Start With or Vanilla.",
                 )],
             ),
         ];
@@ -489,7 +487,7 @@ const DUNGEONS_TAB: &[PortSection] = &[
 const FREESTANDING: View = View {
     id: "shuffle_freestanding_items",
     label: "Freestanding Items",
-    tip: "Which items lying on the ground are shuffled. Pieces of Heart on the ground are always shuffled.\n\nOff - Only Pieces of Heart are shuffled.\n\nDungeons - Every freestanding item inside dungeons is shuffled.\n\nOverworld - Every freestanding item outside dungeons is shuffled.\n\nEverywhere - Every freestanding item is shuffled, including the ones only the remake has.",
+    tip: "Items lying on the ground. Pieces of Heart are always shuffled.\n\nOff - Only Pieces of Heart.\n\nDungeons - Inside dungeons.\n\nOverworld - Outside dungeons.\n\nEverywhere - All of them.",
     kind: Kind::Pick,
     opts: &[yes("Off", "off"), broken("Dungeons", "dungeons"), broken("Overworld", "overworld"), yes("Everywhere", "all")],
 };
@@ -497,7 +495,7 @@ const FREESTANDING: View = View {
 const SKULLTULAS: View = View {
     id: "shuffle_skulltulas",
     label: "Gold Skulltulas",
-    tip: "Whether Gold Skulltulas drop random items, and their tokens join the item pool.\n\nOff - Every Gold Skulltula drops its token.\n\nDungeons - Gold Skulltulas inside dungeons drop random items.\n\nOverworld - Gold Skulltulas outside dungeons drop random items.\n\nEverywhere - Every Gold Skulltula drops a random item. The ones whose spot is still unsure only drop minor items such as rupees and hearts.",
+    tip: "Off - Gold Skulltulas drop their tokens.\n\nDungeons - Gold Skulltulas in dungeons drop random items.\n\nOverworld - Gold Skulltulas outside dungeons drop random items.\n\nEverywhere - Every Gold Skulltula drops a random item.",
     kind: Kind::Pick,
     opts: &[yes("Off", "off"), missing("Dungeons"), missing("Overworld"), yes("Everywhere", "matched")],
 };
@@ -505,7 +503,7 @@ const SKULLTULAS: View = View {
 const COWS: View = View {
     id: "shuffle_cows",
     label: "Shuffle Cows",
-    tip: "Each cow gives one extra shuffled item the first time its milk scene starts, with or without a bottle. The milk stays vanilla and stays repeatable.\n\nCovers all eight cows: Link's House, Gerudo Valley, Gerudo Fortress, the Death Mountain Trail and Hyrule Field grottos, behind Impa's house, and the two Lon Lon Ranch stable cows.",
+    tip: "Each of the eight cows gives a random item the first time you talk to it. Milk works as usual.",
     kind: Kind::Check,
     opts: &[yes("Off", "false"), yes("On", "true")],
 };
@@ -513,11 +511,7 @@ const COWS: View = View {
 const SCRUBS: View = View {
     id: "shuffle_scrubs_a",
     label: "Shuffle Scrubs",
-    tip: "Off - Only the Hyrule Field grotto scrub (Piece of Heart) is shuffled.
-
-One-Time Sales - Also the three scrubs that sell something once: the Death Mountain Crater scrub (Piece of Heart) and the two Lost Woods scrubs that sell the Deku Stick and Deku Nut upgrades. Prices stay the same, and the sale text still names the original item.
-
-All - Also the two scrubs that sell ammo again and again (Lost Woods grotto Deku Seeds, Jabu Jabu's Belly Deku Nuts) become one-time sales of a random item.",
+    tip: "Off - Only the Hyrule Field grotto scrub.\n\nOne-Time Sales - Also the Death Mountain Crater scrub and the two Lost Woods upgrade scrubs.\n\nAll - Also the two ammo scrubs. Not built yet.",
     kind: Kind::Pick,
     opts: &[yes("Off", "false"), yes("One-Time Sales", "true"), missing("All")],
 };
@@ -525,7 +519,7 @@ All - Also the two scrubs that sell ammo again and again (Lost Woods grotto Deku
 const SCRUB_PRICES: View = View {
     id: "scrub_prices",
     label: "Scrubs Prices",
-    tip: "Vanilla - The same price as the item it replaced.\nCheap Balanced - Prices will range between 0 to 95 rupees, favoring lower numbers.\nBalanced - Prices will range between 0 to 300 rupees, favoring lower numbers.\nFixed - A fixed number.\nRange - A random point between specific ranges.\nSet By Wallet - Set weights that decide the choice of each wallet, and get a random price in that range if that wallet is chosen.\n\nThe scrub always says the price it really takes. It calls its item a Mystery Item unless Scrub Hint Text (Hints page) is on.\n\nNot working yet:\n- Balanced, Range and Set By Wallet are not built.\n- Prices stop at 99, so the starting wallet can always pay.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -540,7 +534,7 @@ const SCRUB_PRICES: View = View {
 const SCRUB_FIXED: View = View {
     id: "scrub_price_fixed",
     label: "Scrubs Fixed Price",
-    tip: "The price of every shuffled scrub when Scrubs Prices is Fixed.",
+    tip: "What every shuffled scrub costs when Scrubs Prices is Fixed.",
     kind: Kind::Number(0, 99, true),
     opts: &[],
 };
@@ -548,7 +542,7 @@ const SCRUB_FIXED: View = View {
 const MERCHANT_PRICES: View = View {
     id: "merchant_prices",
     label: "Merchant Prices",
-    tip: "Vanilla - The merchant's usual price.\nCheap Balanced - Prices will range between 0 to 95 rupees, favoring lower numbers.\nBalanced - Prices will range between 0 to 300 rupees, favoring lower numbers.\nFixed - A fixed number.\nRange - A random point between specific ranges.\nSet By Wallet - Set weights that decide the choice of each wallet, and get a random price in that range if that wallet is chosen.\n\nOnly shuffled merchants change price (see Shuffle Merchants): Medigoron, and the Bean Merchant. Medigoron shows and takes the new price. The Bean Merchant normally costs 60 once Skip Planting Beans is on.\n\nNot working yet:\n- Balanced, Range and Set By Wallet are not built.\n- Prices stop at 99, so the starting wallet can always pay.",
+    tip: "Vanilla - The usual price.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -563,7 +557,7 @@ const MERCHANT_PRICES: View = View {
 const MERCHANT_FIXED: View = View {
     id: "merchant_price_fixed",
     label: "Merchant Fixed Price",
-    tip: "The price of every shuffled merchant when Merchant Prices is Fixed.",
+    tip: "What every shuffled merchant charges when Merchant Prices is Fixed.",
     kind: Kind::Number(0, 99, true),
     opts: &[],
 };
@@ -571,19 +565,7 @@ const MERCHANT_FIXED: View = View {
 const FAIRY_PRICES: View = View {
     id: "fairy_prices",
     label: "Great Fairy Prices",
-    tip: "Vanilla - The fairy's usual offering: 25, 50, 100, 200, 300 or 500 rupees.
-Cheap Balanced - Prices will range between 0 to 95 rupees, favoring lower numbers.
-Balanced - Prices will range between 0 to 300 rupees, favoring lower numbers.
-Fixed - A fixed number.
-Range - A random point between specific ranges.
-Set By Wallet - Set weights that decide the choice of each wallet, and get a random price in that range if that wallet is chosen.
-
-Every Great Fairy asks the new price, and her offering line names it.
-
-Not working yet:
-- Balanced, Range and Set By Wallet are not built.
-- Prices stop at 99, so the starting wallet can always pay.
-- Untested in the game.",
+    tip: "What Great Fairies ask for.\n\nVanilla - Their usual offering.\n\nCheap Balanced - 0 to 95 rupees.\n\nFixed - The price set below.\n\nBalanced, Range and Set By Wallet aren't built yet. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
@@ -598,7 +580,7 @@ Not working yet:
 const FAIRY_FIXED: View = View {
     id: "fairy_price_fixed",
     label: "Great Fairy Fixed Price",
-    tip: "The offering every Great Fairy asks when Great Fairy Prices is Fixed.",
+    tip: "What every Great Fairy asks when Great Fairy Prices is Fixed.",
     kind: Kind::Number(0, 99, true),
     opts: &[],
 };
@@ -606,7 +588,7 @@ const FAIRY_FIXED: View = View {
 const MERCHANTS: View = View {
     id: "shuffle_merchants",
     label: "Shuffle Merchants",
-    tip: "This setting governs if the Bean Salesman, Medigoron, Granny and the Carpet Salesman sell a random item.\n\nBean Merchant Only - Only the Bean Salesman will have a check.\n\nAll But Beans - Medigoron, Granny and the Carpet Salesman will have checks.\n\nAll - Apply both effects.\n\nNot working yet:\n- Granny and the Carpet Salesman are not built, so All But Beans and All only shuffle Medigoron.\n- The Bean Salesman can only be shuffled while Skip Planting Beans is on (Logic / Goal page). Until then, Bean Merchant Only and All are grayed out.",
+    tip: "Which merchants sell a random item.\n\nBean Merchant Only - The Bean Salesman.\n\nAll But Beans - Medigoron. Granny and the Carpet Salesman aren't built yet.\n\nAll - Both.\n\nThe Bean Salesman needs Skip Planting Beans on.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -619,7 +601,7 @@ const MERCHANTS: View = View {
 const SHOPSANITY: View = View {
     id: "shuffle_shops",
     label: "Shopsanity",
-    tip: "Off - All shop items will be the same as vanilla.\n\n0 Items - Vanilla shop items will be shuffled among different shops.\n\n1-4 Items - Vanilla shop items will be shuffled among different shops, and each shop will contain 1-4 non-vanilla shop items (special deals).\n\nRandom - Vanilla shop items will be shuffled among different shops, and each shop will contain a random number (0-4) of non-vanilla shop items. The Kokiri Shop always gets at least one.\n\nA special deal sells its item once. It can hold anything that cannot be held twice, upgrades at the tier you must already have reached, and songs when songs are shuffled anywhere. Ammo, refills and hearts only go to the two Bazaars, the two Potion Shops and the Bombchu Shop, where one purchase closes the slot.\n\nA Goron or Zora Tunic moved out of its own shop costs a random price in the Shopsanity Prices range, and a child can buy tunics in every shop.\n\nNot working yet:\n- The Happy Mask Shop gets no special deals.\n- Untested in the game except one Kokiri Shop deal.",
+    tip: "Off - Shops sell their usual items.\n\n0 Items - Shop items are shuffled between shops.\n\n1-4 Items - Also 1 to 4 special deals per shop.\n\nRandom - Also 0 to 4 special deals per shop.\n\nA special deal sells a random item once. Untested in game.",
     kind: Kind::Pick,
     opts: &[
         yes("Off", "off"),
@@ -635,7 +617,7 @@ const SHOPSANITY: View = View {
 const SHOPSANITY_PRICES: View = View {
     id: "shopsanity_prices",
     label: "Shopsanity Prices",
-    tip: "The price range of the non-vanilla shop items. Prices lean to the middle of the range, in steps of 5 rupees, and vanilla shop items keep their own price.\n\nAffordable - Every item costs 10 rupees.\n\nCheap - 0 to 95 rupees, no wallet upgrade needed.\n\nAdult Wallet - 10 to 500 rupees. Items above 200 need the Adult's Wallet in logic.\n\nGiant's Wallet - 10 to 995 rupees. Items above 500 need the Giant's Wallet in logic.\n\nThe remake's wallets hold 200, 500 and 1000 rupees, and there is no Tycoon's Wallet. Kokiri Shop items never cost more than 200, so the Kokiri Sword and other early items stay in reach.",
+    tip: "What special deals cost.\n\nAffordable - 10 rupees each.\n\nCheap - Up to 95 rupees.\n\nAdult Wallet - Up to 500 rupees.\n\nGiant's Wallet - Up to 995 rupees.",
     kind: Kind::Pick,
     opts: &[yes("Affordable", "affordable"), yes("Cheap", "cheap"), yes("Adult Wallet", "adult"), yes("Giant's Wallet", "giant")],
 };
