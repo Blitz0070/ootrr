@@ -5,6 +5,10 @@ python tools/nightly_post.py notes <version> <since> <download_url> <out.md>
 
 python tools/nightly_post.py discord <version> <since> <download_url> <out.json>
     A Discord webhook body with the same commit list, cut to fit an embed.
+
+python tools/nightly_post.py links <version> <out.md>
+    The links line at the top of a stable release's notes: the web version and
+    direct downloads of the v<version> files.
 """
 
 import json
@@ -47,12 +51,32 @@ def compare_url(since: str) -> str:
     return f"https://github.com/{repo}/commits/{head[:12]}"
 
 
+def links(version: str, tag: str, nightly: bool) -> str:
+    """The line of links at the top of the notes: the web version that matches
+    the release (the Pages site root for main, its nightly/ folder for nightly)
+    and direct downloads of the release's files."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "ootrando/ootrr")
+    owner, name = repo.split("/", 1)
+    web = f"https://{owner.lower()}.github.io/{name}/" + ("nightly/" if nightly else "")
+    dl = f"https://github.com/{repo}/releases/download/{tag}/OOTRR-{version}"
+    return " · ".join([
+        f"**[Open the web version]({web})**",
+        f"**[Download for Windows]({dl}-windows-x64-setup.exe)**",
+        f"[Windows portable]({dl}-windows-x64-portable.zip)",
+        f"[macOS]({dl}-macos-universal.pkg)",
+        f"[Linux deb]({dl}-linux-amd64.deb)",
+        f"[Linux tar.gz]({dl}-linux-x86_64.tar.gz)",
+    ])
+
+
 def notes(version: str, since: str, url: str) -> str:
     head = git("rev-parse", "HEAD").strip()
     repo = os.environ.get("GITHUB_REPOSITORY", "ootrando/ootrr")
     c = changes(since)
     heading = "Changes since the last nightly" if is_ancestor(since) else f"Latest {len(c)} changes"
     return "\n".join([
+        links(version, os.environ.get("RELEASE_TAG", "nightly-build"), nightly=True),
+        "",
         f"Nightly build {version} of OOTRR, built from [{head[:10]}](https://github.com/{repo}/commit/{head}) on the nightly branch. "
         f"Its source is on the [nightly-builds/{version}](https://github.com/{repo}/tree/nightly-builds/{version}) branch.",
         "",
@@ -106,6 +130,10 @@ def discord(version: str, since: str, url: str) -> dict:
 
 
 def main() -> None:
+    if len(sys.argv) == 4 and sys.argv[1] == "links":
+        with open(sys.argv[3], "w", encoding="utf-8", newline="\n") as f:
+            f.write(links(sys.argv[2], f"v{sys.argv[2]}", nightly=False) + "\n")
+        return
     if len(sys.argv) != 6 or sys.argv[1] not in ("notes", "discord"):
         sys.exit(__doc__)
     kind, version, since, url, out = sys.argv[1:]
