@@ -6,8 +6,6 @@ use crate::romfs::Romfs;
 use crate::staging::Out;
 use crate::start_state::{query_slot, slot};
 
-pub const SETTING: &str = "ganon_door_check";
-pub const NUM: u16 = 215;
 pub const FLOW: &str = "Common_Dungeon_OpenShutterMove";
 pub const ENTRY: &str = "UnlockGanonBossRoomMoveTo0";
 pub const MSG: &str = "EventFlowMsg/NaviHint.msbt";
@@ -17,8 +15,6 @@ const LABEL: &str = "OOTRR_GanonDoor_";
 const NONE: u16 = 0xFFFF;
 const VOICE: &str = "{3.0:0f0100}{4.0:0800526573706f6e736500}";
 const INTRO: &str = "Link, I don't think you're equipped for this fight yet.";
-
-pub const NOTE: &str = "Ganon's door check: the boss door to Ganondorf's room only opens once Link holds the Light Arrows, a Bow and Magic, the Longshot unless the tower escape is skipped, and the Master Sword when it is shuffled. Otherwise Navi stops him and names what is missing. Untested in game.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Need {
