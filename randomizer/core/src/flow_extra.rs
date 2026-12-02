@@ -16,6 +16,7 @@ mod matrix_left_out;
 mod matrix_result;
 mod op;
 pub mod potion;
+pub mod potion_line;
 pub mod sim;
 pub mod sun;
 pub mod trade;

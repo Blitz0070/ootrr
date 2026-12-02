@@ -100,6 +100,7 @@ mod tests {
     const EMPTY: &str = "EventQueryIsAnyBottleEmpty";
     const BOTTLE_SUB: &str = "Dm_SY_GetInEvent:GetInEventInEquipedBottle";
     const WAIT: &str = "RestrictedDoor_Market_12";
+    const ASK: &str = crate::flow_extra::potion_line::LABEL;
 
     fn root() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -157,7 +158,7 @@ mod tests {
         for f in &none {
             assert_eq!(granted(f, NEW) + granted(f, "Item_Bottle"), 0);
             assert!(!sets(f, STARTED));
-            assert!(talks(f, WAIT));
+            assert!(talks(f, ASK) && !talks(f, WAIT));
         }
         assert_eq!(broken(&none), 0);
         let (_, mut c) = sims(&r, BOTTLE);
@@ -167,13 +168,22 @@ mod tests {
         for f in &have {
             assert!(granted(f, NEW) <= 1 && granted(f, "Item_Bottle") == 0);
             assert_eq!(granted(f, NEW) == 1, sets(f, STARTED));
-            assert!(!talks(f, WAIT));
+            assert!(!talks(f, WAIT) && !talks(f, ASK));
         }
         assert_eq!(broken(&have), broken(&van));
         let (_, mut d) = sims(&r, BOTTLE);
         answer(&mut d, Some(true));
         let again: Vec<Fin> = run(&mut d, &scene(TALK, &[(STARTED, "true")])).unwrap();
         assert!(again.iter().all(|f| granted(f, NEW) == 0));
+        for t in ["true", "false"] {
+            let door: Scene = scene("CheckRestrictedDoor", &[(STARTED, t), (CLEARED, t)]);
+            let (mut x, mut y) = sims(&r, BOTTLE);
+            let said = |v: &[Fin]| v.iter().filter(|f| talks(f, WAIT)).count();
+            let (p, q): (Vec<Fin>, Vec<Fin>) = (run(&mut x, &door).unwrap(), run(&mut y, &door).unwrap());
+            assert!(said(&p) > 0, "{t}");
+            assert_eq!(said(&p), said(&q), "{t}");
+            assert!(q.iter().all(|f| !talks(f, ASK)), "{t}");
+        }
     }
 
     #[test]
@@ -211,7 +221,7 @@ mod tests {
             assert!(!d.loose.iter().any(|o| o.file == l.edits[0].file && o.index == ev), "{n}");
         }
         let kinds: Vec<&str> = x.by_name(BOTTLE).unwrap().ops.iter().map(|o| o.kind()).collect();
-        assert_eq!(kinds, vec!["query", "retarget"]);
+        assert_eq!(kinds, vec!["query", "retarget", "set", "next"]);
         let kinds: Vec<&str> = x.by_name(POTION).unwrap().ops.iter().map(|o| o.kind()).collect();
         assert_eq!(kinds, vec!["swap_sub"]);
     }
