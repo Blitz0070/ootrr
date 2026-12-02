@@ -993,7 +993,7 @@ mod tests {
     fn the_waterfall_setting_is_a_numbered_choice_with_plain_tips() {
         let d: &crate::settings::Setting = crate::settings::schema().get(WATERFALL).unwrap();
         assert_eq!(WATERFALL, "sleeping_waterfall");
-        assert_eq!(d.num, 212);
+        assert_eq!(d.num, 215);
         assert_eq!(d.kind, crate::settings::Kind::Choice);
         assert_eq!(d.group, "world");
         assert_eq!(d.label, "Sleeping Waterfall");
