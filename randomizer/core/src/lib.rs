@@ -79,6 +79,7 @@ pub mod race;
 pub mod progressive;
 pub mod no_bag_view;
 pub mod required;
+pub mod arrow_gimmicks;
 pub mod bomb_lift;
 pub mod bomb_pickup;
 pub mod fairy_prices;

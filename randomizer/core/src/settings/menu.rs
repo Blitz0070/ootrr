@@ -356,14 +356,8 @@ const LOGIC: PortSection = port(
                 &[
                     Entry::View(&NO_LOGIC),
                     Entry::View(&STARTING_AGE),
-                    gray_check(
-                        "Blue Fire Arrows",
-                        "Ice Arrows melt red ice like Blue Fire. The logic may expect it.",
-                    ),
-                    gray_check(
-                        "Sunlight Arrows",
-                        "Light Arrows can light sun switches in place of the Mirror Shield. The logic may expect it.",
-                    ),
+                    Entry::Plain(crate::arrow_gimmicks::BLUE),
+                    Entry::Plain(crate::arrow_gimmicks::SUN),
                     Entry::Plain(crate::full_wallet::SETTING),
                     Entry::View(&PLANT_BEANS),
                     Entry::View(&EPONA),

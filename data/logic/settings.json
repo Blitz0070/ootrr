@@ -233,6 +233,7 @@
   "skipped_trials": {"Forest": false, "Fire": false, "Water": false, "Shadow": false, "Spirit": false, "Light": false},
   "spirit_key_layout": "vanilla",
   "starting_age": "child",
+  "sunlight_arrows": false,
   "time_always_passes": true,
   "triforce_goal_per_world": 20,
   "warp_songs": false,
