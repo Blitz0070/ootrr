@@ -48,7 +48,7 @@ The files are not code-signed yet, so Windows and macOS warn you the first time.
 ## Troubleshooting
 
 - **"the game folder has no ..."**: the game is not version 1.1.1. Use a copy with the 1.1.1 update applied.
-- **Text shows "MsgNotFound", or a model mod stops working**: another mod replaced a file the seed changes. Pick your mods folder on the Mods page and build the seed again, and keep the seed loading first (its folder, `0_OOTRR-<seed>`, sorts first).
+- **Text shows "MsgNotFound", or a model mod stops working**: another mod replaced a file the seed changes. Pick your mods folder on the Mods page and build the seed again, and keep the seed loading last (its folder, `zz_OOTRR-<seed>`, sorts last; in Longshot, keep it the lowest mod in the list).
 
 Anything else: ask on the [Discord](https://discord.gg/jJ5V3NA2GM).
 

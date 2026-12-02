@@ -20,12 +20,23 @@ pub struct Rule {
     pub weak: bool,
 }
 
+/// The saved rows that show the target was taken. A shuffled breakable gives its item through
+/// the pickup its gold twin reveals, so that row is watched. Its own row still counts, for the
+/// breakables that have no twin.
+pub fn keys_of(t: &Target) -> Vec<u64> {
+    let mut v: Vec<u64> = t.keys.clone();
+    if ootrr_core::pot_slice::Kind::of(&t.kind).is_some() {
+        v.extend(t.keys.iter().map(|k| ootrr_core::pot_slice::twin::pick_hash(*k)));
+    }
+    v
+}
+
 pub fn rule_of(t: &Target) -> Rule {
     Rule {
         how: t.how,
         flags: t.flags.iter().filter(|f| cond::eq_of(f).is_none()).map(|f| murmur3_32(f.as_bytes(), 0)).collect(),
         eqs: t.flags.iter().filter_map(|f| cond::eq_of(f)).collect(),
-        keys: t.keys.clone(),
+        keys: keys_of(t),
         weak: t.weak,
     }
 }

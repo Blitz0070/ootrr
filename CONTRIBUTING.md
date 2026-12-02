@@ -17,9 +17,9 @@ cargo build --release
 cargo test --workspace
 ```
 
-`cargo test` builds with the `test` profile: our code at opt level 1 and the dependencies at opt level 3, so the slow seed and game file tests run several times faster than plain debug and the build stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
+`cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
 
-Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
+Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`, `story_chest_upgrades`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
 
 A test that loops over many independent cases (every catalog pack, every combination) runs on one thread. Split it with the `parts!` macro from `lib.rs`: write a function that takes a part number and checks only the cases whose index matches, and let `parts!` make one test per part.
 
@@ -39,6 +39,9 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 - `tools/audit.py`: the check that no game data slipped into the repo. Run it before a release.
 - `tools/repath_patch.py`: rewrites a patch made before the move to `randomizer/` and `web/` so it applies to the new paths (`python tools/repath_patch.py old.patch new.patch`). Hunks for the old `data/logic/World/Overworld.json` need moving by hand into its area file.
 - `packaging/`: installers
+- `site/`: the browser build of the app (see `site/README.md`)
+- `archipelago/`: the Archipelago world and client (see `archipelago/README.md`)
+- `tutorial/`: the player tutorial
 
 ## Adding a feature
 
@@ -48,7 +51,7 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 
 ## Code style
 
-1. No comments of any kind. No `//`, `///`, `//!` or `/* */`. Explanations go in the pull request or the docs.
+1. No comments of any kind. No `//`, `///`, `//!` or `/* */`. Explanations go in the pull request.
 2. snake_case for variables, parameters, functions and modules. CamelCase types and SCREAMING_SNAKE constants.
 3. Short locals. Use `p` for a path, `f` for a file, `b` for bytes, `d` for data, `n` for a count, `k` and `v` for key and value, `i` and `j` for indexes, `out` for a result being built.
 4. Short aliases on imports, such as `use std::path::{Path as P, PathBuf as PB}`.
@@ -83,6 +86,20 @@ Too long: "Calling Navi with the D-pad asks whether to head back, like the origi
 
 Right: "Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult."
 
+## Writing patch notes
+
+Patch notes are read as a list of changes. `CHANGELOG-0.9.0.md` is the model, and the hand-written `CHANGELOG-nightly-since-*.md` notes follow the same layout. The release workflow puts a line of links to the web version and the downloads above them, so don't add one yourself.
+
+- Title: `# OOTRR <version> Patch Notes`, without a trailing `.0` (`OOTRR 0.9 Patch Notes`, `OOTRR 0.9.1 Patch Notes`).
+- Then one `**Note:**` line for what players must do before updating, such as finishing current seeds or checking renamed locations. Leave it out when there is nothing.
+- Then `## Added`, `## Changed` and `## Fixed`, in that order. Leave out an empty section. No other sections, apart from a closing `## Thanks`.
+- One bullet per change: a short phrase that names it, with no full stop and no explanation of why or how. Indented sub-bullets only for the details of a big feature.
+- Bold the changes most players will care about. Leave smaller ones plain.
+- Under Fixed, name the bug that is gone ("Softlock in the Forest Temple Bow room"), not the new behaviour.
+- Put what a player has to do in brackets after the bullet: "(regenerate older dungeon entrance shuffle seeds)".
+- Use the in-game and in-app names. File names go in backticks. No commit hashes, PR numbers or build details.
+- Credit contributors in the `## Thanks` section at the end, not in the bullets.
+
 ## Reading the game's files
 
 The game can be a folder or a `.nup` or `.nx` package. A package is not unpacked first, so its path does not exist on disk and there is no list of files to keep up to date.
@@ -109,7 +126,7 @@ Unnamed flags show as a hash such as `0xef10b80f` (the world clock in seconds).
 
 ## Testing in the game
 
-- Hookshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
+- Longshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
 - Keep test saves under the wallet cap, and place the player with `ootrr save-unlock ... --start Map/StartPos --romfs <game>`. Pick open field spots, not the chicken room in Lon Lon Ranch.
 - Say in your pull request what you tested in the game and what you did not. Experimental features stay marked experimental until someone has played them.
 

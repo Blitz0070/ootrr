@@ -71,13 +71,13 @@ edit(js("config.js"), (t) => {
 });
 
 edit(js("store.js"), (t) => {
-  let s = must(t, 'paths: { game: "", update: "", mod: "", merge: "", name: "0_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", merge: "", name: "0_OOTRR-<seed>", host: "eden" },`);
+  let s = must(t, 'paths: { game: "", update: "", mod: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },`);
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
     `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
   return s;
 });
 
-edit(js("menu.js"), (t) => must(t, 'h("a", { class: "btn small", href: "/tracker" }, "Tracker")', `h("a", { class: "btn small", href: "${SOURCE}", rel: "noopener" }, "Source")`));
+edit(js("menu.js"), (t) => must(t, 'h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")', `h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker"), h("a", { class: "btn small", href: "${SOURCE}", rel: "noopener" }, "Source")`));
 
 for (const f of readdirSync(out).filter((x) => x.endsWith(".js") && !ROOT.includes(x))) {
   const p = join(out, f);

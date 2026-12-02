@@ -245,8 +245,10 @@ impl Detect {
         let mut flags: BS<String> = BS::new();
         let mut keys: BS<String> = BS::new();
         if let Some(l) = d.pots.get(name) {
-            // Set when it breaks. The tracker names few of them, some by a wrong guess.
-            return (flags, l.refs.iter().map(|r| r.hash.to_string()).collect());
+            // Its own row is set when it breaks, which is the check where it holds the item itself.
+            // Where the build made a gold twin, the check is the row of the pickup the twin
+            // reveals, which is set when the item is taken.
+            return (flags, l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect());
         }
         if let Some(s) = crate::shops::table().ok().and_then(|t| t.slot(name)) {
             // How often each keeper sold the slot: 0 or 1, as a deal sells once.
@@ -637,7 +639,10 @@ mod tests {
         for l in &d.pots.locs {
             let (f, k) = det.of(&d, &l.name);
             let want: BS<String> = l.refs.iter().map(|r| r.hash.to_string()).collect();
-            assert!(f.is_empty() && k == want && !want.is_empty(), "{}: {f:?} {k:?}", l.name);
+            // The item may be the pickup of the gold twin of each copy, so that row is watched as well.
+            let both: BS<String> = l.refs.iter().flat_map(|r| [r.hash, crate::pot_slice::twin::pick_hash(r.hash)]).map(|h| h.to_string()).collect();
+            assert!(f.is_empty() && k == both && !want.is_empty(), "{}: {f:?} {k:?}", l.name);
+            assert!(both.is_disjoint(&shared), "{}", l.name);
             assert!(want.is_disjoint(&shared) && want.iter().all(|h| watched.contains(h.as_str())), "{}: {want:?}", l.name);
         }
     }
