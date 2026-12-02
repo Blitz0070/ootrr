@@ -68,11 +68,14 @@ def links(version: str, tag: str, nightly: bool) -> str:
     ])
     site = "Nightly Web Version" if nightly else "Web Version"
     return "\n".join([
-        "> [!TIP]",
-        f"> ### Build your seed on the [{site}]({web})",
-        "> Runs in your browser, nothing to install.",
-        ">",
-        f"> **Standalone app:** {app}",
+        "## Build your seed",
+        "",
+        f"### [{site}]({web})",
+        "Runs in your browser, nothing to install.",
+        "",
+        f"**Standalone app:** {app}",
+        "",
+        "---",
     ])
 
 
