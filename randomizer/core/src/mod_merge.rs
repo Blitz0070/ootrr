@@ -4,8 +4,9 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::TITLE_ID;
+use crate::byml::{Byml, Node};
+use crate::pickup_pack::rows;
 use crate::error::{Error as E, Res};
-use crate::modpack::Host;
 use crate::msbt;
 use crate::romfs::Romfs;
 use crate::rsizetable::{self, Rst, TABLE_PATH};
@@ -117,7 +118,7 @@ pub fn eden_off(load: &P) -> BS<String> {
     out
 }
 
-pub fn others(load: &P, own: &str, host: Host) -> Found {
+pub fn others(load: &P, own: &str) -> Found {
     let mut found: Vec<(String, PB)> = Vec::new();
     rsizetable::enabled_mods(load, "", 0, &mut found);
     let off: BS<String> = eden_off(load);
@@ -139,9 +140,6 @@ pub fn others(load: &P, own: &str, host: Host) -> Found {
         f.mods.push(Other { name, dir, files });
     }
     f.mods.sort_by_key(|m| leaf(&m.name).to_ascii_lowercase());
-    if host == Host::Longshot {
-        f.mods.reverse();
-    }
     f
 }
 
@@ -215,6 +213,36 @@ fn merge_sarc(file: &str, base: &[Entry], layers: &[(String, Vec<Entry>)], log: 
     out
 }
 
+fn rows_of(raw: &[u8]) -> Option<Byml> {
+    let y: Byml = Byml::parse(raw).ok()?;
+    let ok: bool = y.root.as_arr().is_some_and(|rs| rs.iter().all(|r| rows::id(r).is_some()));
+    ok.then_some(y)
+}
+
+fn merge_rows(file: &str, base: &Byml, layers: &[(String, Byml)], log: &mut Vec<String>) -> Vec<Node> {
+    let game: BM<&str, &Node> = base.root.as_arr().unwrap_or(&[]).iter().filter_map(|r| Some((rows::id(r)?, r))).collect();
+    let mut out: BM<Vec<u8>, Node> = game.iter().map(|(k, r)| (k.as_bytes().to_vec(), (*r).clone())).collect();
+    let mut owner: BM<String, String> = BM::new();
+    for (who, y) in layers {
+        for r in y.root.as_arr().unwrap_or(&[]) {
+            let Some(name) = rows::id(r) else {
+                continue;
+            };
+            if game.get(name).is_some_and(|g| *g == r) {
+                continue;
+            }
+            if let Some(prev) = owner.get(name) {
+                if out.get(name.as_bytes()) != Some(r) {
+                    log.push(format!("  {file}: row {name} is changed by both {prev} and {who}, so {who}'s version is used"));
+                }
+            }
+            out.insert(name.as_bytes().to_vec(), r.clone());
+            owner.insert(name.to_string(), who.clone());
+        }
+    }
+    out.into_values().collect()
+}
+
 fn read_raw(rf: &mut Romfs, path: &P) -> Res<Vec<u8>> {
     rf.zs.decompress(&fs::read(path)?)
 }
@@ -223,8 +251,8 @@ fn short(n: &str) -> &str {
     leaf(n)
 }
 
-pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged> {
-    let found: Found = others(load, own, host);
+pub fn apply(root: &P, romfs: &P, load: &P, own: &str) -> Res<Merged> {
+    let found: Found = others(load, own);
     let old: PB = root.join(OLD_RECORD);
     if old.is_file() {
         fs::remove_file(&old)?;
@@ -263,6 +291,31 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged
         let z: Vec<u8> = fs::read(ours.join(f))?;
         let raw: Vec<u8> = rf.zs.decompress(&z)?;
         if !raw.starts_with(b"SARC") {
+            if let Some(seed_rows) = rows_of(&raw) {
+                let base: Byml = match rf.read_opt(f)? {
+                    Some(z) => rows_of(&rf.zs.decompress(&z)?).ok_or(E::Format("mod merge: the game's actor table is not a row list"))?,
+                    None => Byml { root: Node::Arr(Vec::new()), ..seed_rows.clone() },
+                };
+                let mut layers: Vec<(String, Byml)> = Vec::new();
+                for m in &holders {
+                    match read_raw(&mut rf, &m.dir.join("romfs").join(f)).ok().and_then(|b| rows_of(&b)) {
+                        Some(y) => {
+                            layers.push((short(&m.name).to_string(), y));
+                            per_mod.entry(m.name.clone()).or_default().push(f.clone());
+                        }
+                        None => unread.push(format!("{} ({f})", short(&m.name))),
+                    }
+                }
+                let shape: Byml = seed_rows.clone();
+                layers.push(("the seed".to_string(), seed_rows));
+                let merged: Byml = Byml { root: Node::Arr(merge_rows(f, &base, &layers, &mut log)), ..shape };
+                let out: Vec<u8> = merged.write()?;
+                if out.len() > raw.len() {
+                    grew.push((f.clone(), raw.len(), out.len()));
+                }
+                writes.push((f.clone(), zs::compress_raw(&out, zs::dict_of(&z))?));
+                continue;
+            }
             lost.push(format!("  {f}: the seed's copy is used, so {}'s changes to it are not", holders.iter().map(|m| short(&m.name)).collect::<Vec<_>>().join(", ")));
             continue;
         }
@@ -335,12 +388,16 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged
         if let Some(fs_) = per_mod.get(&m.name) {
             let text: usize = fs_.iter().filter(|f| f.starts_with("Mals/")).count();
             let packs: usize = fs_.iter().filter(|f| f.starts_with("Pack/")).count();
-            let rest: usize = fs_.len() - text - packs;
+            let tables_: usize = fs_.iter().filter(|f| f.starts_with("RSDB/")).count();
+            let rest: usize = fs_.len() - text - packs - tables_;
             if text > 0 {
                 what.push(format!("{text} text archives"));
             }
             if packs > 0 {
                 what.push(format!("{packs} actor packs"));
+            }
+            if tables_ > 0 {
+                what.push(format!("{tables_} actor tables"));
             }
             if rest > 0 {
                 what.push(format!("{rest} other archives"));
@@ -366,13 +423,70 @@ pub fn apply(root: &P, romfs: &P, load: &P, own: &str, host: Host) -> Res<Merged
     if !unread.is_empty() {
         notes.push(format!("Could not read, so not merged: {}.", unread.join(", ")));
     }
-    notes.push("Keep these mods on, and keep this seed loading after them. If you add, remove, update or turn off a mod, build the seed again.".to_string());
+    notes.push("Keep these mods on, and keep this seed loading last, so its copies of shared files win. If you add, remove, update or turn off a mod, build the seed again.".to_string());
     Ok(Merged { notes, mods: merged })
 }
 
 pub fn title_taken(load: &P, own: &str) -> Res<Vec<String>> {
     let p = crate::title_logo::patch()?;
     let files: Vec<String> = crate::title_logo::touched(&p);
-    let hit: BS<String> = others(load, own, Host::Eden).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
+    let hit: BS<String> = others(load, own).mods.iter().filter(|m| files.iter().any(|f| m.files.contains(f))).map(|m| leaf(&m.name).to_string()).collect();
     Ok(hit.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: &str, v: i32) -> Node {
+        Node::Map(vec![(rows::ROW_ID.to_string(), Node::Str(id.to_string())), ("V".to_string(), Node::I32(v))])
+    }
+
+    fn table(rs: Vec<Node>) -> Byml {
+        Byml { root: Node::Arr(rs), version: 7, big: false }
+    }
+
+    fn ids(rs: &[Node]) -> Vec<(String, i32)> {
+        rs.iter()
+            .map(|r| {
+                let v: i32 = match r.get("V") {
+                    Some(Node::I32(v)) => *v,
+                    _ => -1,
+                };
+                (rows::id(r).unwrap_or("").to_string(), v)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn actor_tables_keep_every_side_new_and_changed_rows() {
+        let base: Byml = table(vec![row("A", 1), row("B", 1), row("C", 1)]);
+        let m: Byml = table(vec![row("A", 1), row("B", 2), row("C", 1), row("B_Child", 5)]);
+        let seed: Byml = table(vec![row("A", 3), row("B", 1), row("C", 1), row("Obj_New", 9)]);
+        let mut log: Vec<String> = Vec::new();
+        let out: Vec<Node> = merge_rows("t", &base, &[("m".to_string(), m), ("the seed".to_string(), seed)], &mut log);
+        assert_eq!(ids(&out), vec![("A".to_string(), 3), ("B".to_string(), 2), ("B_Child".to_string(), 5), ("C".to_string(), 1), ("Obj_New".to_string(), 9)]);
+        assert!(log.is_empty());
+        assert!(rows::sorted(&table(out)).unwrap_or(false));
+    }
+
+    #[test]
+    fn a_row_two_sides_change_takes_the_later_side_and_is_named() {
+        let base: Byml = table(vec![row("A", 1)]);
+        let a: Byml = table(vec![row("A", 2)]);
+        let b: Byml = table(vec![row("A", 4)]);
+        let mut log: Vec<String> = Vec::new();
+        let out: Vec<Node> = merge_rows("t", &base, &[("a".to_string(), a), ("b".to_string(), b)], &mut log);
+        assert_eq!(ids(&out), vec![("A".to_string(), 4)]);
+        assert_eq!(log.len(), 1);
+        assert!(log[0].contains("row A"));
+    }
+
+    #[test]
+    fn row_tables_are_told_apart_from_other_byml() {
+        let t: Vec<u8> = table(vec![row("A", 1)]).write().unwrap();
+        assert!(rows_of(&t).is_some());
+        let other: Vec<u8> = Byml { root: Node::Arr(vec![Node::I32(1)]), version: 7, big: false }.write().unwrap();
+        assert!(rows_of(&other).is_none());
+    }
 }

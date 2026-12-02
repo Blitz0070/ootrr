@@ -967,7 +967,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         notes.push("Written for Hookshot, under mods/<name>/romfs. Name the mod randomizer-<seed> so co-op reads coop-seed.txt. This mod keeps the larger size-table entry from every other mod that is on.".to_string());
     }
     if host == Host::Longshot {
-        notes.push("Written for Longshot, under mods/<name>/romfs beside longshot.exe. This mod keeps the larger size-table entry from every other mod that is on, and Longshot adds the button prompts' entries when the game starts.".to_string());
+        notes.push("Written for Longshot, under mods/<name>/romfs beside longshot.exe. This mod keeps the larger size-table entry from every other mod that is on, and Longshot adds the button prompts' entries when the game starts. Keep this seed the lowest mod in Longshot's list, so its copies of shared files win.".to_string());
     }
     if let Some(f) = &fold {
         if !f.unread.is_empty() {
@@ -981,12 +981,13 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         let mut found: Vec<(String, std::path::PathBuf)> = Vec::new();
         rsizetable::enabled_mods(load, "", 0, &mut found);
         let own: String = mod_name.to_ascii_lowercase();
-        let mut first: Vec<String> = found.into_iter().map(|(n, _)| n.rsplit('/').next().unwrap_or(&n).to_string()).filter(|n| n.to_ascii_lowercase() < own).collect();
-        first.sort();
-        if !first.is_empty() {
+        let mut after: Vec<String> = found.into_iter().map(|(n, _)| n.rsplit('/').next().unwrap_or(&n).to_string()).filter(|n| n.to_ascii_lowercase() > own).collect();
+        after.sort();
+        if !after.is_empty() {
             notes.push(format!(
-                "Longshot loads a file two mods ship from the mod whose folder name sorts first, and {} sorts before this one. Rename this mod so it sorts first (for example 0_{mod_name}), or that mod's copies replace the seed's files.",
-                first.join(", ")
+                "Longshot uses the copy from the mod lowest in its list, and new mods join the list by folder name. These sort after this seed, so their copies may replace the seed's files: {}. Keep the default name ({}), which sorts last, or move the seed to the bottom of Longshot's list.",
+                after.join(", "),
+                crate::mod_out::DEFAULT_NAME
             ));
         }
     }
@@ -1046,7 +1047,8 @@ mod tests {
         let ours: Rst = Rst::parse(&rf.zs.decompress(&std::fs::read(b.root.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
         assert_eq!(ours.get("OotrrTest/only_in_other.bin"), Some(4321));
         assert!(b.report.contains("Written for Longshot"), "{}", b.report);
-        assert!(b.report.contains("00-other sorts before this one"), "{}", b.report);
+        assert!(b.report.contains("sort after this seed, so their copies may replace the seed's files: zz-late."), "{}", b.report);
+        assert!(!b.report.contains("00-other"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
     }
 
