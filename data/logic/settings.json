@@ -237,5 +237,6 @@
   "warp_songs": false,
   "water_key_layout": "vanilla",
   "water_north_door": "locked",
+  "sleeping_waterfall": "closed",
   "zora_fountain": "closed"
 }

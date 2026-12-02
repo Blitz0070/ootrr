@@ -435,12 +435,6 @@ const AREA_ACCESS: PortSection = port(
                     // Always on now (open_world::read); kept for old settings strings.
                     Entry::Hidden("time_always_passes"),
                     Entry::View(&ZORAS_FOUNTAIN),
-                    gray_pick(
-                        "Sleeping Waterfall",
-                        &["Closed", "Open"],
-                        0,
-                        "Closed - Play Zelda's Lullaby once to open Zora's Domain.\n\nOpen - Always open.",
-                    ),
                     Entry::View(&JABU),
                     Entry::Plain(crate::bombchu_open::SETTING),
                     gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
@@ -771,6 +765,7 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
+    Page { id: "sleeping_waterfall", label: "Sleeping Waterfall", heading: IN_DEV, sections: &[sec("Area Access", &["sleeping_waterfall"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names"]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 
@@ -954,6 +949,26 @@ mod tests {
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
         assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items", "sanity_logic_fix"]);
+    }
+
+    #[test]
+    fn sleeping_waterfall_sits_alone_on_its_in_dev_page_and_the_area_access_placeholder_is_gone() {
+        let p: &Page = MENU.iter().find(|p| p.id == "sleeping_waterfall").unwrap();
+        assert_eq!(p.label, "Sleeping Waterfall");
+        assert_eq!(p.heading, IN_DEV);
+        let ids: Vec<&str> = p.sections.iter().flat_map(|s| s.ids.iter().copied()).collect();
+        assert_eq!(ids, vec!["sleeping_waterfall"]);
+        let homes: usize = MENU.iter().flat_map(|p| p.sections.iter()).filter(|s| s.ids.contains(&"sleeping_waterfall")).count();
+        assert_eq!(homes, 1);
+        let stubs: Vec<&str> = AREA_ACCESS.entries.iter().filter_map(|e| match e {
+            Entry::Stub(label, _, _) => Some(*label),
+            _ => None,
+        }).collect();
+        assert!(!stubs.contains(&"Sleeping Waterfall"), "{stubs:?}");
+        let j: Json = menu_json(schema());
+        let page: &Json = j.as_arr().unwrap().iter().find(|x| x.get("id").and_then(|v| v.as_str()) == Some("sleeping_waterfall")).unwrap();
+        assert_eq!(page.get("heading").and_then(|v| v.as_str()), Some(IN_DEV));
+        assert!(!j.as_arr().unwrap().iter().any(|x| x.get("id").and_then(|v| v.as_str()) == Some("other")));
     }
 
     #[test]

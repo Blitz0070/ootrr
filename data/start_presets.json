@@ -20,6 +20,14 @@
       "note": "The Zora quest starts at the step King Zora reaches after reading Ruto's Letter (Get_StoneOfWater Step07), and the scene of King Zora moving counts as played so the wall beside him is gone. Impa's hint about the Zoras in the castle garden no longer appears and some Zora talk may assume the letter was read. The new game value is set in the flag list."
     },
     {
+      "setting": "sleeping_waterfall",
+      "value": "open",
+      "edits": [
+        {"kind": "bool", "name": "Zorariver_TheWaterfallsplits", "value": true}
+      ],
+      "note": "The waterfall in front of Zora's Domain starts open for child and adult, so Zelda's Lullaby is not needed there. Zelda's Lullaby stays in the item pool. The new game value is set in the flag list."
+    },
+    {
       "setting": "jabu_open",
       "value": "true",
       "edits": [

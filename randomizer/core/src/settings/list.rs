@@ -339,6 +339,12 @@ pub fn build() -> Schema {
             .opt("open", "Open", "King Zora never blocks the way. Ruto's Letter stays in the item pool."),
     );
     s.push(
+        Setting::choice(212, crate::open_world::WATERFALL, "world", "Sleeping Waterfall", "closed")
+            .tip("Whether the waterfall in front of Zora's Domain starts open.")
+            .opt("closed", "Closed", "Play Zelda's Lullaby at the waterfall to open it.")
+            .opt("open", "Open", "The waterfall is open from the start."),
+    );
+    s.push(
         Setting::toggle(75, "jabu_open", "world", "Jabu Jabu's Belly open", false)
             .tip("Jabu Jabu opens his mouth without a fish, so no fish and no bottle are needed to enter Jabu Jabu's Belly. King Zora still has to be moved first unless Zora's Fountain is open."),
     );
