@@ -54,7 +54,7 @@ const AREAS: [(&[&str], &str); 18] = [
 
 pub fn settings() -> Vec<Setting> {
     vec![Setting::toggle(NUM, SETTING, "shuffle", "Temporary Logic Fix", false).tip(
-        "Shuffled pots, crates, beehives, rocks and grass are only expected late. In a dungeon, once you can finish that dungeon. Outside, once you can reach that area's grottos (in Kokiri Forest: bombs and the Song of Storms). Untested in game.",
+        "It's not the logic we want, but it should allow for more seeds to be beatable with these settings on until we have the proper time to configure the logic.",
     )]
 }
 
