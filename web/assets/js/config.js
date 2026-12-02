@@ -16,6 +16,7 @@ export function name_ok(s) {
 export function gen_missing() {
   const miss = [];
   if (!state.paths.game.trim()) miss.push("the extracted game folder");
+  if (state.info && state.info.dev && !(state.paths.dev || "").trim()) miss.push("the developer mod folder");
   else if (update_needed() && !state.paths.update.trim()) miss.push("the v1.1.1 update folder");
   return miss.join(" and ");
 }
@@ -58,6 +59,8 @@ const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 export const FIELDS = [
   { id: "game", page: CONFIG, section: "Folders", label: "Extracted game folder (v1.1.1)",
     tip: "Your extracted game, version 1.1.1, or the game as a .nup or .nx. The game is only read, never changed." },
+  { id: "dev", page: CONFIG, section: "Folders", label: "Developer mod folder", dev: true,
+    tip: "Developer mode only. Every build goes straight into this folder, and the other OOTRR seeds in it are deleted first." },
   { id: "merge", page: MODS, section: "Mods", label: "Mods folder to merge with",
     tip: "Optional. The folder your other mods are in. The seed is merged with the mods that are on, so model, voice and text mods keep working. Keep them on, and build again if you change them. Experimental." },
   { id: "seed", page: CONFIG, section: "Seed", label: "Seed",
@@ -202,12 +205,12 @@ export function field_el(f, terms = []) {
       touch();
     }));
   }
-  if (f.id === "game" || f.id === "mod") {
+  if (f.id === "game" || f.id === "mod" || f.id === "dev") {
     const out = h("div", { class: "why err", "aria-live": "polite" });
     const upd = f.id === "game" ? update_box(() => check()) : null;
     const stat = h("span", { class: "stat", role: "img", hidden: true });
     const inp = h("input", { type: "text", id: `f_${f.id}`, value: p[f.id], spellcheck: "false", autocomplete: "off",
-      placeholder: f.id === "game" ? "Folder with the extracted game files, or a .nup or .nx" : "Folder the game loads mods from" });
+      placeholder: f.id === "game" ? "Folder with the extracted game files, or a .nup or .nx" : f.id === "dev" ? "Folder every build goes to, made if it is missing" : "Folder the game loads mods from" });
     const check = async () => {
       const v = p[f.id].trim();
       out.textContent = "";
@@ -234,7 +237,7 @@ export function field_el(f, terms = []) {
           touch();
         } else {
           await get(`/api/fs?path=${q(v)}`);
-          if (v !== p.mod.trim()) return;
+          if (v !== p[f.id].trim()) return;
           state.mod_check = { ok: true };
           set_status(stat, "ok", "Folder found");
         }
@@ -383,7 +386,7 @@ export function gen_line() {
 
 export function page_fields(page) {
   const secs = new Map();
-  for (const f of FIELDS.filter((x) => x.page === page)) {
+  for (const f of FIELDS.filter((x) => x.page === page && (!x.dev || (state.info && state.info.dev)))) {
     if (!secs.has(f.section)) secs.set(f.section, []);
     secs.get(f.section).push(f);
   }

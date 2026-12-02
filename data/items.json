@@ -68,6 +68,7 @@
 {"name":"Rupees (50)","kind":"Item","adv":false,"actor":"TBox_Rupee_Purple","conf":"exact","mode":"bundle","world":["Obj_Rupee_Purple"],"qty":50,"via":{"chest":"seen","flow":"seen","world":"seen"},"why":"rupee value read from the actor pack"},
 {"name":"Rupees (200)","kind":"Item","adv":false,"actor":"TBox_Rupee_Gold","conf":"exact","mode":"bundle","world":["Obj_Rupee_Gold"],"qty":200,"via":{"chest":"seen","flow":"seen"},"why":"rupee value read from the actor pack"},
 {"name":"Biggoron Sword","kind":"Item","adv":true,"actor":"Item_Sword_Biggoron","conf":"exact","mode":"actor","via":{"flow":"seen"}},
+{"name":"Master Sword","kind":"Item","adv":true,"actor":"Weapon_Sword_Master","conf":"exact","mode":"actor","via":{"flow":"seen"},"why":"the pouch and equipment actor itself, the remake has no Item_ actor for the Master Sword"},
 {"name":"Fire Arrows","kind":"Item","adv":true,"actor":"Item_Arrow_Fire","conf":"exact","mode":"actor","world":["Obj_Arrow_Fire"],"via":{"chest":"guess","flow":"seen","world":"seen"}},
 {"name":"Ice Arrows","kind":"Item","adv":true,"actor":"Item_Arrow_Ice","conf":"exact","mode":"actor","via":{"chest":"seen","flow":"seen"}},
 {"name":"Blue Fire Arrows","kind":"Item","adv":true,"mode":"none","why":"OoTR only variant, the remake has only Item_Arrow_Ice"},

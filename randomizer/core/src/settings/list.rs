@@ -276,6 +276,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Bigger enemies get more health. Not working yet."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies help enemies too", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
+        Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
+            .tip("For testing. Every boss has 1 health, so one hit wins the fight. Untested in game."),
     ]
 }
 
@@ -789,6 +791,14 @@ pub fn build() -> Schema {
     s.push(starting_items());
     s.push(starting_songs());
     s.extend(difficulty());
+    s.push(
+        Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
+            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::ganon_door::NUM, crate::ganon_door::SETTING, "goal", "Ganon's Door Check", false)
+            .tip("Navi won't let you through the door to Ganondorf until you have everything needed to win, and tells you what you're still missing. Untested in game."),
+    );
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
     s.sort_by_key(|x| x.num);
     Schema {

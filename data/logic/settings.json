@@ -33,6 +33,7 @@
   "gerudo_bridge_open": false,
   "skip_epona_race": false,
   "skip_tower_escape": false,
+  "shuffle_master_sword": false,
   "gerudo_fortress": "normal",
   "glitch_botw_blank_a": false,
   "glitch_child_shadow": false,

@@ -976,7 +976,7 @@ pub const DROPPED: [&str; 3] = ["ToT Light Arrows Cutscene", "LW Gift from Saria
 pub const ITEM_GET: (&str, &str) = ("Dm_SY_GetInEvent", "GetInEvent_NotTurn_NotNpc");
 
 pub fn item_get_checks(story: bool, endings: bool, meeting: bool) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = vec![crate::flow_extra::sun::LOC, crate::flow_extra::goron_pot::LOC];
+    let mut out: Vec<&'static str> = vec![crate::flow_extra::sun::LOC, crate::flow_extra::goron_pot::LOC, crate::master_sword::LOC];
     if story {
         out.extend(DROPPED);
         out.extend(FAIRIES.iter().map(|f| f.0));
@@ -1980,9 +1980,14 @@ pub fn stage_goron_pot_give(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::pat
 
 pub fn patch_rauru_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     let f: &mut Flow = flow_mut(b, DOOR_FLOW)?;
-    let adds: Vec<usize> = (0..f.events.len())
-        .filter(|&i| f.events[i].name.starts_with(DOOR_PREFIX) && action(f, i).as_deref() == Some("PouchSystemActor.EventTriggerAddOrRemovePouchContent") && text(&f.events[i], "Actor") != Some("Weapon_Sword_Master"))
+    let all: Vec<usize> = (0..f.events.len())
+        .filter(|&i| f.events[i].name.starts_with(DOOR_PREFIX) && action(f, i).as_deref() == Some("PouchSystemActor.EventTriggerAddOrRemovePouchContent"))
         .collect();
+    let adds: Vec<usize> = match all.as_slice() {
+        [_, gift] => vec![*gift],
+        [one] if text(&f.events[*one], "Actor") != Some("Weapon_Sword_Master") => vec![*one],
+        _ => Vec::new(),
+    };
     let [gift] = adds.as_slice() else {
         return Err(Error::Msg(format!("story skip: the Master Sword draw gives Rauru's check {} times, expected once (run patch_draw first)", adds.len())));
     };

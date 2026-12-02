@@ -104,7 +104,7 @@ const USAGE: &str = "usage:
   ootrr check-msbt <romfs_root> [language ... | all]
   ootrr msbt-dump <romfs_root> [language] [file_filter]
   ootrr settings-dump [--compact] [--presets <dir>] [--decode <settings_string>]
-  ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio]
+  ootrr serve [--port N] [--lan] [--no-open] [--no-update-check] [--stdio] [--dev]
   ootrr mem-watch [--flags data/flags.json] [--out log.txt]   print every flag the running game flips
   ootrr generate <settings_string_or_preset_or_file> <seed> <out.ootrr> [--race] [--spoiler <file>] [--plando Location=Item]... [--plando-file <file>] [--giver-test=<item>]
   ootrr build <seed.ootrr> <game> <load_dir> <mod_name> [--update <folder|.nup|.nx>] [--include-update] [--host eden|hookshot|longshot|nx2navi] [--music off|grouped|anywhere|none] [--sfx off|grouped|anywhere] [--colors off|custom|random|shared] [--color-part <part>=<original|random|#rrggbb>]... [--cosmetic-seed <text>] [--no-title-logo]
