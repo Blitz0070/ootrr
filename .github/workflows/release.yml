@@ -230,6 +230,9 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           {
+            python3 -I tools/nightly_post.py links "$VERSION" "$RUNNER_TEMP/links.md"
+            cat "$RUNNER_TEMP/links.md"
+            echo
             cat "CHANGELOG-$VERSION.md"
             echo
             echo "## Downloads"

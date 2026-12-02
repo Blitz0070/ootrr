@@ -280,7 +280,7 @@ fn the_freestanding_keys_at_home_are_coloured_too() {
 fn only_the_kind_that_can_leave_its_dungeon_is_coloured() {
     let Some(root) = real() else { return };
     let d: Data = Data::load().unwrap();
-    let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only", &[]);
+    let (mut m, _): (Mod, Generated) = build(&root, &d, &wide("dungeon", "keysanity"), "boss keys only 3", &[]);
     models(&mut m, Colors { small: false, boss: true });
     let y: Byml = m.table(ACTOR_INFO);
     for (p, _) in (Colors { small: true, boss: true }).painted() {
