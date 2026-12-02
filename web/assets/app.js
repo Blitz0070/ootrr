@@ -5,7 +5,6 @@ import { start } from "/js/nav.js";
 import { start_menu } from "/js/menu.js";
 import { start as start_theme, mount as mount_theme } from "/js/theme.js";
 import { start as start_tips } from "/js/tooltip.js";
-import { start as start_sfx } from "/js/sfx.js";
 import { start as start_update } from "/js/update.js";
 
 function fail(msg) {
@@ -28,7 +27,6 @@ async function boot() {
   try {
     start_menu();
     mount_theme();
-    start_sfx();
     start();
   } catch (e) {
     return fail(`The page could not start. ${e.message}`);

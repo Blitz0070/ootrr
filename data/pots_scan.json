@@ -306,6 +306,10 @@
       "state": "eligible"
     },
     {
+      "name": "GF Hideout Hole Pot",
+      "state": "pooled"
+    },
+    {
       "name": "Ganons Castle Fire Trial Pot 1",
       "state": "eligible"
     },
@@ -374,15 +378,11 @@
       "state": "eligible"
     },
     {
-      "name": "Hideout 2 Torch Jail Pot 2",
-      "state": "pooled"
-    },
-    {
-      "name": "Hideout 4 Torch Jail Pot 1",
-      "state": "pooled"
-    },
-    {
       "name": "Hideout Break Room Pot 2",
+      "state": "pooled"
+    },
+    {
+      "name": "Hideout Kitchen Pot 1",
       "state": "pooled"
     },
     {

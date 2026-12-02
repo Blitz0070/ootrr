@@ -8,6 +8,7 @@
         },
         "locations": {
             "GF Hideout Hole Chest": "is_adult",
+            "GF Hideout Hole Pot": "is_adult",
             "GF HBA 1000 Points": "
                 Gerudo_Membership_Card and can_ride_epona and Bow",
             "GF HBA 1500 Points": "
@@ -35,7 +36,7 @@
             "GF HBA Crate 13": "((is_adult and Gerudo_Membership_Card) or is_child) and can_break_crate",
             "GF Cow": "is_adult and Gerudo_Membership_Card and can_play(Eponas_Song)",
             "GF GS Archery Range": "
-                can_use(Hookshot) and Gerudo_Membership_Card and (at_night or gold_skulls_ignore_daytime)"
+                can_use(Hookshot) and Gerudo_Membership_Card and can_get_night_gs"
         },
         "exits": {
             "GV Fortress Side": "True",
@@ -116,7 +117,7 @@
         "scene": "Gerudo Fortress",
         "hint": "GERUDO_FORTRESS",
         "locations": {
-            "GF GS Top Floor": "is_adult and (at_night or gold_skulls_ignore_daytime)"
+            "GF GS Top Floor": "is_adult and can_get_night_gs"
         }
     },
     {
@@ -325,7 +326,7 @@
         "hint": "THIEVES_HIDEOUT",
         "savewarp": "Gerudo Fortress -> Hideout 1 Torch Jail",
         "locations": {
-            "Hideout Kitchen Pot 1": "True",
+            "Hideout Kitchen Pot 1": "is_adult",
             "Hideout Kitchen Pot 2": "True"
         }
     },
@@ -343,8 +344,7 @@
                 Gerudo_Membership_Card or can_use(Bow) or can_use(Hookshot) or
                 (can_use(Boomerang) and (Sticks or Kokiri_Sword))",
             "Hideout Break Room Pot 2": "
-                Gerudo_Membership_Card or can_use(Bow) or can_use(Hookshot) or
-                (can_use(Boomerang) and (Sticks or Kokiri_Sword))",
+                is_adult and (Gerudo_Membership_Card or can_use(Bow) or can_use(Hookshot))",
             "Hideout Break Room Hallway Crate 1": "can_break_crate",
             "Hideout Break Room Hallway Crate 2": "can_break_crate",
             # Child Link is too short to be seen over the table as you go for these crates.

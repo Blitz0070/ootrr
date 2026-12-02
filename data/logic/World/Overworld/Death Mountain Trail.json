@@ -6,19 +6,15 @@
         "locations": {
             "DMT Chest": "can_blast_or_smash",
             "DMT Freestanding PoH": "
-                is_adult and here(can_plant_bean and (plant_beans or has_explosives or Progressive_Strength_Upgrade))",
-            "DMT Rock Red Rupee": "
-                is_child and (here(can_blast_or_smash) or (logic_boomerang_boulders and Boomerang))",
-            "DMT Rock Blue Rupee": "
-                is_child and (has_explosives or (logic_boomerang_boulders and Boomerang))",
+                is_adult and here(can_plant_bean and (plant_beans or Bombs or Progressive_Strength_Upgrade))",
             "DMT GS Bean Patch": "
                 can_plant_bugs and can_child_attack and
-                (has_explosives or Progressive_Strength_Upgrade or (logic_dmt_soil_gs and can_use(Boomerang)))",
+                (Bombs or Progressive_Strength_Upgrade or (logic_dmt_soil_gs and can_use(Boomerang)))",
             "DMT GS Near Kak": "can_blast_or_smash",
             "DMT GS Above Dodongos Cavern": "is_adult and (Megaton_Hammer or logic_trail_gs_lower)",
             "Bean Plant Fairy": "
                 is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle and
-                (has_explosives or Progressive_Strength_Upgrade)"
+                (Bombs or Progressive_Strength_Upgrade)"
         },
         "exits": {
             "Kak Behind Gate": "True",
@@ -27,8 +23,9 @@
                 here(can_blast_or_smash) or
                 (is_adult and (here(can_plant_bean and Progressive_Strength_Upgrade) or plant_beans)) or
                 (logic_dmt_climb_hovers and can_use(Hover_Boots))",
-            "Dodongos Cavern Beginning": "
-                has_explosives or Progressive_Strength_Upgrade or is_adult",
+            # The remake entrance needs a strength upgrade from a child (explosives alone do not open
+            # it); an adult gets in without one.
+            "Dodongos Cavern Beginning": "Progressive_Strength_Upgrade or is_adult",
             "DMT Storms Grotto": "can_open_storm_grotto"
         }
     },

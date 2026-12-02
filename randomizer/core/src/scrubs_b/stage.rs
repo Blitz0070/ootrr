@@ -26,6 +26,11 @@ pub struct Job {
 pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
     let b: &Book = book()?;
     let mut out: Vec<Job> = Vec::new();
+    let tiers: BM<String, String> = if seed.placements.iter().any(|(l, i)| d.family(i).is_some() && d.flow.by_name(l).is_some_and(crate::scrubs_b::is_b)) {
+        crate::slice::tier_order::fixed_actors(d, seed)?.assign
+    } else {
+        BM::new()
+    };
     for (loc, item) in &seed.placements {
         let Some(l) = d.flow.by_name(loc) else {
             continue;
@@ -38,12 +43,19 @@ pub fn jobs(d: &Data, seed: &SeedFile) -> Res<Vec<Job>> {
             continue;
         }
         let i = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if !crate::scrubs_b::fits(d, loc, i) || d.family(item).is_some() {
+        if !crate::scrubs_b::fits(d, loc, i) {
             return Err(E::Msg(format!("{loc} cannot sell {item}")));
         }
-        let a: String = i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?;
+        // An upgrade sells the next tier the player lacks (flow::add wraps the sale), or the tier
+        // the reach order fixed when the family's chain cannot be used (crate::slice::tier_order).
+        let (a, family): (String, Option<&'static str>) = match (d.family(item), tiers.get(loc)) {
+            (Some(_), Some(t)) => (t.clone(), None),
+            (Some(f), None) => (crate::progressive::tiers(f)?.first().map(|t| t.to_string()).ok_or_else(|| E::Msg(format!("{f} has no tier")))?, Some(f)),
+            (None, _) => (i.actor.clone().ok_or_else(|| E::Msg(format!("{item} has no remake item actor and cannot be placed")))?, None),
+        };
+        let forms: Vec<String> = family.map(|f| crate::ocarina_hold::forms(d, loc, f)).unwrap_or_default();
         let actor: String = dest_form(d, item, loc, a);
-        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price } });
+        out.push(Job { scrub: s.clone(), item: item.clone(), sale: Sale { entry: s.entry(), flag: s.flag.clone(), actor, price: s.price, family, forms } });
     }
     out.sort_by(|x, y| x.scrub.key.cmp(&y.scrub.key));
     Ok(out)
@@ -118,6 +130,23 @@ pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()
             let o: Out = rewrite(rf, &path, |raw: &[u8]| edit_flow(raw, jobs, &b.label))?;
             files.push(StagedFile { path: o.path, z: o.z, old: o.old, new: o.new });
         }
+    }
+    Ok(())
+}
+
+/// Adds the Death Mountain Crater scrub's bag check ([`crate::scrubs_b::flow::guard_shared`]) when
+/// the scrub flow was staged. Runs after every other edit of the scrub sales.
+pub fn shared_ammo(rf: &mut Romfs, files: &mut [StagedFile]) -> Res<()> {
+    let path: String = path_of(crate::scrubs_b::flow::FILE);
+    let Some(s) = files.iter_mut().find(|x| x.path == path) else {
+        return Ok(());
+    };
+    let mut bf: Bf = Bf::parse(&rf.zs.decompress(&s.z)?)?;
+    let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
+    if crate::scrubs_b::flow::guard_shared(f)? {
+        let out: Vec<u8> = bf.write()?;
+        s.z = zs::compress_raw(&out, dict_id(&s.z))?;
+        s.new = out.len();
     }
     Ok(())
 }

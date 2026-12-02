@@ -8,19 +8,22 @@
     # landing, fire wall room to the flame maze, flame maze to its far side, the
     # Flare Dancer door, and last the Boss Key loop door. The loop door sits behind
     # a hammer pillar, so with an early Hammer a key can be spent there first.
-    # fire_keys keeps one key of slack for that, as the N64 rules did.
+    # fire_keys keeps one key of slack for that when keys roam. With Own dungeon
+    # keys the loop door starts unlocked (fire_loop_door, the door's
+    # IsChainLockDoorOpen flag) and one key leaves the pool, as in N64 OoTR, so
+    # the seven other doors keep the exact count in any order.
     {
         "region_name": "Fire Temple Lower",
         "dungeon": "Fire Temple",
         "exits": {
             "DMC Fire Temple Entrance": "True",
-            "Fire Temple Near Boss": "logic_fewer_tunic_requirements or can_use(Goron_Tunic)",
+            "Fire Temple Near Boss": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love)",
             "Fire Temple Big Lava Room": "
                 fire_keys(2) and
-                (logic_fewer_tunic_requirements or can_use(Goron_Tunic))",
+                (logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love))",
             # Hammer the pillar in front of the door first.
             "Fire Temple Lower Locked Door": "
-                (Small_Key_Fire_Temple, 8) and can_use(Megaton_Hammer)",
+                ((Small_Key_Fire_Temple, 8) or fire_loop_door == 'open') and can_use(Megaton_Hammer)",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }
     },
@@ -39,7 +42,8 @@
         # The boss door ledge is reached on the pillar that the Hammer drops from
         # the top floor, so the way in is from Fire Temple Upper.
         "exits": {
-            "Fire Temple Lower": "True"
+            "Fire Temple Lower": "True",
+            "Volvagia Boss Room": "Boss_Key_Fire_Temple and is_adult and can_use(Hover_Boots)"
         }
     },
     {
@@ -69,7 +73,7 @@
             # The open cell's floor switch is out on the lava platforms.
             "Fire Temple Big Lava Room Lower Open Door Chest": "True",
             # Bomb the cracked wall, then step on the cell switch.
-            "Fire Temple Big Lava Room Blocked Door Chest": "is_adult and has_explosives",
+            "Fire Temple Big Lava Room Blocked Door Chest": "is_adult and Bombs",
             "Fire Temple Big Lava Room Pot 1": "True",
             "Fire Temple Big Lava Room Pot 2": "True",
             "Fire Temple Big Lava Room Pot 3": "True",
@@ -86,9 +90,6 @@
         "region_name": "Fire Temple Elevator Room",
         "dungeon": "Fire Temple",
         "locations": {
-            "Fire Temple Elevator Room Recovery Heart 1": "True",
-            "Fire Temple Elevator Room Recovery Heart 2": "True",
-            "Fire Temple Elevator Room Recovery Heart 3": "True"
         },
         "exits": {
             # Push the block onto the lava geyser and ride it to 2F. There, hit the
@@ -105,7 +106,7 @@
             # The remake's Map big chest in an alcove of the lower maze.
             "Fire Temple Boulder Maze Side Room Chest": "True",
             # Behind a cracked wall.
-            "Fire Temple GS Boulder Maze": "has_explosives"
+            "Fire Temple GS Boulder Maze": "Bombs"
         },
         "exits": {
             "Fire Temple Narrow Path Room": "fire_keys(5)"
@@ -119,10 +120,7 @@
             # The remake moved the cage chest here, and it holds the Compass. An eye
             # switch over the gate opens it. The playthrough hits it with the
             # Hookshot, and arrows hit eye switches.
-            "Fire Temple Map Chest": "can_use(Hookshot) or can_use(Bow)",
-            "Fire Temple Narrow Path Room Recovery Heart 1": "True",
-            "Fire Temple Narrow Path Room Recovery Heart 2": "True",
-            "Fire Temple Narrow Path Room Recovery Heart 3": "True"
+            "Fire Temple Map Chest": "can_use(Hookshot) or can_use(Bow)"
         },
         "exits": {
             # Outrun the fire wall. The far door opens onto the upper maze.
@@ -135,7 +133,7 @@
         "locations": {
             "Fire Temple Boulder Maze Upper Chest": "True",
             # Bomb the cracked floor and drop into the cell room on 2F.
-            "Fire Temple Boulder Maze Shortcut Chest": "has_explosives",
+            "Fire Temple Boulder Maze Shortcut Chest": "Bombs",
             # Pierre answers the Scarecrow song here. Hookshot to him, climb to both
             # Skulltulas, then a timed floor switch and Hookshot targets lead to the
             # three chests.
@@ -143,10 +141,7 @@
             "Fire Temple Scarecrow Ledge Second Chest": "can_use(Scarecrow)",
             "Fire Temple Scarecrow Ledge Third Chest": "can_use(Scarecrow)",
             "Fire Temple GS Scarecrow Climb": "can_use(Scarecrow)",
-            "Fire Temple GS Scarecrow Top": "can_use(Scarecrow)",
-            "Fire Temple Moving Fire Room Recovery Heart 1": "True",
-            "Fire Temple Moving Fire Room Recovery Heart 2": "True",
-            "Fire Temple Moving Fire Room Recovery Heart 3": "True"
+            "Fire Temple GS Scarecrow Top": "can_use(Scarecrow)"
         },
         "exits": {
             # Back through the fire wall room to the locked door at its far end.
@@ -178,7 +173,7 @@
             # switch there takes down a fire wall. The playthrough throws a bomb
             # flower at it.
             "Fire Temple Upper": "
-                fire_keys(8) and (has_explosives or Progressive_Strength_Upgrade)"
+                fire_keys(8) and (Bombs or Progressive_Strength_Upgrade)"
         }
     },
     {

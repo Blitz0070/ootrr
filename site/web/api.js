@@ -99,7 +99,7 @@ async function raw(method, path, body) {
   }
   await start();
   const r = await call({ op: "req", method, path, body: body === undefined ? null : JSON.stringify(body) });
-  if (method === "POST" && path === "/api/build") zip = null;
+  if (method === "POST" && (path === "/api/build" || path === "/api/ap/build")) zip = null;
   if (r.zip) zip = r.zip;
   return r;
 }
@@ -124,6 +124,12 @@ export const q = (v) => encodeURIComponent(v);
 
 export async function get_blob(path) {
   const r = await raw("GET", path);
+  if (r.status < 200 || r.status > 299) throw new ApiError(r.status, `The generator answered ${r.status}.`);
+  return new Blob([r.body], { type: r.ctype });
+}
+
+export async function post_blob(path, body) {
+  const r = await raw("POST", path, body);
   if (r.status < 200 || r.status > 299) throw new ApiError(r.status, `The generator answered ${r.status}.`);
   return new Blob([r.body], { type: r.ctype });
 }

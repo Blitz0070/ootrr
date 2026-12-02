@@ -394,7 +394,11 @@
       "state": "eligible"
     },
     {
-      "name": "Gerudo Training Ground Freestanding Key",
+      "name": "Gerudo Training Ground Maze Right Key Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Gerudo Training Ground Hammer Room Clear Chest",
       "state": "eligible"
     },
     {
@@ -419,6 +423,10 @@
     },
     {
       "name": "Gerudo Training Ground Hidden Ceiling Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Gerudo Training Ground Lobby Left Chest",
       "state": "eligible"
     },
     {
@@ -486,23 +494,15 @@
       "state": "eligible"
     },
     {
-      "name": "HF Lake Poe Chest",
+      "name": "LH Gravestone Grotto Torches Chest",
       "state": "eligible"
     },
     {
-      "name": "HF Open Grotto Chest",
-      "state": "eligible"
-    },
-    {
-      "name": "HF Redead Grotto Chest",
+      "name": "HF Storms Grotto Near Kakariko Redead Chest",
       "state": "eligible"
     },
     {
       "name": "HF South Poe Chest",
-      "state": "eligible"
-    },
-    {
-      "name": "HF Tunnel Ledge Chest",
       "state": "eligible"
     },
     {
@@ -571,6 +571,14 @@
     },
     {
       "name": "Kak Windmill Roof Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "LH Poe Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "LLR Tower Ledge Chest",
       "state": "eligible"
     },
     {
@@ -795,6 +803,30 @@
     },
     {
       "name": "ZR Open Grotto Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Spirit Temple First Mirror Left Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Gerudo Training Ground Heavy Block Fourth Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Ganons Castle Water Trial Left Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Ganons Castle Light Trial First Right Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Ganons Castle Light Trial Second Left Chest",
+      "state": "eligible"
+    },
+    {
+      "name": "Ganons Castle Light Trial Third Right Chest",
       "state": "eligible"
     }
   ]

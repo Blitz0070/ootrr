@@ -55,46 +55,14 @@ for (const f of ["LICENSE", "NOTICE"]) if (existsSync(join(repo, f))) cpSync(joi
 
 const js = (f) => join(out, "js", f);
 
-edit(js("run.js"), (t) => {
-  let s = must(t, 'import { get, post, q } from "./api.js";', 'import { get, post, q, last_zip } from "./api.js";');
-  s = must(s, `  const open_mod = h("button", { type: "button", class: "btn", disabled: !state.paths.mod.trim(), onclick: async () => {
-    try {
-      await post("/api/open-folder", { path: state.paths.mod.trim() });
-    } catch (e) {
-      fill(out, notice("error", e.message));
-    }
-  } }, "Open mod folder");`, "  const open_mod = zip_button();");
-  s = must(s, "function summary(res) {", `function zip_button() {
-  const z = last_zip();
-  const name = \`\${(state.paths.name || "ootrr").replace(/[^A-Za-z0-9._ !-]/g, "-")}.zip\`;
-  return h("button", { type: "button", class: "btn primary", disabled: !z, onclick: () => {
-    const u = URL.createObjectURL(z);
-    const a = h("a", { href: u, download: name });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 60000);
-  } }, "Download the mod (.zip)");
-}
+edit(js("run.js"), (t) => must(t, "Check the server window.", "Reload the page and try again."));
 
-function summary(res) {`);
-  s = must(s, 'done && run.target ? h("p", { class: "genline ready" }, `Mod written to ${run.target}${state.spoiler_log ? ", with Spoiler.txt" : ""}.`) : null,',
-    'done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, `The mod is ready${state.spoiler_log ? ", with Spoiler.txt" : ""}. Download it and unzip it into your mods folder.`), zip_button()) : null,');
-  s = must(s, '"The mod is written as mods/<name>/romfs in the folder you chose. For Hookshot, name it randomizer-<seed> so co-op can match the seed."',
-    '"Unzip the download into your Hookshot or Longshot folder, so the mod lands in mods/<name>/romfs. For Hookshot, name it randomizer-<seed> so co-op can match the seed."');
-  s = must(s, "`The mod is written to your mod folder, inside a folder named ${state.info.title_id} and then your mod name.`",
-    "`Unzip the download into the folder your emulator loads mods from. It holds a folder named ${state.info.title_id} with your mod inside.`");
-  s = must(s, 'h("dt", null, "Mod written to")', 'h("dt", null, "Mod")');
-  s = must(s, "Check the server window.", "Reload the page and try again.");
-  return s;
-});
+edit(js("ap.js"), (t) => must(t, "Check the server window.", "Reload the page and try again."));
 
 edit(js("config.js"), (t) => {
   let s = must(t, '  if (f.id === "game" || f.id === "mod") {',
     `  if (f.id === "mod") return row(f, terms, h("p", { class: "muted" }, "In the browser the mod is built in memory on your computer and offered as a zip download when it is ready. Unzip it into the folder your emulator loads mods from."));
   if (f.id === "game" || f.id === "mod") {`);
-  s = must(s, 'label: "Mod folder", tip: "The folder your emulator or loader reads mods from. Generate writes the mod here." }',
-    'label: "Mod download", tip: "The browser builds the mod and offers it as a zip. Nothing is uploaded." }');
   s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${state.paths.name}`;", "  return `${mid}${state.paths.name}, in the zip`;");
   s = must(s, 'import { pick_folder, pick_package } from "./picker.js";', 'import { pick_folder, pick_package } from "./picker.js";\nimport { drop_zone } from "./drop.js";');
   s = must(s, 'return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);',
@@ -103,13 +71,13 @@ edit(js("config.js"), (t) => {
 });
 
 edit(js("store.js"), (t) => {
-  let s = must(t, 'paths: { game: "", update: "", mod: "", name: "My Seed", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", name: "My Seed", host: "eden" },`);
+  let s = must(t, 'paths: { game: "", update: "", mod: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },`);
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
     `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
   return s;
 });
 
-edit(js("menu.js"), (t) => must(t, 'h("a", { class: "btn small", href: "/tracker" }, "Tracker")', `h("a", { class: "btn small", href: "${SOURCE}", rel: "noopener" }, "Source")`));
+edit(js("menu.js"), (t) => must(t, 'h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")', `h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker"), h("a", { class: "btn small", href: "${SOURCE}", rel: "noopener" }, "Source")`));
 
 for (const f of readdirSync(out).filter((x) => x.endsWith(".js") && !ROOT.includes(x))) {
   const p = join(out, f);

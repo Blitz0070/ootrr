@@ -5,11 +5,16 @@ pub const LOGIC_KEY: &str = "free_bombchu_drops";
 
 pub const NOTE: &str = "Bombchus count as explosives in the logic without a Bomb Bag. Experimental and untested in the game. In our test Bombchus only worked once a Bomb Bag and its ammo maximum were set, so a seed may expect Bombchus where the game will not let you use them.";
 
+/// Forced off: the setting still reads (so old settings strings that tick it stay valid), but
+/// Bombchus never count as explosives in the logic, whatever it says.
+pub const FORCED_OFF: bool = true;
+
 pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
-    s.flag(SETTING).unwrap_or_else(|e| {
+    let ticked: bool = s.flag(SETTING).unwrap_or_else(|e| {
         bad.push(e.to_string());
         false
-    })
+    });
+    ticked && !FORCED_OFF
 }
 
 #[cfg(test)]
@@ -69,15 +74,24 @@ mod tests {
     fn off_is_the_default_and_changes_nothing() {
         let p: Plan = plan(&Settings::default()).unwrap();
         assert!(!p.chus);
-        assert_eq!(p.logic(), vec![(crate::open_world::EPONA, "1")]);
+        assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[(crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(!p.notes.iter().any(|n| n == NOTE));
     }
 
     #[test]
+    fn a_ticked_setting_is_accepted_but_forced_off() {
+        let p: Plan = plan(&on()).unwrap();
+        assert!(!p.chus);
+        assert!(!p.logic().contains(&(LOGIC_KEY, "true")));
+        assert!(!p.notes.iter().any(|n| n == NOTE));
+    }
+
+    #[test]
+    #[ignore = "bombchus_in_logic is forced off"]
     fn on_is_accepted_sets_the_logic_flag_and_adds_the_caution() {
         let p: Plan = plan(&on()).unwrap();
         assert!(p.chus);
-        assert_eq!(p.logic(), vec![(LOGIC_KEY, "true"), (crate::open_world::EPONA, "1")]);
+        assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[(LOGIC_KEY, "true"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n == NOTE));
         assert!(NOTE.contains("Bomb Bag") && NOTE.contains("Experimental"));
     }
@@ -101,8 +115,11 @@ mod tests {
         assert_eq!(chu_world(&d).real.len(), world(&d).unwrap().real.len());
     }
 
+    /// The remake only lets Bombchus be used with a Bomb Bag, so the logic's explosives are Bombs
+    /// alone: no rule reads a has_explosives helper, and Bombchus open no blast wall, whatever
+    /// the logic flag says.
     #[test]
-    fn bombchus_open_a_blast_wall_without_a_bomb_bag_only_when_ticked() {
+    fn bombchus_never_open_a_blast_wall_without_a_bomb_bag() {
         let d: Data = Data::load().unwrap();
         let off: World = world(&d).unwrap();
         let on: World = chu_world(&d);
@@ -115,11 +132,14 @@ mod tests {
             assert!(!open(&none, w, Age::Child), "{ticked} no explosive");
             for c in chus {
                 let have: Search = explore(w, &p, &[w.item(c).unwrap()]);
-                assert_eq!(open(&have, w, Age::Child), ticked, "{ticked} {c}");
+                assert!(!open(&have, w, Age::Child), "{ticked} {c}");
             }
             let bag: Search = explore(w, &without(w, &d, &chus), &[]);
             assert!(open(&bag, w, Age::Child), "{ticked} bag");
         }
+        let mut texts: Vec<&str> = crate::slice::world_files::all();
+        texts.push(include_str!("../../../../data/logic/LogicHelpers.json"));
+        assert!(texts.iter().all(|t| !t.contains("has_explosives")), "has_explosives is back in the logic");
     }
 
     #[test]
@@ -152,6 +172,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bombchus_in_logic is forced off"]
     fn off_matches_the_default_and_both_settings_generate_beatable_seeds() {
         let d: Data = Data::load().unwrap();
         let mut explicit: Settings = Settings::default();
@@ -187,6 +208,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bombchus_in_logic is forced off"]
     fn a_ticked_seed_can_need_bombchus_that_the_unticked_logic_cannot_use() {
         let d: Data = Data::load().unwrap();
         let p_on: Plan = plan(&wide(true)).unwrap();

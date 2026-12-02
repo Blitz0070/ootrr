@@ -1,3 +1,4 @@
+# Dodongo's Cavern, checked against the remake actors (docs/dungeon-logic/dodongos-cavern.md).
 [
     {
         "region_name": "Dodongos Cavern Beginning",
@@ -15,7 +16,7 @@
         "dungeon": "Dodongos Cavern",
         "locations": {
             "Dodongos Cavern Map Chest": "can_blast_or_smash or Progressive_Strength_Upgrade",
-            "Dodongos Cavern Lobby Bombable Chest": "has_explosives",
+            "Dodongos Cavern Lobby Bombable Chest": "Bombs",
             "Dodongos Cavern Deku Scrub Lobby": "can_stun_deku or Progressive_Strength_Upgrade",
             "Dodongos Cavern Gossip Stone": "here(can_blast_or_smash or Progressive_Strength_Upgrade)",
             "Gossip Stone Fairy": "
@@ -23,8 +24,8 @@
                 can_summon_gossip_fairy and has_bottle"
         },
         "exits": {
-            "Dodongos Cavern Lower Right Side": "has_explosives or Progressive_Strength_Upgrade",
-            "Dodongos Cavern Torch Room": "is_adult and (can_use(Fire_Arrows) or can_use(Bow) or can_use(Dins_Fire))",
+            "Dodongos Cavern Lower Right Side": "Bombs or Progressive_Strength_Upgrade",
+            "Dodongos Cavern Torch Room": "can_use(Sticks) or (is_adult and (can_use(Fire_Arrows) or can_use(Bow) or can_use(Dins_Fire)))",
             "Dodongos Cavern Staircase Room": "
                 at('Dodongos Cavern Torch Room', can_use(Sticks) or can_use(Dins_Fire) or can_use(Bow))",
             "Dodongos Cavern Far Bridge": "at('Dodongos Cavern Far Bridge', True)",
@@ -35,7 +36,6 @@
         "region_name": "Dodongos Cavern Lower Right Side",
         "dungeon": "Dodongos Cavern",
         "locations": {
-            "Dodongos Cavern Lower Lizalfos Hidden Recovery Heart": "True",
             "Dodongos Cavern Lower Lizalfos Chest": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword",
             "Dodongos Cavern Right Side Pot 1": "True",
             "Dodongos Cavern Right Side Pot 2": "True",
@@ -47,12 +47,16 @@
             "Dodongos Cavern Lower Lizalfos Pot 2": "True",
             "Dodongos Cavern Lower Lizalfos Pot 3": "True",
             "Dodongos Cavern Lower Lizalfos Pot 4": "True",
+            # The remake pot of this name is the fairy pot in the Lower Lizalfos room.
+            "Dodongos Cavern Last Block Pot 4": "True",
+            "Fairy Pot": "has_bottle",
             "Dodongos Cavern GS Side Room Near Lower Lizalfos": "
-                is_adult or has_explosives or Sticks or Slingshot or Boomerang or Kokiri_Sword",
+                is_adult or Bombs or Sticks or Slingshot or Boomerang or Kokiri_Sword",
             "Dodongos Cavern GS Scarecrow": "can_use(Scarecrow)"
         },
         "exits": {
-            "Dodongos Cavern Torch Room": "Sticks or Slingshot or Bombs or Kokiri_Sword"
+            # Past the Lower Lizalfos, whose doors open when the fight is won.
+            "Dodongos Cavern Torch Room": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword"
         }
     },
     {
@@ -75,12 +79,14 @@
         "dungeon": "Dodongos Cavern",
         "locations": {
             "Dodongos Cavern Compass Chest": "can_blast_or_smash or Progressive_Strength_Upgrade",
+            # On the staircase room wall: a Hookshot, Boomerang or Slingshot takes it (tester run).
             "Dodongos Cavern GS Vines Above Stairs": "
-                at('Dodongos Cavern Climb', True) or (logic_dc_vines_gs and can_use(Longshot))"
+                (at('Dodongos Cavern Climb', True) or (logic_dc_vines_gs and can_use(Longshot))) and
+                (can_use(Hookshot) or can_use(Boomerang) or can_use(Slingshot))"
         },
         "exits": {
             "Dodongos Cavern Climb": "
-                has_explosives or Progressive_Strength_Upgrade or
+                Bombs or Progressive_Strength_Upgrade or
                 can_use(Dins_Fire) or (logic_dc_staircase and can_use(Bow))"
         }
     },
@@ -89,14 +95,13 @@
         "dungeon": "Dodongos Cavern",
         "locations": {
             "Dodongos Cavern Bomb Flower Platform Chest": "True",
-            "Dodongos Cavern Staircase Top Bombable Chest": "has_explosives",
+            "Dodongos Cavern Staircase Top Bombable Chest": "Bombs",
             "Dodongos Cavern Deku Scrub Near Bomb Bag Right": "
                 can_blast_or_smash or
                 (logic_dc_scrub_room and is_adult and Progressive_Strength_Upgrade)",
             "Dodongos Cavern Deku Scrub Near Bomb Bag Left": "
                 can_blast_or_smash or
                 (logic_dc_scrub_room and is_adult and Progressive_Strength_Upgrade)",
-            "Dodongos Cavern Blade Room Behind Block Recovery Heart": "True",
             "Dodongos Cavern Staircase Pot 1": "True",
             "Dodongos Cavern Staircase Pot 2": "True",
             "Dodongos Cavern Staircase Pot 3": "True",
@@ -129,9 +134,7 @@
         "region_name": "Dodongos Cavern Upper Lizalfos",
         "dungeon": "Dodongos Cavern",
         "locations": {
-            "Dodongos Cavern Lizalfos Upper Recovery Heart 1": "True",
-            "Dodongos Cavern Upper Lizalfos Chest": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword",
-            "Dodongos Cavern Lizalfos Upper Recovery Heart 2": "True"
+            "Dodongos Cavern Upper Lizalfos Chest": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword"
         },
         "exits": {
             "Dodongos Cavern Before Upper Lizalfos": "True",
@@ -146,10 +149,11 @@
             "Dodongos Cavern End of Bridge Chest": "can_blast_or_smash",
             "Dodongos Cavern Double Eye Switch Room Pot 1": "True",
             "Dodongos Cavern Double Eye Switch Room Pot 2": "True",
-            "Dodongos Cavern GS Alcove Above Stairs": "can_use(Hookshot) or can_use(Boomerang)"
+            # Behind the cracked wall at the bridge's end, in the room with two Dodongos.
+            "Dodongos Cavern GS Alcove Above Stairs": "can_blast_or_smash"
         },
         "exits": {
-            "Dodongos Cavern Mouth": "has_explosives or can_use(Megaton_Hammer)",
+            "Dodongos Cavern Mouth": "Bombs or can_use(Megaton_Hammer)",
             "Dodongos Cavern Upper Lizalfos": "False"
         }
     },
@@ -172,9 +176,7 @@
         "locations": {
             "Dodongos Cavern Last Block Pot 1": "True",
             "Dodongos Cavern Last Block Pot 2": "True",
-            "Dodongos Cavern Last Block Pot 3": "True",
-            "Dodongos Cavern Last Block Pot 4": "True",
-            "Fairy Pot": "has_bottle"
+            "Dodongos Cavern Last Block Pot 3": "True"
         },
         "exits": {
             "King Dodongo Boss Room": "True"

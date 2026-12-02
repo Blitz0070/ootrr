@@ -53,12 +53,12 @@
             "Deku Baba Sticks": "is_adult or Kokiri_Sword or Boomerang",
             "Deku Baba Nuts": "
                 is_adult or Slingshot or Sticks or
-                has_explosives or Kokiri_Sword or can_use(Dins_Fire)"
+                Bombs or Kokiri_Sword or can_use(Dins_Fire)"
         },
         "exits": {
             # Climb the vines, then Hookshot across the gap to the target over the arch.
             "Forest Temple Outdoors High Balconies": "can_use(Hookshot)",
-            "Forest Temple Well": "Forest_Temple_Drain_Well",
+            "Forest Temple Well": "Forest_Temple_Drain_Well or (can_use(Iron_Boots) and can_use(Zora_Tunic))",
             "Forest Temple NW Outdoors Freestandings": "logic_forest_courtyard_hearts and can_use(Boomerang)"
         }
     },
@@ -77,9 +77,7 @@
         "region_name": "Forest Temple Well",
         "dungeon": "Forest Temple",
         "locations": {
-            "Forest Temple Well Chest": "True",
-            "Forest Temple Well Recovery Heart 1": "True",
-            "Forest Temple Well Recovery Heart 2": "True"
+            "Forest Temple Well Chest": "True"
         },
         "exits": {
             # Vines up the west well, a ladder up the east well.
@@ -98,12 +96,12 @@
             "Deku Baba Sticks": "is_adult or Kokiri_Sword or Boomerang",
             "Deku Baba Nuts": "
                 is_adult or Slingshot or Sticks or
-                has_explosives or Kokiri_Sword or can_use(Dins_Fire)"
+                Bombs or Kokiri_Sword or can_use(Dins_Fire)"
         },
         "exits": {
             # The floor switch in front of the east gate opens it from this side.
             "Forest Temple Central Area": "True",
-            "Forest Temple Well": "Forest_Temple_Drain_Well"
+            "Forest Temple Well": "Forest_Temple_Drain_Well or (can_use(Iron_Boots) and can_use(Zora_Tunic))"
         }
     },
     {
@@ -147,8 +145,6 @@
         "region_name": "Forest Temple NW Outdoors Freestandings",
         "dungeon": "Forest Temple",
         "locations": {
-            "Forest Temple Courtyard Recovery Heart 1": "True",
-            "Forest Temple Courtyard Recovery Heart 2": "True"
         }
     },
     {
@@ -165,13 +161,15 @@
             "Forest Temple Upper Stalfos Pot 2": "True",
             "Forest Temple Upper Stalfos Pot 3": "True",
             "Forest Temple Upper Stalfos Pot 4": "True",
-            "Forest Temple Blue Poe Room Pot 1": "(Small_Key_Forest_Temple, 4) and can_use(Bow)",
-            "Forest Temple Blue Poe Room Pot 2": "(Small_Key_Forest_Temple, 4) and can_use(Bow)",
-            "Forest Temple Blue Poe Room Pot 3": "(Small_Key_Forest_Temple, 4) and can_use(Bow)"
+            "Forest Temple Blue Poe Room Pot 1": "(Small_Key_Forest_Temple, 4)",
+            "Forest Temple Blue Poe Room Pot 2": "(Small_Key_Forest_Temple, 4)",
+            "Forest Temple Blue Poe Room Pot 3": "(Small_Key_Forest_Temple, 4)"
         },
         "exits": {
-            # The Bow Room door to the poe rooms opens from an eye behind a grate,
-            # which only arrows hit. The blue hallway is past the Blue Poe room.
+            # The Blue Poe room is behind the key door in the Bow room. Its door up to the
+            # blue hallway opens once the Blue Poe falls, and her paintings take arrows.
+            # (The barred door back to the Red Poe room opens when the Stalfos die:
+            # crate::dungeon_fixes. Vanilla only opened it from an eye that arrows hit.)
             "Forest Temple Frozen Eye Switch Room": "(Small_Key_Forest_Temple, 5) and can_use(Bow)"
         }
     },
@@ -184,7 +182,7 @@
         },
         "exits": {
             # A floor switch raises a lit torch. An arrow through it melts the ice.
-            "Forest Temple Falling Room": "can_use(Bow) or can_use(Dins_Fire)"
+            "Forest Temple Falling Room": "can_use(Bow)"
         }
     },
     {

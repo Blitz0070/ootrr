@@ -1,10 +1,12 @@
 import { h, fill, notice, copy, save_text } from "./dom.js";
 import { get, post, q } from "./api.js";
+import { get_blob, post_blob } from "./api.js";
 import { state, touch, color_request } from "./store.js";
 import { effective } from "./rules.js";
 import { button as report_button } from "./report.js";
 import { panel as spoiler_panel, full_text } from "./spoiler.js";
 import { gen_missing, mod_target, name_ok, update_used } from "./config.js";
+import { mod_name, save_zip, zip_button } from "./download.js";
 
 export const run = { phase: "idle", line: "", job: null, error: "", target: "", ticket: "" };
 const subs = new Set();
@@ -30,7 +32,7 @@ export function progress_text(p) {
 }
 
 function spoiler_for(res) {
-  if (!state.spoiler_log) return "";
+  if (!state.spoiler_log || res.race) return "";
   return full_text(res, { schema: state.schema, vals: state.vals, pages, plando: state.plando, cosmetic: state.cosmetic, version: state.info && state.info.version });
 }
 
@@ -47,6 +49,7 @@ async function build(res) {
     update_dir: p.update.trim(),
     include_update: update_used() && state.include_update,
     mod_dir: p.mod.trim(),
+    merge_dir: (p.merge || "").trim(),
     mod_name: p.name,
     host: p.host || "eden",
     music: state.cosmetic.music,
@@ -54,6 +57,7 @@ async function build(res) {
     ...color_request(state.cosmetic),
     cosmetic_seed: state.cosmetic.seed,
     title_logo: state.cosmetic.title !== false,
+    delete_others: !!state.delete_others,
     spoiler_text: spoiler_for(res),
   });
   run.target = r.target || run.target;
@@ -64,6 +68,11 @@ async function build(res) {
     if (job.finished) {
       state.build_note = job.message || job.state;
       if (job.state !== "done") throw new Error(job.message || "The build failed.");
+      try {
+        await save_zip(mod_name(p.name, res.seed));
+      } catch (e) {
+        run.error = `The mod is built, but its zip could not be downloaded: ${e.message}`;
+      }
       return;
     }
     await new Promise((ok) => setTimeout(ok, 400));
@@ -95,7 +104,7 @@ export async function generate() {
     }
   }, 1000);
   try {
-    const res = await post("/api/generate", { seed: state.seed.trim(), settings: effective(state.schema, state.vals), spoiler: state.spoiler_log, plando: state.plando, ticket });
+    const res = await post("/api/generate", { seed: state.seed.trim(), settings: effective(state.schema, state.vals), spoiler: state.spoiler_log && !state.race_seed, race: !!state.race_seed, plando: state.plando, ticket });
     clearInterval(timer);
     state.result = res;
     state.last_error = "";
@@ -154,22 +163,22 @@ function instructions() {
     h(
       "ol",
       null,
-      flat
-        ? h("li", null, "The mod is written as mods/<name>/romfs in the folder you chose. For Hookshot, name it randomizer-<seed> so co-op can match the seed.")
-        : h("li", null, `The mod is written to your mod folder, inside a folder named ${state.info.title_id} and then your mod name.`),
       host === "longshot"
-        ? h("li", null, "Turn other mods off by putting _ or - in front of their folder names. Of the mods that ship a size table, the game uses the one whose name sorts last.")
-        : h("li", null, "Make sure that mod folder is the one your emulator loads mods from, and tick the mod in the game's add-ons list."),
+        ? h("li", null, "Import the downloaded zip in the Longshot launcher, or unzip it into Longshot's mods folder. Longshot uses the copy from the mod lowest in its list, and its folder, zz_OOTRR-<seed>, sorts last, so the seed lands at the bottom. Keep it there and do not rename it. Keep one seed on at a time.")
+        : flat
+        ? h("li", null, "Unzip the downloaded zip into the mods folder, so the mod lands in mods/zz_OOTRR-<seed>/romfs.")
+        : h("li", null, `Unzip the downloaded zip into the folder your emulator loads mods from. It holds a folder named ${state.info.title_id} with the mod inside.`),
+      h("li", null, "If you picked a mods folder on the Mods page, keep those mods on: the seed is merged with them. Build the seed again after you change them."),
+      host === "longshot" ? null : h("li", null, "Tick the mod in the game's add-ons list if your emulator has one."),
       h("li", null, "Start the game from a fresh save."),
     ),
   );
 }
 
-async function open_file(pick, out, redraw) {
-  const f = pick.files && pick.files[0];
-  pick.value = "";
-  if (!f) return;
-  if (f.size > 8 * 1024 * 1024) return fill(out, notice("error", "That file is too large to be a seed file."));
+// Loads a seed file as the current seed (its settings too). Returns an error text, or "" when it worked.
+export async function load_seed_file(f) {
+  if (!f) return "Pick a seed file first.";
+  if (f.size > 8 * 1024 * 1024) return "That file is too large to be a seed file.";
   const text = await f.text();
   try {
     const res = await post("/api/seed/read", { seed_text: text });
@@ -179,10 +188,75 @@ async function open_file(pick, out, redraw) {
     state.result = res;
     Object.assign(run, { phase: "idle", job: null, error: "", target: "" });
     touch();
-    redraw();
+    return "";
   } catch (e) {
-    fill(out, notice("error", e.message));
+    return e.message;
   }
+}
+
+async function open_file(pick, out, redraw) {
+  const f = pick.files && pick.files[0];
+  pick.value = "";
+  if (!f) return;
+  const err = await load_seed_file(f);
+  if (err) return fill(out, notice("error", err));
+  redraw();
+}
+
+function files_note() {
+  const res = state.result;
+  if (res && res.race) return ", with the race file Seed.ootrr (no spoiler log)";
+  return state.spoiler_log ? ", with Spoiler.txt and Seed.ootrr" : "";
+}
+
+// The game's item icons, read from the game folder set on the Config page (the tracker's game
+// folder when that one is empty or unreadable). The icon API needs the session token and the page
+// only shows images from itself, so they are fetched and drawn on a canvas, as the tracker does.
+// Only icons that loaded are kept, so a game folder set later still brings them.
+const hash_icons = new Map();
+
+async function icon_blob(id) {
+  const game = state.paths.game.trim();
+  if (game) {
+    try {
+      return await post_blob("/api/hash-icon", { id, game_dir: game, update_dir: state.paths.update.trim() });
+    } catch {
+      // Fall back to the tracker's game folder.
+    }
+  }
+  return get_blob(`/api/tracker/icon?id=${q(id)}`);
+}
+
+function icon_of(id) {
+  const key = `${state.paths.game.trim()}\n${id}`;
+  if (!hash_icons.has(key)) {
+    const p = icon_blob(id).then((b) => createImageBitmap(b)).catch(() => null);
+    hash_icons.set(key, p);
+    p.then((bmp) => {
+      if (!bmp) hash_icons.delete(key);
+    });
+  }
+  return hash_icons.get(key);
+}
+
+// The seed hash a race seed shows on the title screen: the game's own item icons, by name.
+export function hash_row(res) {
+  const names = Array.isArray(res.hash) ? res.hash : [];
+  const ids = Array.isArray(res.hash_ids) ? res.hash_ids : [];
+  return h(
+    "span",
+    { class: "hashrow" },
+    names.map((n, i) => {
+      const cv = ids[i] ? h("canvas", { width: "56", height: "56", "aria-hidden": "true", class: "hashicon" }) : null;
+      if (cv) {
+        icon_of(ids[i]).then((bmp) => {
+          if (!bmp) return cv.remove();
+          cv.getContext("2d").drawImage(bmp, 0, 0, 56, 56);
+        });
+      }
+      return h("span", { class: "hashitem" }, cv, n);
+    }),
+  );
 }
 
 function summary(res) {
@@ -195,9 +269,9 @@ function summary(res) {
     h("dd", { class: "mono" }, res.settings_string),
     h("dt", null, "Checksum"),
     h("dd", { class: "mono" }, res.checksum),
+    res.race ? [h("dt", null, "Seed hash"), h("dd", null, hash_row(res))] : null,
     h("dt", null, "Placements"),
-    h("dd", null, String(res.placement_count)),
-    run.target ? [h("dt", null, "Mod written to"), h("dd", { class: "mono" }, run.target)] : null,
+    h("dd", null, res.race ? "Hidden: this is a race seed" : String(res.placement_count)),
   );
 }
 
@@ -219,7 +293,7 @@ export function render_seed(redraw) {
     kids.push(h("div", { class: "msec" }, h("h4", null, "Build"),
       job && !job.finished ? h("progress", { max: "100", value: String(job.percent), "aria-label": "Build progress" }) : null,
       job ? steps_view(job) : h("p", { class: "muted" }, run.line),
-      done && run.target ? h("p", { class: "genline ready" }, `Mod written to ${run.target}${state.spoiler_log ? ", with Spoiler.txt" : ""}.`) : null,
+      done ? h("div", { class: "row" }, h("p", { class: "genline ready" }, `The mod is ready${files_note()}. Its zip downloads on its own; if it did not, use the button.`), zip_button(mod_name(state.paths.name, state.result && state.result.seed), (e) => { run.error = e.message; changed(); })) : null,
       job && job.message && !done && job.finished ? notice("error", job.message) : null,
       done && job.message ? h("details", { class: "fold" }, h("summary", null, "Build report"), h("pre", { class: "report" }, job.message)) : null));
   }
@@ -232,13 +306,7 @@ export function render_seed(redraw) {
   }
 
   const rebuild_btn = h("button", { type: "button", class: "btn", disabled: busy() || Boolean(gen_missing()), onclick: rebuild }, "Build this seed again");
-  const open_mod = h("button", { type: "button", class: "btn", disabled: !state.paths.mod.trim(), onclick: async () => {
-    try {
-      await post("/api/open-folder", { path: state.paths.mod.trim() });
-    } catch (e) {
-      fill(out, notice("error", e.message));
-    }
-  } }, "Open mod folder");
+  const open_mod = zip_button(mod_name(state.paths.name, res.seed), (e) => fill(out, notice("error", e.message)));
 
   kids.push(
     res.placements_ready === false ? notice("warn", "This seed changes no items. Turn on a shuffle setting if you want items to move.") : null,
@@ -257,7 +325,7 @@ export function render_seed(redraw) {
       h(
         "div",
         { class: "row" },
-        h("button", { type: "button", class: "btn", onclick: () => save_text(res.file_name || "seed.ootrr", res.seed_text) }, "Download seed file"),
+        h("button", { type: "button", class: "btn", onclick: () => save_text(res.file_name || "seed.ootrr", res.seed_text) }, res.race ? "Download race file" : "Download seed file"),
         h("button", { type: "button", class: "btn", onclick: () => copy(res.settings_string) }, "Copy settings string"),
         report_button(res),
         open_mod,
@@ -267,7 +335,11 @@ export function render_seed(redraw) {
       ),
       out,
     ),
-    h("div", { class: "msec" }, h("h4", null, "Spoiler"), spoiler_panel(res, true)),
+    res.race
+      ? h("div", { class: "msec" }, h("h4", null, "Race seed"),
+        notice("info", "No spoiler log exists for this seed, for anyone. Share the race file: anyone can open it here and build the same seed. Everyone should see these icons under the logo on the title screen:"),
+        h("p", null, hash_row(res)))
+      : h("div", { class: "msec" }, h("h4", null, "Spoiler"), spoiler_panel(res, true)),
     instructions(),
   );
   return kids;

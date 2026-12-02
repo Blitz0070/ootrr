@@ -26,7 +26,7 @@ fn gone_kinds(p: &Plan) -> Vec<&'static str> {
 }
 
 pub fn active(p: &Plan) -> bool {
-    p.open.beans || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
+    p.fire_loop_open() || p.open.beans || p.gates.zelda || !gone_kinds(p).is_empty() || p.kit.take.iter().any(|t| t.strip != Strip::Keep && t.count > 0)
 }
 
 fn kind_of<'a>(d: &'a Data, w: &World, it: ItemId) -> &'a str {
@@ -126,6 +126,11 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
             notes.push(format!("{n} removed dungeon items (Maps, Compasses or Boss Keys whose setting is Removed or Start with) were taken out of the shuffled locations and replaced by {JUNK}."));
         }
     }
+    if p.fire_loop_open() {
+        for spare in SPARE_KEYS {
+            spare_key(w, free, &mut out, junk, &mut notes, spare);
+        }
+    }
     if p.open.beans {
         let beans: Vec<ItemId> = crate::open_world::skips::BEAN_ITEMS.iter().filter_map(|n| w.item(n)).collect();
         let mut n: usize = 0;
@@ -139,11 +144,48 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
             notes.push(format!("The Magic Bean is not needed with planted beans, so it was taken out of the shuffled locations and replaced by {JUNK}."));
         }
     }
+    if p.gates.zelda {
+        // Skip Zelda Meeting: the letter, the egg and its cucco have nothing left to open.
+        let gone: Vec<ItemId> = crate::open_world::zelda::GONE_ITEMS.iter().filter_map(|n| w.item(n)).collect();
+        let mut n: usize = 0;
+        for l in free {
+            if out.get(*l).is_some_and(|i| gone.contains(&i)) {
+                out.put(*l, junk);
+                n += 1;
+            }
+        }
+        if n > 0 {
+            notes.push(format!("Zelda's Letter and the Weird Egg are not needed once the Zelda meeting is skipped, so they were taken out of the shuffled locations and replaced by {JUNK}."));
+        }
+    }
     let c: Ctx = Ctx { d, w, p, free: set, junk };
     for t in p.kit.take.iter().filter(|t| t.strip != Strip::Keep && t.count > 0) {
         strip_one(&c, t, &mut out, &mut notes)?;
     }
     Ok((out, notes))
+}
+
+pub const FIRE_NOTE: &str = "The Fire Temple Boss Key loop door starts unlocked, so the Hammer alone opens it, and one Fire Temple small key was taken out of the shuffled locations and replaced by Rupee (1).";
+
+pub const WATER_NOTE: &str = "With the north door of the Water Temple unlocked, one Water Temple small key was taken out of the shuffled locations and replaced by Rupee (1).";
+
+/// Own dungeon keys: each door that starts unlocked leaves one key without a door. The key, the
+/// chest it is taken from, and the note that says so.
+pub const SPARE_KEYS: [(&str, &str, &str); 2] = [
+    ("Small Key (Fire Temple)", crate::slice::support::FIRE_SPARE_KEY, FIRE_NOTE),
+    ("Small Key (Water Temple)", crate::slice::support::WATER_SPARE_KEY, WATER_NOTE),
+];
+
+fn spare_key(w: &World, free: &[LocId], out: &mut Placement, junk: ItemId, notes: &mut Vec<String>, (key, spot, note): (&str, &str, &str)) {
+    let Some(k) = w.item(key) else {
+        return;
+    };
+    let spare: Option<LocId> = w.loc(spot).filter(|l| free.contains(l) && out.get(*l) == Some(k));
+    let Some(l) = spare.or_else(|| free.iter().copied().find(|l| out.get(*l) == Some(k))) else {
+        return;
+    };
+    out.put(l, junk);
+    notes.push(note.to_string());
 }
 
 #[cfg(test)]
@@ -179,8 +221,17 @@ mod tests {
     }
 
     #[test]
-    fn defaults_change_nothing() {
+    fn defaults_only_take_out_the_spare_fire_and_water_keys() {
         let (d, w, p, v, pk) = setup(&Settings::default());
+        assert!(active(&p));
+        let (b, n): (Placement, Vec<String>) = base(&d, &w, &p, &v, &pk.free).unwrap();
+        let changed: Vec<&str> = w.real.iter().filter(|l| b.get(**l) != v.get(**l)).map(|l| w.locs[*l].name.as_str()).collect();
+        assert_eq!(changed, vec![crate::slice::support::FIRE_SPARE_KEY, crate::slice::support::WATER_SPARE_KEY]);
+        for spot in changed {
+            assert_eq!(b.get(w.loc(spot).unwrap()), w.item(JUNK), "{spot}");
+        }
+        assert_eq!(n, vec![FIRE_NOTE.to_string(), WATER_NOTE.to_string()]);
+        let (d, w, p, v, pk) = setup(&with(&[("shuffle_smallkeys", Value::s("vanilla"))]));
         assert!(!active(&p));
         let (b, n): (Placement, Vec<String>) = base(&d, &w, &p, &v, &pk.free).unwrap();
         assert_eq!(b.item, v.item);
@@ -189,7 +240,7 @@ mod tests {
 
     #[test]
     fn removed_maps_and_boss_keys_leave_the_shuffled_locations() {
-        let s: Settings = with(&[("shuffle_mapcompass", Value::s("remove")), ("shuffle_bosskeys", Value::s("remove")), ("shuffle_ganon_bosskey", Value::s("remove"))]);
+        let s: Settings = with(&[("shuffle_mapcompass", Value::s("remove")), ("shuffle_bosskeys", Value::s("remove")), ("shuffle_ganon_bosskey", Value::s("remove")), ("shuffle_smallkeys", Value::s("vanilla"))]);
         let (d, w, p, v, pk) = setup(&s);
         let (b, n): (Placement, Vec<String>) = base(&d, &w, &p, &v, &pk.free).unwrap();
         let gone = |pl: &Placement| pk.free.iter().filter(|l| pl.get(**l).is_some_and(|i| ["Map", "Compass", "BossKey", "GanonBossKey"].contains(&kind_of(&d, &w, i)))).count();

@@ -47,7 +47,7 @@ fn targets(k: &Kind) -> Vec<u16> {
     }
 }
 
-fn remap(k: &Kind, m: &BM<u16, u16>) -> Kind {
+pub(crate) fn remap(k: &Kind, m: &BM<u16, u16>) -> Kind {
     let f = |x: u16| -> u16 { if x == NONE { NONE } else { m.get(&x).copied().unwrap_or(x) } };
     let cs = |c: &[Case]| -> Vec<Case> { c.iter().map(|c| Case { val: c.val, ev: f(c.ev) }).collect() };
     match k {
@@ -84,7 +84,7 @@ fn local_entry(k: &Kind) -> Option<&str> {
     }
 }
 
-fn entry_events(f: &Flow, e: &Entry) -> BS<u16> {
+pub(crate) fn entry_events(f: &Flow, e: &Entry) -> BS<u16> {
     reach(f, std::iter::once(e.main).chain(e.subs.iter().copied()))
 }
 

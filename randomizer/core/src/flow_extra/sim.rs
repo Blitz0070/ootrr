@@ -3,7 +3,7 @@ use std::path::Path as P;
 
 use crate::bfevfl::{Bf, Flow};
 use crate::error::{Error as E, Res};
-use crate::flow_extra::apply::{edit_flow, ops_for};
+use crate::flow_extra::apply::{edit_flow, ops_with};
 use crate::flow_extra::op::Op;
 use crate::flow_locations::{plan, Change, Choice, Data, Opts as FlowOpts, Req};
 use crate::flow_sim::db::Db;
@@ -43,10 +43,14 @@ pub fn edited(rf: &mut Romfs, location: &str, item: &str) -> Res<HM<String, Flow
 }
 
 pub fn edited_many(rf: &mut Romfs, cs: &[Choice]) -> Res<HM<String, Flow>> {
+    edited_with(rf, cs, &FlowOpts::default())
+}
+
+pub fn edited_with(rf: &mut Romfs, cs: &[Choice], o: &FlowOpts) -> Res<HM<String, Flow>> {
     let d: Data = Data::load()?;
-    let (changes, _, _): (Vec<Change>, usize, Vec<String>) = plan(&d, cs, &FlowOpts::default())?;
+    let (changes, _, _): (Vec<Change>, usize, Vec<String>) = plan(&d, cs, o)?;
     let mut rs: BM<String, Vec<Req>> = BM::new();
-    for c in changes.iter().filter(|c| crate::flow_extra::trade::plain(c)) {
+    for c in changes.iter().filter(|c| crate::flow_extra::plain(c)) {
         rs.entry(c.file.clone()).or_default().push(Req {
             index: c.index,
             event: c.event.clone(),
@@ -55,7 +59,7 @@ pub fn edited_many(rf: &mut Romfs, cs: &[Choice]) -> Res<HM<String, Flow>> {
             new: c.new.clone(),
         });
     }
-    let os: BM<String, Vec<Op>> = ops_for(&changes)?;
+    let os: BM<String, Vec<Op>> = ops_with(&changes, o.cuts)?;
     let mut files: Vec<&String> = rs.keys().chain(os.keys()).collect();
     files.sort();
     files.dedup();
@@ -567,6 +571,261 @@ mod tests {
         assert!(crate::slice::silver::refs(&mut rf, &names).unwrap().is_empty());
     }
 
+    const WALLET: &str = "Progressive Wallet";
+
+    fn chained(r: &P, loc: &str) -> HM<String, Flow> {
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut map: BM<String, String> = BM::new();
+        map.insert(loc.to_string(), WALLET.to_string());
+        let s: crate::settings::seed::SeedFile = crate::settings::seed::SeedFile::new("t", &crate::settings::Settings::default(), &sd.scan.game, map).unwrap();
+        let w: BM<String, &'static str> = crate::slice::flow_wrap::wraps(&sd, &s);
+        assert_eq!(w.get(loc), Some(&"Wallet"), "{loc}");
+        let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &s, &std::collections::BTreeSet::new(), &w);
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &[], &w, &FlowOpts::default()).unwrap();
+        let mut out: HM<String, Flow> = HM::new();
+        for f in &st.files {
+            let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
+            let name: String = f.path.rsplit('/').next().and_then(|n| n.split('.').next()).unwrap().to_string();
+            out.insert(name, b.flows.remove(0));
+        }
+        out
+    }
+
+    fn wallets(f: &Fin) -> i64 {
+        crate::progressive::tiers("Wallet").unwrap().iter().map(|t| granted(f, t)).sum()
+    }
+
+    fn gifts(f: &Fin) -> i64 {
+        f.m.gr.values().filter(|n| **n > 0).sum()
+    }
+
+    fn chain_run(r: &P, loc: &str, fl: &HM<String, Flow>, sc: &Scene, empty: Option<bool>) -> (Vec<Fin>, Vec<Fin>) {
+        let mut a: Sim = sim(r, HM::new()).unwrap();
+        let mut b: Sim = sim(r, fl.clone()).unwrap();
+        if let Some(e) = empty {
+            a.opts.answers.insert("EventQueryIsAnyBottleEmpty".to_string(), u32::from(!e));
+            b.opts.answers.insert("EventQueryIsAnyBottleEmpty".to_string(), u32::from(!e));
+        }
+        let (va, vb): (Vec<Fin>, Vec<Fin>) = (run(&mut a, sc).unwrap(), run(&mut b, sc).unwrap());
+        let paid: usize = vb.iter().filter(|f| f.end == End::Done && wallets(f) == 1).count();
+        eprintln!("{loc} {} {}: chained paths {} paid {paid} most {} broken {} vanilla paths {} broken {}", sc.entry, sc.set.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<String>>().join(","), vb.len(), vb.iter().map(gifts).max().unwrap_or(0), broken(&vb), va.len(), broken(&va));
+        assert!(!vb.is_empty(), "{loc}");
+        assert!(vb.iter().all(|f| wallets(f) <= 1 && gifts(f) <= 1), "{loc}: more than one grant on one visit");
+        assert!(broken(&vb) <= broken(&va), "{loc}: {} broken chained paths, {} vanilla", broken(&vb), broken(&va));
+        (va, vb)
+    }
+
+    fn pays(loc: &str, b: &[Fin]) {
+        assert!(b.iter().any(|f| f.end == End::Done && wallets(f) == 1), "{loc}: no path hands over the wallet");
+    }
+
+    fn pays_nothing(loc: &str, b: &[Fin]) {
+        assert!(b.iter().all(|f| gifts(f) == 0), "{loc}: the return visit grants again");
+    }
+
+    fn sets(f: &Fin, flag: &str) -> bool {
+        f.m.writes.get(flag).map(|v| v.as_str()) == Some("true")
+    }
+
+    #[test]
+    fn a_chained_kak_20_reward_pays_once_and_skips_the_agony_guide() {
+        let Some(r) = root() else { return };
+        let loc: &str = "Kak 20 Gold Skulltula Reward";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let first: Scene = scene("GatheringTokenGold", "Reward20", &[("KakarikoVillage_GatheringTokenGold_GetReward10", "true"), ("KakarikoVillage_GatheringTokenGold_GetReward20", "false")], &[("Item_Token_Gold", 20)]);
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &first, None);
+        pays(loc, &b);
+        assert!(!b.iter().any(|f| called(f, "ActionGuide:OpenActionGuideSceen")), "{loc}");
+        assert!(b.iter().filter(|f| wallets(f) == 1).all(|f| sets(f, "KakarikoVillage_GatheringTokenGold_GetReward20")), "{loc}");
+        let again: Scene = scene("GatheringTokenGold", "Reward20", &[("KakarikoVillage_GatheringTokenGold_GetReward10", "true"), ("KakarikoVillage_GatheringTokenGold_GetReward20", "true")], &[("Item_Token_Gold", 20)]);
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &again, None);
+        pays_nothing(loc, &b);
+    }
+
+    #[test]
+    fn a_chained_rolling_goron_pays_once_without_a_bomb_bag() {
+        let Some(r) = root() else { return };
+        let loc: &str = "GC Rolling Goron as Child";
+        let flag: &str = "GoronCity_GetBombBag_fromGoron006";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let owns: [&[(&str, i64)]; 2] = [&[], &[("Item_BombBag_Small", 1)]];
+        for own in owns {
+            let first: Scene = scene("Npc_Goron_006_Child", "Talk", &[("GoronCity_StopGoron006", "true"), (flag, "false")], own);
+            let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &first, None);
+            pays(loc, &b);
+            assert!(b.iter().all(|f| granted(f, "Item_BombBag_Medium") == 0), "{loc} {own:?}");
+            assert!(b.iter().filter(|f| wallets(f) == 1).all(|f| sets(f, flag)), "{loc} {own:?}");
+            let again: Scene = scene("Npc_Goron_006_Child", "Talk", &[("GoronCity_StopGoron006", "true"), (flag, "true")], own);
+            let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &again, None);
+            pays_nothing(loc, &b);
+        }
+    }
+
+    #[test]
+    fn a_chained_biggoron_pays_once_and_keeps_the_knife() {
+        let Some(r) = root() else { return };
+        let loc: &str = "DMT Biggoron";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let sc: Scene = scene("Npc_Goron_Biggoron_Adult", "SubEvent_GetSwordBigGoron_Step11", &[("Step_SubEvent_GetSwordBigGoron", "Step11")], &[("Weapon_Sword_Giant", 1)]);
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &sc, None);
+        pays(loc, &b);
+        assert_eq!(min(&b, "Weapon_Sword_Giant"), 0, "{loc}");
+        assert!(!b.iter().any(|f| called(f, "Dm_SY_GetInEvent:GetInEventItemSwordBiggoron")), "{loc}");
+        assert!(b.iter().filter(|f| wallets(f) == 1).all(|f| f.m.reqs.iter().any(|q| q.starts_with("SubEvent_GetSwordBigGoron -> Complete"))), "{loc}");
+    }
+
+    const FROG_FLAGS: [&str; 5] = ["MiniGame_FrogTenors_ZeldaLullaby", "MiniGame_FrogTenors_EponaSong", "MiniGame_FrogTenors_SariaSong", "MiniGame_FrogTenors_SunSong", "MiniGame_FrogTenors_TimeSong"];
+
+    fn frog_song(i: usize) {
+        let Some(r) = root() else { return };
+        let loc: &str = crate::flow_extra::frogs::SONGS[i];
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let state = |done: bool| -> Vec<(String, String)> {
+            let mut v: Vec<(String, String)> = vec![
+                ("MiniGame_FrogTenors_SongClear".to_string(), "false".to_string()),
+                ("MiniGame_FrogTenors_StormSong".to_string(), "true".to_string()),
+                ("PlayerStatus.CurrentRupee".to_string(), "0".to_string()),
+                ("MiniGame_FrogTenors_GetCount".to_string(), u8::from(done).to_string()),
+            ];
+            for (j, f) in FROG_FLAGS.iter().enumerate() {
+                v.push((f.to_string(), (done && j == i).to_string()));
+            }
+            v
+        };
+        let at = |done: bool| Scene { flow: "MiniGame_FrogTenors".to_string(), entry: "PlayOcarinaForFrogMiniGame_Melody".to_string(), set: state(done), own: Vec::new() };
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at(false), None);
+        pays(loc, &b);
+        assert!(b.iter().filter(|f| wallets(f) == 1).all(|f| sets(f, FROG_FLAGS[i])), "{loc}");
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at(true), None);
+        assert!(b.iter().all(|f| wallets(f) == 0), "{loc}: a played song pays the wallet again");
+    }
+
+    parts!(
+        frog_song,
+        a_chained_zeldas_lullaby_frog_pays_once = 0,
+        a_chained_eponas_song_frog_pays_once = 1,
+        a_chained_sarias_song_frog_pays_once = 2,
+        a_chained_suns_song_frog_pays_once = 3,
+        a_chained_song_of_time_frog_pays_once = 4,
+    );
+
+    #[test]
+    fn a_chained_frog_bug_game_pays_once_on_both_entries() {
+        let Some(r) = root() else { return };
+        let loc: &str = crate::flow_extra::frogs::BUG;
+        let repel: &str = "MiniGame_FrogTenors_InsectRepellent";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        for entry in ["FrogMiniGame_Insectrepellent", "FrogMiniGame_RetryFlow"] {
+            let at = |won: bool| -> Scene {
+                let w: &str = if won { "true" } else { "false" };
+                let n: &str = if won { "1" } else { "0" };
+                scene("MiniGame_FrogTenors", entry, &[("MiniGame_FrogTenors_SongClear", "true"), (repel, w), ("MiniGame_FrogTenors_InsectRepellent_Explanation", "true"), ("MiniGame_FrogTenors_InsectRepellent_Clearnumber", n)], &[])
+            };
+            let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at(false), None);
+            pays(loc, &b);
+            assert!(b.iter().all(|f| granted(f, "Obj_Heart_Piece") == 0), "{loc} {entry}");
+            assert!(b.iter().filter(|f| f.end == End::Done && wallets(f) == 1).all(|f| sets(f, repel)), "{loc} {entry}");
+            let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at(true), None);
+            assert!(b.iter().all(|f| wallets(f) == 0), "{loc} {entry}: a later win pays the wallet again");
+        }
+    }
+
+    #[test]
+    fn a_chained_potion_shop_free_bottle_pays_once_with_an_empty_bottle() {
+        let Some(r) = root() else { return };
+        let loc: &str = "Market Potion Shop Free Bottle";
+        let started: &str = "Market_Item_Bottle_TutorialEvent_Started";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let at = |given: &str| scene("Npc_Hylia_020_Shop_Child", "Item_Bottle_TutorialEvent_Talk", &[(started, given)], &[]);
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at("false"), Some(true));
+        pays(loc, &b);
+        assert!(b.iter().all(|f| granted(f, "Item_Bottle") == 0 && (wallets(f) == 1) == sets(f, started)), "{loc}");
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at("false"), Some(false));
+        assert!(b.iter().all(|f| gifts(f) == 0 && !sets(f, started)), "{loc}: paid without an empty bottle");
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &at("true"), Some(true));
+        pays_nothing(loc, &b);
+    }
+
+    #[test]
+    fn a_chained_potion_shop_red_potion_pays_once_without_pouring_into_a_bottle() {
+        let Some(r) = root() else { return };
+        let loc: &str = "Market Potion Shop Red Potion";
+        let cleared: &str = "Market_Item_Bottle_TutorialEvent_Cleared";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let sc: Scene = scene("Npc_Hylia_020_Shop_Child", "Item_Bottle_TutorialEvent_Animal_Insect_GetEvent", &[("Market_Item_Bottle_TutorialEvent_Started", "true"), (cleared, "false")], &[]);
+        let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &sc, None);
+        pays(loc, &b);
+        assert!(!b.iter().any(|f| called(f, "Dm_SY_GetInEvent:GetInEventInEquipedBottle")), "{loc}");
+        assert!(b.iter().filter(|f| f.end == End::Done).all(|f| (wallets(f) == 1) == sets(f, cleared)), "{loc}");
+    }
+
+    #[test]
+    fn a_fountain_with_a_progressive_reward_gives_it_once_whether_or_not_the_player_owns_her_vanilla_gift() {
+        let Some(r) = root() else { return };
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let x: crate::flow_extra::Extra = crate::flow_extra::Extra::load().unwrap();
+        for (loc, fountain) in FOUNTAINS {
+            let gift: String = sd.flow.by_name(loc).and_then(|l| l.item.clone()).unwrap();
+            let fl: HM<String, Flow> = chained(&r, loc);
+            let flag: String = x
+                .by_name(loc)
+                .unwrap()
+                .ops
+                .iter()
+                .find_map(|o| match &o.how {
+                    crate::flow_extra::op::How::Insert { flag } => Some(flag.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            let played: String = format!("HavePlayedEvent.{fountain}");
+            for owned in [true, false] {
+                let own: Vec<(&str, i64)> = if owned { vec![(gift.as_str(), 1)] } else { Vec::new() };
+                let visit = |given: &str| scene(fountain, "EntryPoint0", &[("PlayerStatus.CurrentRupee", "500"), ("PlayerStatus.MPMax", "240"), ("GreatFairy_MeetFirst", "true"), (&played, "true"), (&flag, given)], &own);
+                let (_, first): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &visit("false"), None);
+                pays(loc, &first);
+                assert!(first.iter().filter(|f| wallets(f) == 1).all(|f| sets(f, &flag)), "{loc} owned={owned}");
+                let mut sm: Sim = sim(&r, fl.clone()).unwrap();
+                let again: Vec<Fin> = run(&mut sm, &visit("true")).unwrap();
+                assert!(!again.is_empty(), "{loc} owned={owned}");
+                pays_nothing(loc, &again);
+                for f in first.iter().filter(|f| f.end == End::Done && wallets(f) == 1).take(3) {
+                    let back: Vec<Fin> = run_from(&mut sm, &visit("false"), f.m.st.clone()).unwrap();
+                    pays_nothing(loc, &back);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_extra_location_that_a_tier_chain_hands_out_builds_with_its_edits() {
+        let Some(r) = root() else { return };
+        let sd: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let x: crate::flow_extra::Extra = crate::flow_extra::Extra::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut chained: Vec<String> = Vec::new();
+        for s in &x.specs {
+            let mut map: BM<String, String> = BM::new();
+            map.insert(s.name.clone(), "Progressive Wallet".to_string());
+            let Ok(seed) = crate::settings::seed::SeedFile::new("t", &crate::settings::Settings::default(), &sd.scan.game, map) else { continue };
+            let w: BM<String, &'static str> = crate::slice::flow_wrap::wraps(&sd, &seed);
+            if !w.contains_key(&s.name) {
+                continue;
+            }
+            let gs: Vec<crate::progressive::Grant> = crate::slice::flow_wrap::grants(&sd, &seed, &std::collections::BTreeSet::new(), &w);
+            let st: crate::flow_locations::Stage = crate::flow_locations::stage_merged(&mut rf, &sd.flow, &[], &gs, &[], &w, &FlowOpts::default()).unwrap_or_else(|e| panic!("{}: {e}", s.name));
+            for f in &st.files {
+                let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
+                assert_eq!(Bf::parse(&b.write().unwrap()).unwrap(), b, "{} {}", s.name, f.path);
+            }
+            chained.push(s.name.clone());
+        }
+        eprintln!("chained: {chained:?}");
+        for (loc, _) in FOUNTAINS {
+            assert!(chained.iter().any(|c| c == loc), "{loc}");
+        }
+    }
+
     #[test]
     fn medigoron_sells_once_even_with_the_biggoron_sword() {
         let Some(r) = root() else { return };
@@ -590,5 +849,103 @@ mod tests {
         assert!(a.iter().any(|f| !f.m.gr.is_empty()));
         assert_eq!(max(&b, NEW), 1);
         assert_eq!(broken(&b), broken(&a));
+    }
+
+    /// The flows of a build with `item` at `loc`.
+    fn placed(r: &P, loc: &str, item: &str) -> HM<String, Flow> {
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let cs: Vec<Choice> = vec![Choice { location: loc.to_string(), item: item.to_string() }];
+        let mut st = crate::flow_locations::stage_merged(&mut rf, &d, &cs, &[], &[], &BM::new(), &FlowOpts { untested: true, ..FlowOpts::default() }).unwrap();
+        crate::scrubs_b::shared_ammo(&mut rf, &mut st.files).unwrap();
+        let mut out: HM<String, Flow> = HM::new();
+        for f in &st.files {
+            let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();
+            let name: String = f.path.rsplit('/').next().and_then(|n| n.split('.').next()).unwrap().to_string();
+            out.insert(name, b.flows.remove(0));
+        }
+        out
+    }
+
+    #[test]
+    fn a_sale_of_ammo_gives_ten_rupees_without_the_bag_and_nothing_when_refused() {
+        use crate::progressive::{bags_of, NO_BAG, NO_BAG_EXTRA};
+        // A player bought Bombs from Medigoron without a Bomb Bag and got a usable Bomb slot.
+        let Some(r) = root() else { return };
+        let rupee: &str = "PlayerStatus.CurrentRupee";
+        let start: i64 = 300;
+        let scrub: &str = "Enemy_Scrub_Business_Common";
+        let cases: [(&str, &str, &str, &str, &str, i64); 5] = [
+            (crate::flow_extra::MEDIGORON, "Npc_Goron_Medigoron_Adult", "Talk", "", crate::flow_extra::MEDIGORON_SOLD, 200),
+            ("DMC Deku Scrub", scrub, "Enemy_Scrub_Business_Heart_02", "Obj_Heart_Piece", "DeathMountain_Enemy_Scrub_Business_HeartPiece_01", 100),
+            ("LW Deku Scrub Near Bridge", scrub, "Enemy_Scrub_Business_DekuStickPouch_01", "Item_StickBag_Medium", "LostWood_Enemy_Scrub_Business_DekuStickPouch_01", 40),
+            ("LW Deku Scrub Grotto Front", scrub, "Enemy_Scrub_Business_DekuNutsPouch_01", "Item_NutBag_Medium", "Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01", 40),
+            ("HF Deku Scrub Grotto", scrub, "Enemy_Scrub_Business_Heart", "Obj_Heart_Piece", "HyruleField_Enemy_Scrub_Business_HeartPiece_01", 100),
+        ];
+        for item in ["Item_BombBundle_Small", "TBox_ArrowBundle_Medium", "TBox_DekuSeedBundle"] {
+            for (loc, flow, entry, shown, sold, price) in cases {
+                let fl: HM<String, Flow> = placed(&r, loc, item);
+                for bag in std::iter::once(None).chain(bags_of(item).unwrap().iter().map(Some)) {
+                    let own: Vec<(&str, i64)> = bag.map(|b| vec![(*b, 1)]).unwrap_or_default();
+                    let money: String = start.to_string();
+                    let mut set: Vec<(&str, &str)> = vec![(rupee, &money), (sold, "false"), ("Enemy_Scrub_Business_Secret_Success", "true"), ("IsGet.Item_DekuStick", "true")];
+                    if !shown.is_empty() {
+                        set.push(("Scrub_Business_TempItemName_00", shown));
+                    }
+                    let sc: Scene = scene(flow, entry, &set, &own);
+                    let fins: Vec<Fin> = run(&mut sim(&r, fl.clone()).unwrap(), &sc).unwrap();
+                    let (bought, refused): (Vec<&Fin>, Vec<&Fin>) = fins.iter().filter(|f| f.end == End::Done).partition(|f| f.m.writes.get(sold).map(|s| s.as_str()) == Some("true"));
+                    assert!(!bought.is_empty() && !refused.is_empty(), "{loc} {item} {bag:?}");
+                    let (want, not, extra): (&str, &str, i64) = if bag.is_some() { (item, NO_BAG, 0) } else { (NO_BAG, item, i64::from(NO_BAG_EXTRA)) };
+                    for f in &bought {
+                        assert_eq!((granted(f, want), granted(f, not)), (1, 0), "{loc} {item} {bag:?}");
+                        assert_eq!(f.m.writes.get(rupee), Some(&(start - price + extra).to_string()), "{loc} {item} {bag:?}");
+                    }
+                    for f in &refused {
+                        assert_eq!((granted(f, item), granted(f, NO_BAG)), (0, 0), "{loc} {item} {bag:?}");
+                        assert_eq!(f.m.writes.get(rupee), None, "{loc} {item} {bag:?}: a refused sale changes the rupees");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_chained_medigoron_sells_the_tier_it_shows() {
+        // Each tier's copy of the SimpleShop call named the tier as DisplayItemActor only, and
+        // ActorName (the item sold) stayed at the first tier: an Adult's Wallet owner bought it again.
+        let Some(r) = root() else { return };
+        let loc: &str = "GC Medigoron";
+        let fl: HM<String, Flow> = chained(&r, loc);
+        let ts: &[&str] = crate::progressive::tiers("Wallet").unwrap();
+        for (i, owned) in std::iter::once(None).chain(ts.iter().take(ts.len() - 1).map(Some)).enumerate() {
+            let own: Vec<(&str, i64)> = owned.map(|o| vec![(*o, 1)]).unwrap_or_default();
+            let sc: Scene = scene("Npc_Goron_Medigoron_Adult", "Talk", &[("PlayerStatus.CurrentRupee", "300")], &own);
+            let (_, b): (Vec<Fin>, Vec<Fin>) = chain_run(&r, loc, &fl, &sc, None);
+            let want: &str = ts[i];
+            assert!(b.iter().any(|f| f.end == End::Done && granted(f, want) == 1), "{loc} owning {owned:?}: no path sells {want}");
+            for t in ts.iter().filter(|t| **t != want) {
+                assert_eq!(max(&b, t), 0, "{loc} owning {owned:?} sells {t}, not {want}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_chained_frog_song_leaves_every_other_song_naming_its_payout() {
+        // The payout swap makes every TeachNewMusic caller pass ActorName. A wrapped song makes no
+        // Choice, so the other songs' callers were not completed and handed out an unset actor.
+        let Some(r) = root() else { return };
+        for (i, loc) in crate::flow_extra::frogs::SONGS.iter().enumerate() {
+            let fl: HM<String, Flow> = chained(&r, loc);
+            let f: &Flow = fl.get("MiniGame_FrogTenors").unwrap();
+            let callers: Vec<&crate::bfevfl::Event> = f.events.iter().filter(|e| matches!(&e.kind, crate::bfevfl::Kind::Sub { entry, flow, .. } if entry == "TeachNewMusic" && flow.is_empty())).collect();
+            for (j, flag) in FROG_FLAGS.iter().enumerate().filter(|(j, _)| *j != i) {
+                let named: bool = callers.iter().any(|e| {
+                    let p = e.kind.params();
+                    p.and_then(|c| c.get("GameDataName")).is_some_and(|v| matches!(v, crate::bfevfl::Val::Str(s) if s == flag)) && p.and_then(|c| c.get("ActorName")).is_some()
+                });
+                assert!(named, "{loc} wrapped: the song {j} caller ({flag}) passes no ActorName");
+            }
+        }
     }
 }

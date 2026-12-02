@@ -9,18 +9,17 @@
         "locations": {
             "Pierre": "is_adult and Bonooru and scarecrow_behavior != 'free'",
             "LH Sun": "'Water Temple Clear' and can_use(Bow)",
+            # A field Poe's chest on the lake shore, reached once the lake is refilled (tester run).
+            "LH Poe Chest": "is_adult and 'Water Temple Clear'",
             "LH Freestanding PoH": "
                 is_adult and (can_use(Scarecrow) or here(can_plant_bean))",
             "LH Underwater Item": "is_child and can_dive",
-            "LH Underwater Near Shore Green Rupee": "is_child",
-            "LH Underwater Green Rupee 1": "is_child and can_dive",
-            "LH Underwater Green Rupee 2": "is_child and can_dive",
             "LH GS Bean Patch": "can_plant_bugs and can_child_attack",
             "LH GS Lab Wall": "
-                is_child and (at_night or gold_skulls_ignore_daytime) and
+                is_child and can_get_night_gs and
                 (Boomerang or (logic_lab_wall_gs and (Sticks or Kokiri_Sword)))",
             "LH GS Small Island": "is_child and can_child_attack",
-            "LH GS Tree": "can_use(Longshot) and (at_night or gold_skulls_ignore_daytime)",
+            "LH GS Tree": "can_use(Longshot) and can_get_night_gs",
             "LH Lab Gossip Stone": "True",
             "LH Gossip Stone (Southeast)": "True",
             "LH Gossip Stone (Southwest)": "True",
@@ -31,7 +30,7 @@
         },
         "exits": {
             "Hyrule Field": "True",
-            "Zoras Domain": "is_child and can_dive",
+            "Zoras Domain": "is_child and can_dive or (is_adult and 'Water Temple Clear' and (can_dive or can_use(Iron_Boots)))",
             "LH Owl Flight": "is_child",
             "LH Lab": "True",
             # The seemingly redundant `plant_beans` check is to allow supplementary searches, which can't collect events, to use this path.
@@ -74,9 +73,6 @@
             "LH Lab Dive": "
                 (Progressive_Scale, 2) or
                 (logic_lab_diving and is_adult and Iron_Boots and Hookshot)",
-            "LH Lab Dive Red Rupee 1": "(Progressive_Scale, 2) or can_use(Iron_Boots)",
-            "LH Lab Dive Red Rupee 2": "(Progressive_Scale, 2) or can_use(Iron_Boots)",
-            "LH Lab Dive Red Rupee 3": "(Progressive_Scale, 2) or can_use(Iron_Boots)",
             "LH GS Lab Crate": "
                 Iron_Boots and can_use(Hookshot) and
                 (deadly_bonks != 'ohko' or Fairy or (can_use(Nayrus_Love) and not shuffle_interior_entrances))"

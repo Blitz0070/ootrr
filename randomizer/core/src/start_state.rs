@@ -22,6 +22,9 @@ pub const POUCH_ACTOR: &str = "PouchSystemActor";
 pub const POUCH: &str = "EventTriggerAddOrRemovePouchContent";
 pub const WORLD_ACTOR: &str = "EventWorldManagerController";
 pub const SET_TIME: &str = "EventTrigger_SetTime";
+pub const SOUND_ACTOR: &str = "SoundSystemActor";
+/// The opening's own action that starts the in-game music (OpeningEvent Event4).
+pub const START_BGM: &str = "EventTriggerStartInGameBgm";
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
 const NONE: u16 = 0xFFFF;
@@ -73,8 +76,10 @@ pub const FIELD_FLOW_FILE: &str = "Event/EventFlow/Goto_HyruleCastle.bfevfl.zs";
 pub const FIELD_FLOW: &str = "Goto_HyruleCastle";
 /// The write after Saria's bridge scene that marks the first visit.
 pub const FIELD_FIRST_EVENT: &str = "Event218";
-/// True from Link's first steps into Hyrule Field until Impa's send off: the field then keeps a
-/// fixed daytime light and the clock does not move. Only the send off clears it.
+/// True from Link's first steps into Hyrule Field until the first field owl (Goto_HyruleCastle
+/// Event217, then a palette rebuild): while it is true, a clear sky in Hyrule Field and Lake Hylia
+/// uses MainField_Bluesky_First, whose sun is fixed in the north-east at every hour. Only that owl
+/// clears it in the game's own flows.
 pub const FIELD_FIRST_VISIT: &str = "HyruleField_ChangeENV";
 
 /// Saria's bridge scene still plays with an open Kakariko, and it ran after the new game writes,
@@ -145,9 +150,9 @@ pub const KAKARIKO_FLAGS: [(&str, bool); 35] = [
     ("ActionGuide_IsEnd.ItemShortcut", true),
     ("UI_IsNeedOpenShortCutActionGuide", false),
     // True marks Link's first visit to Hyrule Field: the castle story sets it as he leaves the
-    // forest and clears it after Impa's send off. While it is true the field keeps its fixed
-    // daytime look and the clock stands still. The send off is skipped, so the flag stays at its
-    // cleared value here, and the forest exit scene no longer sets it (see `keep_field_clock`).
+    // forest and the first field owl clears it. While it is true a clear sky keeps a fixed sun.
+    // The owl is marked as played here, so the flag stays cleared, and neither the forest exit
+    // scene (see `keep_field_clock`) nor Saria's gift (story_skip) sets it.
     (FIELD_FIRST_VISIT, false),
     ("HavePlayedEvent.Dm_Kokiri_0045", true),
     ("HavePlayedEvent.Dm_Kokiri_0050", true),
@@ -242,15 +247,18 @@ pub struct Ops {
     pub items: Vec<String>,
     /// The clock to set, hour and minute, as the first Hyrule Field scenes do.
     pub time: Option<(i32, i32)>,
+    /// Starts the in-game music at the end: the opening stops it and only Link's house door scene
+    /// (Dm_Kokiri_0045, skipped at every new game) starts it again.
+    pub bgm: bool,
 }
 
 impl Ops {
     pub fn is_empty(&self) -> bool {
-        self.steps.is_empty() && self.enums.is_empty() && self.ints.is_empty() && self.flags.is_empty() && self.items.is_empty() && self.time.is_none()
+        self.steps.is_empty() && self.enums.is_empty() && self.ints.is_empty() && self.flags.is_empty() && self.items.is_empty() && self.time.is_none() && !self.bgm
     }
 
     pub fn len(&self) -> usize {
-        self.steps.len() + self.enums.len() + self.ints.len() + self.flags.len() + self.items.len() + usize::from(self.time.is_some())
+        self.steps.len() + self.enums.len() + self.ints.len() + self.flags.len() + self.items.len() + usize::from(self.time.is_some()) + usize::from(self.bgm)
     }
 
     pub fn extend(&mut self, o: Ops) {
@@ -262,6 +270,7 @@ impl Ops {
         if o.time.is_some() {
             self.time = o.time;
         }
+        self.bgm |= o.bgm;
     }
 }
 
@@ -342,7 +351,7 @@ pub fn visits(o: &Ops) -> Ops {
 }
 
 pub fn fountain() -> Ops {
-    Ops { steps: owned(&FOUNTAIN_STEPS), enums: owned(&FOUNTAIN_ENUMS), ints: Vec::new(), flags: flags_of(&FOUNTAIN_FLAGS), items: Vec::new(), time: None }
+    Ops { steps: owned(&FOUNTAIN_STEPS), enums: owned(&FOUNTAIN_ENUMS), flags: flags_of(&FOUNTAIN_FLAGS), ..Ops::default() }
 }
 
 pub fn kakariko(items: &[String]) -> Ops {
@@ -355,6 +364,7 @@ pub fn kakariko(items: &[String]) -> Ops {
         flags: flags_of(&KAKARIKO_FLAGS),
         items: all,
         time: Some(KAKARIKO_TIME),
+        bgm: false,
     }
 }
 
@@ -512,6 +522,11 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
     if let Some((h, m)) = ops.time {
         let items: Vec<(String, Val)> = vec![item("TimeHour", Val::Int(h)), item("TimeMin", Val::Int(m))];
         chain.push(Kind::Action { next: NONE, actor: wa, act: wx, params: Some(Cont { items }) });
+    }
+    if ops.bgm {
+        let (ba, bx): (u16, u16) = slot(f, SOUND_ACTOR, START_BGM)?;
+        let items: Vec<(String, Val)> = vec![item("IsFadeIn", flag(false)), item("WithPlayableEvent", flag(false)), item("ResumeDelay", Val::Int(0))];
+        chain.push(Kind::Action { next: NONE, actor: ba, act: bx, params: Some(Cont { items }) });
     }
     let base: usize = f.events.len();
     idx(base + chain.len())?;

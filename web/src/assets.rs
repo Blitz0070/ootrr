@@ -4,10 +4,12 @@ const CSS: &str = "text/css; charset=utf-8";
 const FONT: &str = "font/woff2";
 
 #[cfg(test)]
-pub const JS_FILES: [&str; 38] = [
+pub const JS_FILES: [&str; 39] = [
+    "/js/ap.js",
     "/app.js",
     "/js/dom.js",
     "/js/api.js",
+    "/js/download.js",
     "/js/store.js",
     "/js/rules.js",
     "/js/nav.js",
@@ -27,7 +29,6 @@ pub const JS_FILES: [&str; 38] = [
     "/js/update.js",
     "/js/report.js",
     "/js/plando.js",
-    "/js/sfx.js",
     "/js/tracker_api.js",
     "/js/tracker_store.js",
     "/js/tracker_news.js",
@@ -71,6 +72,7 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/app.js" => (JS, include_str!("../assets/app.js")),
         "/js/dom.js" => (JS, include_str!("../assets/js/dom.js")),
         "/js/api.js" => (JS, include_str!("../assets/js/api.js")),
+        "/js/download.js" => (JS, include_str!("../assets/js/download.js")),
         "/js/store.js" => (JS, include_str!("../assets/js/store.js")),
         "/js/rules.js" => (JS, include_str!("../assets/js/rules.js")),
         "/js/nav.js" => (JS, include_str!("../assets/js/nav.js")),
@@ -90,7 +92,7 @@ pub fn get(p: &str) -> Option<(&'static str, &'static str)> {
         "/js/update.js" => (JS, include_str!("../assets/js/update.js")),
         "/js/report.js" => (JS, include_str!("../assets/js/report.js")),
         "/js/plando.js" => (JS, include_str!("../assets/js/plando.js")),
-        "/js/sfx.js" => (JS, include_str!("../assets/js/sfx.js")),
+        "/js/ap.js" => (JS, include_str!("../assets/js/ap.js")),
         "/js/tracker_api.js" => (JS, include_str!("../assets/js/tracker_api.js")),
         "/js/tracker_store.js" => (JS, include_str!("../assets/js/tracker_store.js")),
         "/js/tracker_news.js" => (JS, include_str!("../assets/js/tracker_news.js")),

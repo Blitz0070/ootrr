@@ -12,7 +12,6 @@ The dungeon logic is rebuilt for most dungeons, and beating a temple (or reachin
   - **Bottom of the Well:** 2 small keys and 2 locked doors, and either door can be opened first. The east rooms past the fake walls are open, with no key spent.
 - Pots, Gold Skulltula names and chest locations in these dungeons were updated to match.
 - The Ice Cavern, the Gerudo Training Ground and the Spirit Temple keep the previous logic for now.
-- The write-up of each dungeon is in `docs/dungeon-logic`.
 
 ## Gerudo Fortress
 
@@ -96,7 +95,6 @@ New options and changes on the **Difficulty** page. Everything there is still of
   - The Zora's Domain ambush is now part of **More enemies** (once you have a sword) instead of its own setting.
 - **Retired:** the Bean Seller's sales pitch joke is gone.
 - **Tooltips:** they are shorter and plainer, and say what was tried in the game.
-- **Notes:** `difficulty-mod/docs/CHANGELOG.md` lists what was played and what is known not to work.
 
 ## Fixes
 

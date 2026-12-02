@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
-use std::io::Read;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::error::{Error as E, Res};
+use crate::files;
 use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::rsizetable;
@@ -83,24 +83,25 @@ pub fn eligible(name: &str, head: &[u8], bytes: u64) -> Option<Cand> {
     Some(Cand { name: name.to_string(), group: group.to_string(), samples: le32(head, 0x1C), bytes, crc: le32(head, 8), pre: 0 })
 }
 
-pub fn scan(dir: &P) -> Res<Vec<Cand>> {
+fn stems(rf: &Romfs) -> Res<Vec<String>> {
+    let all: Vec<String> = rf.list(STREAM)?;
+    let names = all.iter().filter_map(|r| r.strip_prefix(STREAM)?.strip_prefix('/')?.strip_suffix(".bwav"));
+    Ok(names.filter(|s| !s.contains('/')).map(|s| s.to_string()).collect())
+}
+
+fn file_of(stem: &str) -> String {
+    format!("{STREAM}/{stem}.bwav")
+}
+
+pub fn scan(rf: &Romfs, stems: &[String]) -> Res<Vec<Cand>> {
     let mut out: Vec<Cand> = Vec::new();
-    for e in fs::read_dir(dir)? {
-        let e = e?;
-        let file: String = e.file_name().to_string_lossy().to_string();
-        let Some(stem) = file.strip_suffix(".bwav") else {
+    for stem in stems.iter().filter(|s| s.starts_with("SE_")) {
+        let file: String = file_of(stem);
+        let Some(bytes) = rf.size(&file)?.filter(|n| *n <= MAX_BYTES) else {
             continue;
         };
-        if !stem.starts_with("SE_") {
-            continue;
-        }
-        let bytes: u64 = e.metadata()?.len();
-        if bytes > MAX_BYTES {
-            continue;
-        }
-        let mut head: Vec<u8> = vec![0; 0x50];
-        let mut f: fs::File = fs::File::open(e.path())?;
-        if f.read_exact(&mut head).is_err() {
+        let head: Vec<u8> = rf.head(&file, 0x50)?;
+        if head.len() < 0x50 {
             continue;
         }
         if let Some(c) = eligible(stem, &head, bytes) {
@@ -321,19 +322,30 @@ pub fn rewrite_short(raw: &mut [u8], bars: &str, map: &BM<String, String>, sh: &
     Ok(n)
 }
 
+fn check_bank_layout(old: &[u8], edited: &[u8]) -> Res<()> {
+    let n: usize = entries(old)?.len();
+    let table: usize = 0x10 + 12 * n;
+    if edited.len() != old.len() || edited.get(..table) != old.get(..table) {
+        return Err(E::Format("sound effects: an existing sound bank has a different layout and cannot be safely shuffled"));
+    }
+    Ok(())
+}
+
 pub fn apply(mod_root: &P, romfs: &P, m: Sfx, seed: &str) -> Res<Vec<String>> {
     let mut notes: Vec<String> = Vec::new();
     if m == Sfx::Off {
         return Ok(notes);
     }
     let mut rf: Romfs = Romfs::open(romfs)?;
-    let src: PB = romfs.join(STREAM);
-    let mut cands: Vec<Cand> = scan(&src)?;
+    let all: Vec<String> = stems(&rf)?;
+    let mut cands: Vec<Cand> = scan(&rf, &all)?;
     let want: BM<u32, &Cand> = cands.iter().map(|c| (rsizetable::hash(&c.name), c)).collect();
-    let streamed: BS<String> = fs::read_dir(&src)?.filter_map(|e| e.ok()?.file_name().to_string_lossy().strip_suffix(".bwav").map(|s| s.to_string())).collect();
+    let streamed: BS<String> = all.into_iter().collect();
     let mut bank: Bank = Bank::default();
     let mut sh: Shorts = Shorts::default();
-    let banks: Vec<String> = rf.list(RES)?.into_iter().filter(|r| r.ends_with(".bars.zs")).collect();
+    let found: Vec<String> = rf.list(RES)?;
+    let old: BS<String> = files::stale(found.iter());
+    let banks: Vec<String> = found.into_iter().filter(|r| r.ends_with(".bars.zs") && !old.contains(r)).collect();
     for r in &banks {
         let raw: Vec<u8> = rf.read_zs(r)?;
         read_bank(&raw, r, &want, &mut bank)?;
@@ -350,7 +362,7 @@ pub fn apply(mod_root: &P, romfs: &P, m: Sfx, seed: &str) -> Res<Vec<String>> {
     fs::create_dir_all(&dst)?;
     let mut bytes: u64 = 0;
     for (target, from) in &map {
-        let data: Vec<u8> = fs::read(src.join(format!("{from}.bwav")))?;
+        let data: Vec<u8> = rf.read(&file_of(from))?;
         bytes += data.len() as u64;
         fs::write(dst.join(format!("{target}.bwav")), data)?;
     }
@@ -358,11 +370,16 @@ pub fn apply(mod_root: &P, romfs: &P, m: Sfx, seed: &str) -> Res<Vec<String>> {
     touched.sort();
     touched.dedup();
     for r in &touched {
-        let z: Vec<u8> = rf.read(r)?;
+        let out: PB = mod_root.join("romfs").join(r.as_str());
+        let original: Vec<u8> = rf.read(r)?;
+        let z: Vec<u8> = if out.try_exists()? { fs::read(&out)? } else { original.clone() };
         let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
+        if z != original {
+            let old: Vec<u8> = rf.zs.decompress(&original)?;
+            check_bank_layout(&old, &raw)?;
+        }
         rewrite(&mut raw, r, &map, &bank)?;
         rewrite_short(&mut raw, r, &short, &sh)?;
-        let out: PB = mod_root.join("romfs").join(r.as_str());
         if let Some(d) = out.parent() {
             fs::create_dir_all(d)?;
         }
@@ -523,6 +540,26 @@ mod tests {
     }
 
     #[test]
+    fn shuffling_keeps_other_edits_to_a_compatible_bank() {
+        let rows = [("SE_Player_A", bwav(11, 1, 28, 0xAA)), ("SE_Player_B", bwav(22, 1, 28, 0xBB)), ("SE_Sys_HeartAlert", bwav(33, 1, 28, 0xCC))];
+        let original = bars(&rows);
+        let e = entries(&original).unwrap();
+        let mut edited = original.clone();
+        edited[e[2].1 + 0x80] = 0;
+        check_bank_layout(&original, &edited).unwrap();
+        let cands = [real_cand("SE_Player_A", 11), real_cand("SE_Player_B", 22)];
+        let want = cands.iter().map(|c| (rsizetable::hash(&c.name), c)).collect();
+        let mut bank = Bank::default();
+        read_bank(&original, "x.bars", &want, &mut bank).unwrap();
+        let map = [("SE_Player_A".to_string(), "SE_Player_B".to_string())].into_iter().collect();
+        rewrite(&mut edited, "x.bars", &map, &bank).unwrap();
+        assert_eq!(edited[e[0].1 + 0x80], 0xBB);
+        assert_eq!(edited[e[2].1 + 0x80], 0);
+        edited[0x10] ^= 1;
+        assert!(check_bank_layout(&original, &edited).is_err());
+    }
+
+    #[test]
     fn sounds_without_a_prefetch_block_or_of_another_block_size_never_trade() {
         let mut c: Vec<Cand> = (0..6).map(|i| cand(&format!("SE_Player_A{i}"), 100 + i)).chain((0..6).map(|i| Cand { pre: 5064, ..cand(&format!("SE_Player_B{i}"), 100 + i) })).collect();
         c.extend((0..6).map(|i| Cand { pre: 0, ..cand(&format!("SE_Player_C{i}"), 100 + i) }));
@@ -537,9 +574,8 @@ mod tests {
         let Some(root) = std::env::var("OOTRR_ROMFS").map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
             return;
         };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let mut maps: Vec<BM<String, u32>> = Vec::new();
-        for seed in ["first", "second"] {
+        let check = |seed: &str| -> BM<String, u32> {
+            let mut rf: Romfs = Romfs::open(&root).unwrap();
             let out: PB = std::env::temp_dir().join(format!("ootrr_sfx_{}_{seed}", std::process::id()));
             let _ = fs::remove_dir_all(&out);
             let notes: Vec<String> = apply(&out, &root, Sfx::Grouped, seed).unwrap();
@@ -581,9 +617,14 @@ mod tests {
             assert_eq!(checked.len(), streams.len());
             println!("{seed}: {} streamed and {shorts} short bank entries changed", streams.len());
             assert!(shorts > 2000, "{shorts}");
-            maps.push(streams);
             let _ = fs::remove_dir_all(&out);
-        }
+            streams
+        };
+        let check = &check;
+        let maps: Vec<BM<String, u32>> = std::thread::scope(|sc| {
+            let hs: Vec<std::thread::ScopedJoinHandle<BM<String, u32>>> = ["first", "second"].into_iter().map(|seed| sc.spawn(move || check(seed))).collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
         assert!(maps[0].len() > 1000);
         assert_ne!(maps[0], maps[1]);
     }

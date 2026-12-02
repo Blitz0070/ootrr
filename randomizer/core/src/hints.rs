@@ -96,7 +96,10 @@ pub fn area_of(d: &Data, loc: &str) -> Option<String> {
 }
 
 pub fn item_text(name: &str) -> String {
-    let name: &str = crate::spoiler::shown(name);
+    if let Some(t) = crate::slice::data::away().shown.get(name) {
+        return t.clone();
+    }
+    let name: &str = crate::spoiler::hinted(name);
     if name.starts_with("Progressive ") {
         format!("a {name}")
     } else {
@@ -107,11 +110,9 @@ pub fn item_text(name: &str) -> String {
 pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
+    let told = |item: &str| d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item));
     for (loc, item) in &seed.placements {
-        let Some(i) = d.item(item) else {
-            continue;
-        };
-        if !i.adv || SKIP.contains(&i.kind.as_str()) || MINOR.contains(&item.as_str()) {
+        if !told(item) {
             continue;
         }
         let Some(place) = area_of(d, loc) else {
@@ -119,6 +120,12 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         };
         if seen.insert((item.clone(), place.clone())) {
             out.push(Hint { item: item_text(item), place });
+        }
+    }
+    // Archipelago: this slot's items in the other worlds.
+    for (item, place) in crate::slice::data::away().items {
+        if told(&item) && seen.insert((item.clone(), place.clone())) {
+            out.push(Hint { item: item_text(&item), place });
         }
     }
     out

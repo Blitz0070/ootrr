@@ -23,9 +23,8 @@
             "LLR Epona Hurdle Wonderitem 1": "can_ride_epona",
             "LLR Epona Hurdle Wonderitem 2": "can_ride_epona",
             "LLR GS Tree": "is_child and can_bonk",
-            "LLR GS Rain Shed": "is_child and can_bonk",
-            "LLR GS House Window": "can_use(Boomerang) and (at_night or gold_skulls_ignore_daytime)",
-            "LLR GS Back Wall": "can_use(Boomerang) and (at_night or gold_skulls_ignore_daytime)"
+            "LLR GS House Window": "can_use(Boomerang) and can_get_night_gs",
+            "LLR GS Tower": "can_use(Boomerang) and can_get_night_gs"
         },
         "exits": {
             "Hyrule Field": "True",
@@ -66,6 +65,8 @@
         "scene": "LLR Tower",
         "locations": {
             "LLR Freestanding PoH": "is_child",
+            # High on the wall of the crawl tunnel room, taken as an adult with the Hookshot.
+            "LLR Tower Ledge Chest": "can_use(Hookshot)",
             "LLR Tower Left Cow": "can_play(Eponas_Song)",
             "LLR Tower Right Cow": "can_play(Eponas_Song)"
         },

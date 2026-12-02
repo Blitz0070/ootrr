@@ -101,43 +101,61 @@ pub(crate) fn table(rf: &mut Romfs, o: &Opts, modded: bool, path: &str, edit: im
     Ok(File { path: path.to_string(), z: zs::compress_raw(&raw, id)?, old: old_len(rf, modded, path, &first)?, raw, fresh: false })
 }
 
-pub(crate) fn tables(rf: &mut Romfs, o: &Opts, modded: bool, s: &Spec, l: &Layers, identity: &str) -> Res<(Vec<File>, i32)> {
-    let seen: Byml = Byml::parse(&start(rf, o.base.as_ref(), ACTOR_INFO)?)?;
-    let own: i32 = rows::own_heap(&seen, &s.item)?;
+/// Adds the rows of the pickup `s` to the three actor tables. Returns its heap size.
+pub(crate) fn add_rows(ys: &mut [Byml; 3], s: &Spec, l: &Layers, identity: &str) -> Res<i32> {
+    let own: i32 = rows::own_heap(&ys[0], &s.item)?;
     let heap: i32 = match s.heap {
         Some(h) if h < own => return Err(E::Msg(format!("the heap {h} is below the {own} that {} needs by itself", s.item))),
         Some(h) => h,
-        None => rows::heap(&seen, &s.item)?,
+        None => rows::heap(&ys[0], &s.item)?,
     };
-    let mut at: [usize; 2] = [0, 0];
-    let a: File = table(rf, o, modded, ACTOR_INFO, |y: &mut Byml| {
-        let mut r: Node = rows::actor_row(rows::need(y, &s.item, ACTOR_INFO)?, &s.name, heap);
-        if let Some(m) = &l.model {
-            crate::pickup_pack::model::row(&mut r, rows::need(y, m, ACTOR_INFO)?)?;
-        }
-        at[0] = rows::insert(y, r)?;
-        Ok(())
-    })?;
-    let g: File = table(rf, o, modded, GAME_ACTOR_INFO, |y: &mut Byml| {
-        let r: Node = rows::game_row(rows::need(y, BASE, GAME_ACTOR_INFO)?, rows::need(y, &s.item, GAME_ACTOR_INFO)?, &s.name);
-        at[1] = rows::insert(y, r)?;
-        Ok(())
-    })?;
+    let named: bool = l.own || crate::slice::key_spots::own_identity(&s.name);
+    let mut a: Node = rows::actor_row(rows::need(&ys[0], &s.item, ACTOR_INFO)?, &s.name, heap);
+    if let Some(m) = &l.model {
+        crate::pickup_pack::model::row(&mut a, rows::need(&ys[0], m, ACTOR_INFO)?, l.pose.as_deref())?;
+    }
+    if named {
+        a.set(rows::ACTOR_NAME, Node::Str(s.name.clone()));
+    }
+    let g: Node = rows::game_row(rows::need(&ys[1], BASE, GAME_ACTOR_INFO)?, rows::need(&ys[1], &s.item, GAME_ACTOR_INFO)?, &s.name);
+    let at: [usize; 2] = [rows::insert(&mut ys[0], a)?, rows::insert(&mut ys[1], g)?];
     if at[0] != at[1] {
         return Err(E::Msg(format!("the new row sits at {} in the actor table and at {} in the game actor table, the two tables no longer line up", at[0], at[1])));
     }
-    let q: File = table(rf, o, modded, POUCH_INFO, |y: &mut Byml| {
-        let r: Node = rows::pouch_row(rows::need(y, &s.item, POUCH_INFO)?, &s.name);
-        rows::insert(y, r)?;
-        if l.ammo {
-            ammo::apply(y, &s.name, identity)?;
-        }
-        if meter::applies(identity) {
-            meter::apply(y, &s.name, identity)?;
-        }
-        Ok(())
-    })?;
-    Ok((vec![a, g, q], heap))
+    let mut q: Node = rows::pouch_row(rows::need(&ys[2], &s.item, POUCH_INFO)?, &s.name);
+    if named {
+        rows::quiet(&mut q);
+    }
+    rows::insert(&mut ys[2], q)?;
+    if l.ammo {
+        ammo::apply(&mut ys[2], &s.name, identity)?;
+    }
+    if meter::applies(identity) {
+        meter::apply(&mut ys[2], &s.name, identity)?;
+    }
+    Ok(heap)
+}
+
+pub(crate) fn tables(rf: &mut Romfs, o: &Opts, modded: bool, s: &Spec, l: &Layers, identity: &str) -> Res<(Vec<File>, i32)> {
+    let mut ys: Vec<Byml> = Vec::new();
+    for t in [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO] {
+        ys.push(Byml::parse(&start(rf, o.base.as_ref(), t)?)?);
+    }
+    let mut three: [Byml; 3] = ys.try_into().map_err(|_| E::Format("actor tables: three were expected"))?;
+    let heap: i32 = add_rows(&mut three, s, l, identity)?;
+    Ok((table_files(rf, o, modded, three)?, heap))
+}
+
+/// The three actor tables as the files to write.
+pub(crate) fn table_files(rf: &mut Romfs, o: &Opts, modded: bool, ys: [Byml; 3]) -> Res<Vec<File>> {
+    let mut out: Vec<File> = Vec::new();
+    for (t, done) in [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO].into_iter().zip(ys) {
+        out.push(table(rf, o, modded, t, |y: &mut Byml| {
+            *y = done;
+            Ok(())
+        })?);
+    }
+    Ok(out)
 }
 
 fn tag_file(rf: &mut Romfs, o: &Opts, modded: bool, s: &Spec, l: &Layers) -> Res<Option<File>> {
@@ -218,7 +236,7 @@ pub(crate) fn earlier(rf: &mut Romfs, base: Option<&PB>, own: &str) -> Res<Vec<F
     names.sort();
     for n in names.iter().filter(|n| n.ends_with(".pack.zs")) {
         let path: String = format!("Pack/Actor/{n}");
-        if path == own || rf.root.join("Pack").join("Actor").join(n).is_file() {
+        if path == own || rf.has(&path)? {
             continue;
         }
         let z: Vec<u8> = fs::read(dir.join(n))?;
@@ -433,17 +451,22 @@ pub fn run_with(romfs: &P, load: &P, mod_name: &str, s: &Spec, o: &Opts, l: &Lay
     }
     let o: &Opts = &Opts { base: base_dir(o)?, ..o.clone() };
     let mut rf: Romfs = Romfs::open(romfs)?;
-    if rf.root.join(pack_of(&s.name)).is_file() {
+    if rf.has(&pack_of(&s.name))? {
         return Err(E::Msg(format!("the game already ships {}, use that actor", s.name)));
     }
-    if !rf.root.join(pack_of(&s.item)).is_file() {
+    if !rf.has(&pack_of(&s.item))? {
         return Err(E::Msg(format!("the game has no actor pack for {}", s.item)));
     }
-    let lifted: Layers = crate::pickup_pack::lift::layers(&mut rf, &s.item, l)?;
+    let posed: Layers = crate::pickup_pack::model::layers(&mut rf, l)?;
+    let lifted: Layers = crate::pickup_pack::lift::layers(&mut rf, &s.item, &posed)?;
     let l: &Layers = &lifted;
     let mut packs: Vec<Vec<Entry>> = Vec::new();
-    for n in [BASE, DONOR, s.item.as_str()].into_iter().chain(l.model.as_deref()) {
+    for n in [BASE, DONOR, s.item.as_str()] {
         packs.push(sarc::parse(&start(&mut rf, o.base.as_ref(), &pack_of(n))?)?);
+    }
+    if let Some(m) = l.model.as_deref() {
+        let es: Vec<Entry> = sarc::parse(&start(&mut rf, o.base.as_ref(), &pack_of(m))?)?;
+        packs.push(es.into_iter().filter(|e| crate::pickup_pack::closure::is_byml(&e.data)).collect());
     }
     let pl: Plan = plan_with(&packs, s, l)?;
     let (mut rst, modded): (Rst, bool) = size_table(&mut rf, o)?;
@@ -825,10 +848,10 @@ mod tests {
             return;
         };
         let d: Done = run(&root, P::new("unused"), "unused", &hookshot(), &opts(vec![SPOT])).unwrap();
-        assert_eq!(d.files[0].raw.len(), 36132);
-        assert_eq!(crate::murmur::murmur3_32(&d.files[0].raw, 0), 0x63dc446d);
-        assert_eq!(d.files[0].z.len(), 36145);
-        assert_eq!(crate::murmur::murmur3_32(&d.files[0].z, 0), 0x48e36fa4);
+        assert_eq!(d.files[0].raw.len(), 36204);
+        assert_eq!(crate::murmur::murmur3_32(&d.files[0].raw, 0), 0x2176058b);
+        assert_eq!(d.files[0].z.len(), 36217);
+        assert_eq!(crate::murmur::murmur3_32(&d.files[0].z, 0), 0xdfe549f9);
         assert_eq!(d.files.len(), 5);
         assert!(d.kept.is_empty());
         assert!(!d.report.contains("layer:"));

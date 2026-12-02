@@ -33,7 +33,7 @@
         "events": {
             "Defeat King Dodongo": "
                 ((can_use(Megaton_Hammer) and logic_dc_hammer_floor) or
-                    has_explosives or king_dodongo_shortcuts) and
+                    Bombs or king_dodongo_shortcuts) and
                 (((Bombs or Progressive_Strength_Upgrade) and can_finish_boss) or deadly_bonks == 'ohko')"
         },
         "locations": {
@@ -264,7 +264,7 @@
         "is_boss_room": true,
         "locations": {
             "Ganondorf Hint": "True",
-            "Ganon": "can_use(Light_Arrows)"
+            "Ganon": "can_use(Light_Arrows) and (skip_tower_escape or can_use(Longshot))"
         }
     }
 ]

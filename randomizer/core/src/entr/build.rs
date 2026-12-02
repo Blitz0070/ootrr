@@ -67,7 +67,7 @@ pub fn swap_moves(cat: &Cat, a: (&[u64], &[u64]), b: (&[u64], &[u64])) -> Res<Ve
     Ok(out)
 }
 
-fn actor<'a>(y: &'a Byml, h: u64) -> Option<&'a Node> {
+pub fn actor<'a>(y: &'a Byml, h: u64) -> Option<&'a Node> {
     y.root.get("Actors")?.as_arr()?.iter().find(|a| hash_of(a) == Some(h))
 }
 
@@ -211,6 +211,9 @@ pub fn apply(rf: &mut Romfs, seed: &SeedFile, edits: &mut Vec<Edited>) -> Res<Ve
     let st: Staged = stage(rf, &cat, &mv, edits)?;
     let mut notes: Vec<String> = text::report(&l).lines().map(|x| x.to_string()).collect();
     notes.push(format!("{} entrance actors were rewritten in {} map files for the dungeon entrances.", st.actors, st.files.len()));
+    if crate::entr::lake::moved(&l)? {
+        notes.push(crate::entr::lake::NOTE.to_string());
+    }
     Ok(notes)
 }
 

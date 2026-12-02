@@ -1,23 +1,19 @@
+# Deku Tree, checked against the remake actors (docs/dungeon-logic/deku-tree.md).
 [
     {
         "region_name": "Deku Tree Lobby",
         "dungeon": "Deku Tree",
         "locations": {
             "Deku Tree Map Chest": "True",
-            "Deku Tree Compass Chest": "(can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)",
-            "Deku Tree Compass Room Side Chest": "(can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)",
-            "Deku Tree Lower Lobby Recovery Heart": "True",
-            "Deku Tree Upper Lobby Recovery Heart": "is_adult or can_child_attack or Nuts",
-            "Deku Tree GS Compass Room": "(can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)",
-            "Deku Baba Sticks": "is_adult or Kokiri_Sword or Boomerang",
+            "Deku Baba Sticks": "is_adult or Kokiri_Sword or Boomerang or Slingshot",
             "Deku Baba Nuts": "
                 is_adult or Slingshot or Sticks or
-                has_explosives or Kokiri_Sword or can_use(Dins_Fire)"
+                Bombs or Kokiri_Sword or can_use(Dins_Fire)"
         },
         "exits": {
             "KF Outside Deku Tree": "True",
-            "Deku Tree Slingshot Room": "here(can_hit_deku_scrub)",
-            "Deku Tree Basement": "deku_tree_shortcuts or here(is_adult or can_child_attack or Nuts)",
+            "Deku Tree Slingshot Room": "Slingshot or Boomerang or (Deku_Shield and Nuts) or Bombs",
+            "Deku Tree Basement": "can_use(Dins_Fire) or (can_use(Slingshot) or can_use(Boomerang))",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }
     },
@@ -27,6 +23,26 @@
         "locations": {
             "Deku Tree Slingshot Chest": "True",
             "Deku Tree Slingshot Room Side Chest": "True"
+        },
+        "exits": {
+            # The eye switch in this room drops the ladder up to the third floor.
+            # A damaging item is wanted for the big skulltula at the Compass Room door.
+            "Deku Tree Compass Room": "
+                (can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)"
+        }
+    },
+    {
+        # The third floor: the Compass Room and the top ledge of the lobby beside it.
+        "region_name": "Deku Tree Compass Room",
+        "dungeon": "Deku Tree",
+        "locations": {
+            "Deku Tree Compass Chest": "True",
+            "Deku Tree Compass Room Side Chest": "True",
+            "Deku Tree GS Compass Room": "
+                (can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)"
+        },
+        "exits": {
+            "Deku Tree Lobby": "True"
         }
     },
     {
@@ -34,16 +50,26 @@
         "dungeon": "Deku Tree",
         "locations": {
             "Deku Tree Basement Chest": "True",
-            "Deku Tree GS Basement Gate": "is_adult or can_child_attack",
+            "Deku Tree GS Basement Gate": "is_adult or can_child_attack or (can_use(Slingshot) and can_use(Boomerang))",
             "Deku Tree GS Basement Vines": "
-                can_use_projectile or can_use(Dins_Fire) or
+                can_use_projectile or
                 (logic_deku_basement_gs and (is_adult or Sticks or Kokiri_Sword))"
         },
         "exits": {
-            "Deku Tree Basement Back Room": "
-                here(has_fire_source_with_torch or can_use(Bow) or has_explosives) and
-                here(can_use(Slingshot) or can_use(Boomerang) or can_use(Bow))",
-            "Deku Tree Basement Ledge": "deku_tree_shortcuts or here(is_adult) or logic_deku_b1_skip"
+            # The web before the eye switch room gives way to fire or explosives.
+            "Deku Tree Basement Water Room": "
+                here(has_fire_source_with_torch or can_use(Bow) or Bombs) and
+                here(can_use(Slingshot) or can_use(Boomerang) or can_use(Bow) or can_use(Hookshot) or can_use(Longshot))",
+            "Deku Tree Basement Ledge": "is_adult"
+        }
+    },
+    {
+        # The eye switch room, the water room with the dive switch and the candle room.
+        "region_name": "Deku Tree Basement Water Room",
+        "dungeon": "Deku Tree",
+        "exits": {
+            # The candle room door opens only when its three timed candles burn.
+            "Deku Tree Basement Back Room": "here(has_fire_source_with_torch or can_use(Bow))"
         }
     },
     {
@@ -51,7 +77,7 @@
         "dungeon": "Deku Tree",
         "locations": {
             "Deku Tree GS Basement Back Room": "
-                here(has_fire_source_with_torch or can_use(Bow) or has_explosives) and
+                here(has_fire_source_with_torch or can_use(Bow) or Bombs) and
                 here(can_use(Slingshot) or can_use(Boomerang) or can_use(Bow))"
         },
         "exits": {
@@ -63,7 +89,9 @@
         "dungeon": "Deku Tree",
         "exits": {
             "Deku Tree Basement": "True",
-            "Deku Tree Basement Back Room": "is_child",
+            # Through the web on the ledge side of the Gohma egg room.
+            "Deku Tree Basement Back Room": "
+                is_child and here(has_fire_source_with_torch or can_use(Bow) or Bombs)",
             "Deku Tree Before Boss": "
                 deku_tree_shortcuts or
                 here(has_fire_source_with_torch or (logic_deku_b1_webs_with_bow and can_use(Bow)))"
@@ -74,9 +102,6 @@
         "dungeon": "Deku Tree",
         "savewarp": "KF Outside Deku Tree -> Deku Tree Lobby",
         "locations": {
-            "Deku Tree Basement Recovery Heart 1": "True",
-            "Deku Tree Basement Recovery Heart 2": "True",
-            "Deku Tree Basement Recovery Heart 3": "True"
         },
         "exits": {
             "Deku Tree Basement Ledge": "deku_tree_shortcuts or logic_visible_collisions",

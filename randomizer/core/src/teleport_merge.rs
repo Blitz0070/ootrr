@@ -394,7 +394,10 @@ mod tests {
         c.autosave = true;
         let m: Merged = merge(&root, &load, "OOTRR Merge Seed", &load, "OOTRR Merge Combined", &c, &ds).unwrap();
         assert!(m.shared.contains(&teleport::FLOW_FILE.to_string()), "{:?}", m.shared);
-        assert!(m.added.contains(&teleport_start::FILE.to_string()), "{:?}", m.added);
+        assert!(m.shared.contains(&teleport_start::FILE.to_string()), "{:?}", m.shared);
+        let tbl: crate::byml::Byml = crate::byml::Byml::parse(&rf.zs.decompress(&fs::read(m.root.join(ROMFS).join(teleport_start::FILE)).unwrap()).unwrap()).unwrap();
+        let row: Option<&crate::byml::Node> = tbl.root.get("KokiriForest_Adult").and_then(|g| g.get("WarpFromForestTemple")).and_then(|r| r.get("Trans"));
+        assert_eq!(row, Some(&crate::byml::Node::Arr([88.054_f32, 115.302, -24.756].iter().map(|v| crate::byml::Node::F32(*v)).collect())));
         assert!(m.copied > 20, "{}", m.copied);
         let seed: PB = mod_root(&load, "OOTRR Merge Seed");
         let v: Verify = verify(&mut rf, &seed, &m.root, &c, &ds).unwrap();

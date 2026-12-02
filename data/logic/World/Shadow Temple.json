@@ -7,10 +7,10 @@
         "dungeon": "Shadow Temple",
         "exits": {
             "Graveyard Warp Pad Region": "True",
-            # Din's Fire lights the torches of the first hall, the Lens shows its real door.
+            # Din's Fire (or Fire Arrows) lights the torches of the first hall.
             "Shadow Temple Beginning": "
-                can_use(Lens_of_Truth) and can_use(Dins_Fire) and
-                (can_use(Hover_Boots) or can_use(Hookshot))",
+                (can_use(Dins_Fire) or (is_adult and can_use(Fire_Arrows))) and
+                (can_use(Hookshot) or can_use(Longshot) or can_use(Hover_Boots))",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }
     },
@@ -49,7 +49,7 @@
         },
         "exits": {
             # Bomb the cracked wall, then the first locked door.
-            "Shadow Temple Huge Pit": "has_explosives and (Small_Key_Shadow_Temple, 1)"
+            "Shadow Temple Huge Pit": "Bombs and (Small_Key_Shadow_Temple, 1)"
         }
     },
     {
@@ -58,8 +58,6 @@
         "locations": {
             "Shadow Temple Invisible Blades Visible Chest": "True",
             "Shadow Temple Invisible Blades Invisible Chest": "True",
-            "Shadow Temple Invisible Blades Recovery Heart 1": "can_play(Song_of_Time)",
-            "Shadow Temple Invisible Blades Recovery Heart 2": "can_play(Song_of_Time)",
             "Shadow Temple Huge Pit Silver Rupee Right": "True",
             "Shadow Temple Huge Pit Silver Rupee Left": "True",
             "Shadow Temple Huge Pit Silver Rupee Center": "True",
@@ -69,7 +67,8 @@
         },
         "exits": {
             "Shadow Temple Falling Spikes": "(Silver_Rupee_Shadow_Temple_Huge_Pit, 5)",
-            "Shadow Temple Invisible Spikes": "(Small_Key_Shadow_Temple, 2) and can_use(Lens_of_Truth)"
+            "Shadow Temple Invisible Spikes": "
+                (Small_Key_Shadow_Temple, 2) and (logic_lens_shadow_platform or can_use(Lens_of_Truth))"
         }
     },
     {
@@ -103,7 +102,7 @@
         },
         "exits": {
             "Shadow Temple Wind Tunnel": "Hookshot and (Small_Key_Shadow_Temple, 3)",
-            "Shadow Temple Huge Pit": "can_use(Lens_of_Truth)"
+            "Shadow Temple Huge Pit": "logic_lens_shadow_platform or can_use(Lens_of_Truth)"
         }
     },
     {
@@ -126,7 +125,7 @@
         "dungeon": "Shadow Temple",
         "locations": {
             "Shadow Temple After Wind Enemy Chest": "True",
-            "Shadow Temple After Wind Hidden Chest": "has_explosives",
+            "Shadow Temple After Wind Hidden Chest": "Bombs",
             "Shadow Temple After Wind Pot 1": "True",
             "Shadow Temple After Wind Pot 2": "True",
             "Shadow Temple After Wind Flying Pot 1": "True",
@@ -141,15 +140,13 @@
         "region_name": "Shadow Temple Boat",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple Before Boat Recovery Heart 1": "can_use(Distant_Scarecrow)",
-            "Shadow Temple Before Boat Recovery Heart 2": "can_use(Distant_Scarecrow)"
         },
         "exits": {
             "Shadow Temple After Wind": "(Small_Key_Shadow_Temple, 4)",
             # The ship moves to Zelda's Lullaby; past the fight, a cracked door opens to a bomb
             # or a Fire Arrow.
             "Shadow Temple Beyond Boat": "
-                can_play(Zeldas_Lullaby) and (has_explosives or can_use(Fire_Arrows))",
+                can_play(Zeldas_Lullaby) and (Bombs or can_use(Fire_Arrows))",
             # Pierre by the ship lifts Link to the ledge above the shortcut elevator.
             "Shadow Temple Ship Ledge": "can_use(Scarecrow)"
         }
@@ -167,8 +164,8 @@
         "locations": {
             "Shadow Temple Invisible Floormaster Chest": "True",
             # The wooden spike trap is destroyed with a bomb.
-            "Shadow Temple Spike Walls Left Chest": "(Small_Key_Shadow_Temple, 5) and has_explosives",
-            "Shadow Temple Boss Key Chest": "(Small_Key_Shadow_Temple, 5) and has_explosives",
+            "Shadow Temple Spike Walls Left Chest": "(Small_Key_Shadow_Temple, 5) and Bombs",
+            "Shadow Temple Boss Key Chest": "(Small_Key_Shadow_Temple, 5) and Bombs",
             "Shadow Temple After Boat Pot 1": "True",
             "Shadow Temple After Boat Pot 2": "True",
             "Shadow Temple Invisible Floormaster Pot 1": "True",
@@ -183,30 +180,19 @@
                 Bombs or Progressive_Strength_Upgrade",
             "Shadow Temple Beyond Boat Scarecrow": "can_use(Distant_Scarecrow)",
             # A bomb at the foot of the statue drops it as a bridge.
-            "Shadow Temple Before Boss": "has_explosives"
+            "Shadow Temple Before Boss": "Bombs"
         }
     },
     {
         "region_name": "Shadow Temple 3 Spinning Pots Rupees",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple 3 Spinning Pots Rupee 1": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 2": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 3": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 4": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 5": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 6": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 7": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 8": "True",
-            "Shadow Temple 3 Spinning Pots Rupee 9": "True"
         }
     },
     {
         "region_name": "Shadow Temple Beyond Boat Scarecrow",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple After Boat Upper Recovery Heart 1": "True",
-            "Shadow Temple After Boat Upper Recovery Heart 2": "True"
         },
         "exits": {
             "Shadow Temple Beyond Boat SoT Block": "True"
@@ -216,7 +202,6 @@
         "region_name": "Shadow Temple Beyond Boat SoT Block",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple After Boat Lower Recovery Heart": "True"
         },
         "exits": {
             "Shadow Temple Beyond Boat Scarecrow": "can_use(Scarecrow)",

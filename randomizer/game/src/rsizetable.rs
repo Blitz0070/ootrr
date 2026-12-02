@@ -29,8 +29,12 @@ const fn make_crc() -> [u32; 256] {
 const CRC: [u32; 256] = make_crc();
 
 pub fn hash(p: &str) -> u32 {
+    crc32(p.as_bytes())
+}
+
+pub fn crc32(bytes: &[u8]) -> u32 {
     let mut c: u32 = 0xFFFF_FFFF;
-    for b in p.bytes() {
+    for &b in bytes {
         c = CRC[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
     }
     !c
@@ -245,7 +249,7 @@ pub struct Fold {
     pub later: Vec<String>,
 }
 
-fn enabled_mods(dir: &P, name: &str, depth: usize, out: &mut Vec<(String, PB)>) {
+pub fn enabled_mods(dir: &P, name: &str, depth: usize, out: &mut Vec<(String, PB)>) {
     if depth > 0 && (dir.join("romfs").is_dir() || dir.join("exefs").is_dir()) {
         out.push((name.to_string(), dir.to_path_buf()));
         return;
@@ -258,7 +262,7 @@ fn enabled_mods(dir: &P, name: &str, depth: usize, out: &mut Vec<(String, PB)>) 
     };
     for e in rd.flatten() {
         let n: String = e.file_name().to_string_lossy().into_owned();
-        if n.starts_with(['_', '-', '.']) || !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+        if n.starts_with(['_', '-', '.']) || !e.path().is_dir() {
             continue;
         }
         let sub: String = if name.is_empty() { n } else { format!("{name}/{n}") };
@@ -272,14 +276,15 @@ pub fn fold_mods(table: &mut Rst, mods: &P, skip: &str) -> Res<Fold> {
     let own: String = skip.to_ascii_lowercase();
     let mut f: Fold = Fold { grew: 0, unread: Vec::new(), later: Vec::new() };
     for (name, dir) in found {
-        if name == skip {
+        let leaf: &str = name.rsplit('/').next().unwrap_or(&name);
+        if leaf == skip {
             continue;
         }
         let raw: Vec<u8> = match std::fs::read(dir.join("romfs").join(TABLE_PATH)) {
             Ok(b) if !b.is_empty() => b,
             _ => continue,
         };
-        if name.to_ascii_lowercase() > own {
+        if leaf.to_ascii_lowercase() > own {
             f.later.push(name.clone());
         }
         match Zs::new().decompress(&raw).and_then(|b| Rst::parse(&b)) {

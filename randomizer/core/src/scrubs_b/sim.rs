@@ -5,8 +5,8 @@ mod tests {
 
     use crate::bfevfl::{Bf, Flow, Val};
     use crate::byml::{Byml, Node};
-    use crate::flow_extra::sim::{broken, edited, granted, run, run_from, sim, Scene};
-    use crate::flow_locations::{path_of, StagedFile};
+    use crate::flow_extra::sim::{broken, edited, edited_with, granted, run, run_from, sim, Scene};
+    use crate::flow_locations::{path_of, Choice, Opts, StagedFile};
     use crate::flow_sim::run::{lines, End, Fin, Sim};
     use crate::flow_sim::state::State;
     use crate::placement::hash_of;
@@ -46,7 +46,7 @@ mod tests {
     }
 
     fn sale(s: &Scrub, item: &str) -> Sale {
-        Sale { entry: s.entry(), flag: flag_of(s), actor: item.to_string(), price: s.price }
+        Sale { entry: s.entry(), flag: flag_of(s), actor: item.to_string(), price: s.price, family: None, forms: Vec::new() }
     }
 
     fn with_sales(r: &P, base: Flow, sales: &[Sale]) -> Flow {
@@ -259,12 +259,49 @@ mod tests {
     }
 
     #[test]
+    fn a_menu_scrub_and_the_crater_scrub_next_to_it_sell_ammo_only_to_a_bag_owner() {
+        use crate::progressive::{NO_BAG, NO_BAG_EXTRA};
+        let Some(r) = root() else { return };
+        let bombs: &str = "Item_BombBundle_Small";
+        let money: &str = "PlayerStatus.CurrentRupee";
+        let sold: &str = "DeathMountain_Enemy_Scrub_Business_HeartPiece_01";
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let cs: [Choice; 1] = [Choice { location: "DMC Deku Scrub".to_string(), item: bombs.to_string() }];
+        let crater: Flow = edited_with(&mut rf, &cs, &Opts { untested: true, ..Opts::default() }).unwrap().remove(FLOW).unwrap();
+        let b: &Book = book().unwrap();
+        let s: &Scrub = b.by_key("Jabu").unwrap();
+        // The menu scrub moves the crater scrub's item into his row, which takes the check last.
+        let mut e: Flow = with_sales(&r, crater, &[sale(s, bombs)]);
+        assert!(crate::scrubs_b::flow::guard_shared(&mut e).unwrap());
+        let once: Flow = e.clone();
+        assert!(!crate::scrubs_b::flow::guard_shared(&mut e).unwrap());
+        assert_eq!(e, once);
+        let mut m: Sim = sim(&r, one(e)).unwrap();
+        for (entry, flag, price) in [(s.entry(), flag_of(s), i64::from(s.price)), ("Enemy_Scrub_Business_Heart_02".to_string(), sold.to_string(), 100)] {
+            for own in [&[][..], &[("Item_BombBag_Small", 1)][..]] {
+                let sc: Scene = scene(&entry, &[(money, "300"), ("Scrub_Business_TempItemName_00", SHOWN), (flag.as_str(), "false")], own);
+                let fins: Vec<Fin> = run(&mut m, &sc).unwrap();
+                let (bought, refused): (Vec<&Fin>, Vec<&Fin>) = fins.iter().partition(|x| wrote(x, &flag).as_deref() == Some("true"));
+                assert!(!bought.is_empty() && !refused.is_empty(), "{entry} {own:?}");
+                let (want, not, extra): (&str, &str, i64) = if own.is_empty() { (NO_BAG, bombs, i64::from(NO_BAG_EXTRA)) } else { (bombs, NO_BAG, 0) };
+                for x in &bought {
+                    assert_eq!((granted(x, want), granted(x, not)), (1, 0), "{entry} {own:?}");
+                    assert_eq!(wrote(x, money), Some((300 - price + extra).to_string()), "{entry} {own:?}");
+                }
+                for x in &refused {
+                    assert!(x.m.gr.values().all(|n| *n == 0) && wrote(x, money).is_none(), "{entry} {own:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn all_ten_entries_fit_in_one_flow_and_each_gives_only_its_own_item() {
         let Some(r) = root() else { return };
         let b: &Book = book().unwrap();
         let v: Flow = vanilla(&r);
         let items: [&str; 10] = ["Item_Longshot", "Item_HoverBoot", "Item_GlassTruth", "Item_Hookshot", "Item_Boomerang", "Item_Hammer", "Item_Bottle", "Item_DinFire", "Item_MirrorShield", "Item_IronBoot"];
-        let sales: Vec<Sale> = b.scrubs.iter().zip(items).enumerate().map(|(i, (s, it))| Sale { entry: s.entry(), flag: if i % 2 == 0 { SPARE.to_string() } else { "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01".to_string() }, actor: it.to_string(), price: s.price }).collect();
+        let sales: Vec<Sale> = b.scrubs.iter().zip(items).enumerate().map(|(i, (s, it))| Sale { entry: s.entry(), flag: if i % 2 == 0 { SPARE.to_string() } else { "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01".to_string() }, actor: it.to_string(), price: s.price, family: None, forms: Vec::new() }).collect();
         let e: Flow = with_sales(&r, v.clone(), &sales);
         assert_eq!(e.events.len(), v.events.len() + 40);
         assert_eq!(e.entries.len(), v.entries.len() + 10);
@@ -328,8 +365,15 @@ mod tests {
         assert_eq!(j.len(), 1);
         assert_eq!((j[0].sale.entry.as_str(), j[0].sale.actor.as_str(), j[0].sale.price), ("OOTRR_Scrub_LwGrottoRear", "Item_HoverBoot", 30));
         assert_eq!(j[0].sale.flag, "HavePlayedEvent.Enemy_Scrub_Business_DekuStick_01");
-        assert!(jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Rupees (50)")])).is_err());
-        assert!(jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Progressive Hookshot")])).is_err());
+        // A menu scrub sells any item with a remake actor, and an upgrade the tier the reach order
+        // fixes for its sale (crate::slice::tier_order). An item the remake has no actor for has
+        // nothing to sell.
+        let j: Vec<Job> = jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Rupees (50)")])).unwrap();
+        assert_eq!((j.len(), j[0].item.as_str()), (1, "Rupees (50)"));
+        let j: Vec<Job> = jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Progressive Hookshot")])).unwrap();
+        assert_eq!(j.len(), 1);
+        assert!(["Item_Hookshot", "Item_Longshot"].contains(&j[0].sale.actor.as_str()), "{}", j[0].sale.actor);
+        assert!(jobs(&d, &seed(&[("Jabu Jabus Belly Deku Scrub", "Ice Trap")])).is_err());
     }
 
     #[test]

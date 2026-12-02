@@ -10,7 +10,11 @@ pub const BOTTLE: &str = "Market Potion Shop Free Bottle";
 pub const POTION: &str = "Market Potion Shop Red Potion";
 pub const LOCS: [&str; 2] = [BOTTLE, POTION];
 pub const RULE: &str = "'Zelda Met' and has_bottle";
-pub const SHELF: &str = "Market Potion Shop Item ";
+pub const SHELF: &str = "Market Potion Shop ";
+
+pub fn shelf(name: &str) -> bool {
+    name.strip_prefix(SHELF).is_some_and(|r| r.starts_with("Left Side ") || r.starts_with("Right Side "))
+}
 pub const NEED: &str = "has_bottle";
 
 pub const NOTE: &str = "The Market Potion Shop keeper's free bottle and his Red Potion for the escaped bug are shuffled. A child who has met Zelda gets both by day. While the free bottle holds another item he only starts the bug tutorial for a child who already carries an empty bottle, and the shop shelves open after the tutorial as before, so the logic asks for a bottle for both checks and for the shelves.";
@@ -44,7 +48,7 @@ fn shelves(files: &mut [Lj]) -> Res<usize> {
                 return Err(E::Msg(format!("potion shop: {REGION} has no locations")));
             };
             for (name, rule) in list.iter_mut() {
-                if !name.starts_with(SHELF) {
+                if !shelf(name) {
                     continue;
                 }
                 let Lj::Str(old) = rule else {
@@ -261,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn the_logic_adds_both_checks_and_the_bottle_rule_only_when_on() {
+    fn the_logic_adds_both_checks_only_when_on_and_the_shelves_always_want_a_bottle() {
         let d: Data = Data::load().unwrap();
         let off: World = world(&d).unwrap();
         for n in LOCS {
@@ -272,15 +276,17 @@ mod tests {
         let all: Search = explore(&w, &vanilla_place(&w, &d).unwrap(), &[]);
         let dry: Search = explore(&w, &without(&w, &d, &bottles), &[]);
         let plain: Search = explore(&off, &without(&off, &d, &bottles), &[]);
-        let mut shown: usize = 0;
-        for n in LOCS.iter().map(|s| s.to_string()).chain((1..=8).map(|i| format!("{SHELF}{i}"))) {
+        let mut plain_shelves: usize = 0;
+        let sides = ["Left Side", "Right Side"].iter().flat_map(|s| ["Top Left", "Top Right", "Bottom Left", "Bottom Right"].iter().map(move |p| format!("{SHELF}{s} {p}")));
+        for n in LOCS.iter().map(|s| s.to_string()).chain(sides) {
             assert!(seen(&all, &w, &n), "{n}");
             assert!(!seen(&dry, &w, &n), "{n}");
-            if n.starts_with(SHELF) && seen(&plain, &off, &n) {
-                shown += 1;
+            if shelf(&n) {
+                assert!(!seen(&plain, &off, &n), "{n}: with the setting off the shelves want a bottle too");
+                plain_shelves += 1;
             }
         }
-        assert_eq!(shown, 8);
+        assert_eq!(plain_shelves, 8);
         assert!(all.won());
     }
 
@@ -299,12 +305,17 @@ mod tests {
         for l in LOCS {
             assert!(!off.seed_file.placements.contains_key(l), "{l}");
         }
+        // Every item may go to the potion shop keeper: the build turns both hand overs into the
+        // plain GetInEvent_NotTurn give and a dungeon item there credits its dungeon
+        // (crate::debug_names), so only crate::slice::generate::allowed judges it.
+        let p: crate::slice::support::Plan = plan_of(&with(true)).unwrap();
+        let w: World = world_with(&d, &p.logic()).unwrap();
         for n in 0..3 {
             let g: Generated = generate_data(&d, &with(true), &format!("potion {n}"), &GenOpts::default()).unwrap();
             assert_eq!(g.seed_file.placements.len(), off.seed_file.placements.len() + LOCS.len());
             for l in LOCS {
                 let it: &str = &g.seed_file.placements[l];
-                assert!(d.item(it).is_some_and(|i| d.flow_accepts(i) || it == "Rupees (5)"), "{l} holds {it}");
+                assert!(crate::slice::generate::allowed(&d, &w, &p, w.item(it).unwrap(), w.loc(l).unwrap()), "{l} holds {it}");
             }
             assert!(g.seed_file.placements.values().any(|i| i == "Bottle"));
         }

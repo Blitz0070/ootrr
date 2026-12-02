@@ -22,6 +22,16 @@ pub struct SeedFile {
     pub placements: Map<String, String>,
     pub shops: Map<String, ShopEntry>,
     pub entrances: Map<String, String>,
+    pub copies: Map<String, i64>,
+    pub named: Map<String, String>,
+    pub tiers: Map<String, String>,
+    pub drops: Map<String, String>,
+    pub kits: Map<String, String>,
+    pub giver_test: Option<crate::giver_test::Mark>,
+    /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
+    /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
+    /// them as junk, as the generator did.
+    pub cold: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +83,13 @@ impl SeedFile {
             placements,
             shops: Map::new(),
             entrances: Map::new(),
+            copies: Map::new(),
+            named: Map::new(),
+            tiers: Map::new(),
+            drops: Map::new(),
+            kits: Map::new(),
+            giver_test: None,
+            cold: Default::default(),
         };
         f.check_fields()?;
         Ok(f)
@@ -97,7 +114,7 @@ impl SeedFile {
             }
         }
         for (k, v) in &self.shops {
-            if !ident_ok(k) || !ident_ok(&v.item) || (v.deal && !ident_ok(&v.pool)) || !(1..=MAX_PRICE).contains(&v.price) {
+            if !ident_ok(k) || !ident_ok(&v.item) || (v.deal && !ident_ok(&v.pool)) || !(0..=MAX_PRICE).contains(&v.price) {
                 return Err(bad(&format!("shop slot {k:?} has an empty or odd item, pool item or price")));
             }
         }
@@ -133,6 +150,12 @@ impl SeedFile {
         for (k, v) in &self.entrances {
             t.push_str(&format!("E\t{k}\t{v}\n"));
         }
+        if let Some(g) = &self.giver_test {
+            t.push_str(&format!("G\t{}\n", g.item));
+            for (k, v) in &g.copies {
+                t.push_str(&format!("G\t{k}\t{v}\n"));
+            }
+        }
         sha256_hex(t.as_bytes())
     }
 
@@ -165,7 +188,30 @@ impl SeedFile {
             let e: Vec<(String, Json)> = self.entrances.iter().map(|(k, v)| (k.clone(), Json::Str(v.clone()))).collect();
             j = j.with("entrances", Json::Obj(e));
         }
+        if let Some(g) = &self.giver_test {
+            let c: Vec<(String, Json)> = g.copies.iter().map(|(k, v)| (k.clone(), Json::Int(*v))).collect();
+            j = j.with("giver_test", Json::obj().with("item", g.item.as_str().into()).with("copies", Json::Obj(c)));
+        }
         j.with("checksum", self.checksum().into())
+    }
+
+    fn giver_from(j: &Json) -> Res<Option<crate::giver_test::Mark>> {
+        let Some(g) = j.get("giver_test") else {
+            return Ok(None);
+        };
+        let item: &str = g.get("item").and_then(|x| x.as_str()).filter(|s| ident_ok(s)).ok_or_else(|| bad("field giver_test must name its item"))?;
+        let mut copies: Map<String, i64> = Map::new();
+        if let Some(c) = g.get("copies") {
+            for (k, v) in c.as_obj().ok_or_else(|| bad("field giver_test.copies must be an object"))? {
+                let n: i64 = v.as_i64().filter(|_| ident_ok(k)).ok_or_else(|| bad(&format!("giver_test copy count {k:?} must be an integer")))?;
+                copies.insert(k.clone(), n);
+            }
+        }
+        let placed = |k: &str| k == item || crate::giver_test::SHELVES.iter().any(|s| s.1 == k);
+        if copies.values().sum::<i64>() != 0 || copies.iter().any(|(k, v)| *v > 0 && !placed(k)) {
+            return Err(bad("giver_test.copies must only trade junk for copies of its item"));
+        }
+        Ok(Some(crate::giver_test::Mark { item: item.to_string(), copies }))
     }
 
     fn shops_from(j: &Json) -> Res<Map<String, ShopEntry>> {
@@ -253,6 +299,13 @@ impl SeedFile {
             placements,
             shops: SeedFile::shops_from(j)?,
             entrances,
+            copies: Map::new(),
+            named: Map::new(),
+            tiers: Map::new(),
+            drops: Map::new(),
+            kits: Map::new(),
+            giver_test: SeedFile::giver_from(j)?,
+            cold: Default::default(),
         };
         f.check_fields()?;
         let want: String = field(j, "checksum")?.to_string();
@@ -319,8 +372,8 @@ mod tests {
         let plain: SeedFile = sample();
         assert!(!plain.to_text().contains("\"shops\""));
         let mut f: SeedFile = plain.clone();
-        f.shops.insert("KF Shop Item 1".into(), ShopEntry { item: "Boomerang".into(), price: 85, deal: true, pool: "Rupees (20)".into() });
-        f.shops.insert("GC Shop Item 5".into(), ShopEntry { item: "Buy Heart".into(), price: 5, deal: false, pool: String::new() });
+        f.shops.insert("KF Shop Right Side Bottom Left".into(), ShopEntry { item: "Boomerang".into(), price: 85, deal: true, pool: "Rupees (20)".into() });
+        f.shops.insert("GC Shop Left Side Bottom Right".into(), ShopEntry { item: "Buy Heart".into(), price: 5, deal: false, pool: String::new() });
         let t: String = f.to_text();
         assert!(t.contains("\"shops\"") && t.contains("\"deal\": true"));
         let back: SeedFile = SeedFile::parse(&t).unwrap();

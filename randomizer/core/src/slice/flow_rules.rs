@@ -71,7 +71,19 @@ const ROUTINES: [&str; 4] = ["Dm_SY_GetInEvent:GetInEvent", "NpcCommon:NpcCommon
 const BOTTLE_ROUTINES: [&str; 3] = ["Dm_SY_GetInEvent:GetInEventInBottle", "Dm_SY_GetInEvent:GetInEventInEquipedBottle", "Dm_SY_GetInEvent:GetInEventInBottle_BlueBottleShop"];
 
 /// Reward events built by their own modules (clones, tiers of a chain, sales with prices).
-fn own_module(l: &Loc) -> bool {
+/// A sale whose price a module sets on its sale event (crate::scrub_prices, crate::merchant_prices,
+/// crate::scrubs_b): the scrub sales and Medigoron. The sale returns whether or not the player
+/// bought, so an upgrade there is wrapped with progressive::wrap_sale_as, and ammo asks for its
+/// bag with progressive::ammo_sale.
+pub fn priced_sale(d: &Data, name: &str) -> bool {
+    d.flow.by_name(name).is_some_and(priced_loc)
+}
+
+pub fn priced_loc(l: &Loc) -> bool {
+    l.name == "GC Medigoron" || crate::scrubs_a::is_a(l) || crate::scrubs_b::is_b(l) || l.cat == "scrub_sale" || l.cat == "scrub_menu"
+}
+
+pub fn own_module(l: &Loc) -> bool {
     crate::flow_extra::trade::is(&l.name)
         || crate::flow_extra::cows::is(&l.name)
         || crate::flow_extra::frogs::is(&l.name)
@@ -121,7 +133,7 @@ pub fn ok(d: &Data, name: &str) -> bool {
     if crate::flow_extra::trade::is(name) {
         return l.gated && d.vanilla_of(name).is_some_and(|v| l.item.as_deref() != d.item(v).and_then(|i| i.actor.as_deref()));
     }
-    if crate::flow_extra::cows::is(name) || crate::flow_extra::frogs::is(name) || crate::flow_extra::potion::is(name) {
+    if crate::flow_extra::cows::is(name) || crate::flow_extra::frogs::is(name) || crate::flow_extra::potion::is(name) || crate::flow_extra::scripted(name) {
         return l.gated && l.item.is_some() && d.vanilla_of(name).is_some();
     }
     if crate::scrubs_b::is_b(l) {
@@ -156,9 +168,9 @@ pub const WINDOW: [&str; 3] = ["PouchSystemActor.EventTriggerAddOrRemovePouchCon
 /// Whether the location's gift has Link hold the item up (Dm_SY_GetInEvent :Item_Position plays
 /// Rotate_GetDemo on the item). Items with no animation of their own (the Ocarinas and the
 /// songs) are handed out there as their pickup actor (crate::ocarina_hold). The menu scrubs sell through the one
-/// time scrub sale, which holds it up too.
+/// time scrub sale, which holds it up too, and so does Medigoron's sale (role offer).
 pub fn holds_up(l: &Loc) -> bool {
-    l.cat == "scrub_menu" || l.edits.iter().any(|e| e.role == "grant" && !WINDOW.contains(&e.via.as_str()))
+    l.cat == "scrub_menu" || l.edits.iter().any(|e| (e.role == "grant" || e.role == "offer") && !WINDOW.contains(&e.via.as_str()))
 }
 
 pub fn allows(d: &Data, name: &str, i: &Item) -> bool {
@@ -231,6 +243,9 @@ mod tests {
         }
         assert!(allows(&d, DARUNIA, ocarina) && allows(&d, SARIA, ocarina));
         assert!(!holds_up(d.flow.by_name(SARIA).unwrap()));
+        // Medigoron's sale runs GetInEventItemSwordMedigoron, which holds the item up.
+        assert!(holds_up(d.flow.by_name("GC Medigoron").unwrap()));
+        assert_eq!(crate::slice::flow_pool::dest_form(&d, "Minuet of Forest", "GC Medigoron", "Item_Melody_ForestMinuet".to_string()), "Obj_Melody_ForestMinuet");
     }
 
     #[test]
@@ -326,13 +341,13 @@ mod tests {
     }
 
     #[test]
-    fn the_adult_rolling_goron_stops_with_bomb_flowers_bombs_or_bombchus() {
+    fn the_adult_rolling_goron_stops_with_bomb_flowers_or_bombs() {
         let rule: &str = crate::slice::world_files::overworld_text()
             .split("\"Stop GC Rolling Goron as Adult\": \"")
             .nth(1)
             .and_then(|r| r.split('"').next())
             .unwrap();
-        assert_eq!(rule.split_whitespace().collect::<Vec<_>>().join(" "), "is_adult and (Progressive_Strength_Upgrade or has_explosives)");
+        assert_eq!(rule.split_whitespace().collect::<Vec<_>>().join(" "), "is_adult and (Progressive_Strength_Upgrade or Bombs)");
     }
 
     #[test]

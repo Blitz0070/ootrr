@@ -1,3 +1,6 @@
+# Ganon's Castle, checked against a remake walkthrough (docs/dungeon-logic/ganons-castle.md).
+# The remake has one small key, in the Light Trial's invisible chest, and one locked door
+# after it. Both the Fire and the Light Trial need the Golden Gauntlets.
 [
     {
         "region_name": "Ganons Castle Lobby",
@@ -16,7 +19,7 @@
             "Ganons Castle Forest Trial": "True",
             "Ganons Castle Water Trial": "True",
             "Ganons Castle Shadow Trial": "True",
-            "Ganons Castle Fire Trial": "logic_fewer_tunic_requirements or can_use(Goron_Tunic)",
+            "Ganons Castle Fire Trial": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love)",
             "Ganons Castle Light Trial": "can_use(Golden_Gauntlets)",
             "Ganons Castle Spirit Trial": "True",
             "Ganons Castle Deku Scrubs": "logic_lens_castle or can_use(Lens_of_Truth)",
@@ -40,7 +43,8 @@
         "dungeon": "Ganons Castle",
         "locations": {
             "Ganons Castle Forest Trial Silver Rupee Front Right": "True",
-            "Ganons Castle Forest Trial Silver Rupee Front Left": "True",
+            # On top of a Song of Time block.
+            "Ganons Castle Forest Trial Silver Rupee Front Left": "can_play(Song_of_Time)",
             "Ganons Castle Forest Trial Silver Rupee Back Right": "True",
             "Ganons Castle Forest Trial Silver Rupee Back Center": "True",
             "Ganons Castle Forest Trial Silver Rupee Center Left": "True"
@@ -67,9 +71,9 @@
         "locations": {
             "Ganons Castle Water Trial Left Chest": "True",
             "Ganons Castle Water Trial Right Chest": "True",
-            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or has_explosives)",
-            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or has_explosives or can_use(Dins_Fire))",
-            "Fairy Pot": "Blue_Fire and (is_adult or has_explosives or can_use(Dins_Fire))"
+            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or Bombs)",
+            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))",
+            "Fairy Pot": "Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))"
         },
         "exits": {
             "Ganons Castle Water Trial Ending": "Blue_Fire and can_use(Megaton_Hammer)"
@@ -113,13 +117,7 @@
         "region_name": "Ganons Castle Shadow Trial Second Gap",
         "dungeon": "Ganons Castle",
         "locations": {
-            "Ganons Castle Shadow Trial Golden Gauntlets Chest": "True",
-            "Ganons Castle Shadow Trial Recovery Heart 1": "
-                logic_lens_castle or can_use(Lens_of_Truth) or Hover_Boots",
-            "Ganons Castle Shadow Trial Recovery Heart 2": "
-                logic_lens_castle or can_use(Lens_of_Truth) or Hover_Boots",
-            "Ganons Castle Shadow Trial Recovery Heart 3": "
-                logic_lens_castle or can_use(Lens_of_Truth) or Hover_Boots"
+            "Ganons Castle Shadow Trial Golden Gauntlets Chest": "True"
         },
         "exits": {
             "Ganons Castle Shadow Trial Ending": "
@@ -143,7 +141,6 @@
         "region_name": "Ganons Castle Fire Trial",
         "dungeon": "Ganons Castle",
         "locations": {
-            "Ganons Castle Fire Trial Recovery Heart": "True",
             "Ganons Castle Fire Trial Silver Rupee Right Back": "is_adult or logic_fire_trial_slug_rupee",
             "Ganons Castle Fire Trial Silver Rupee Flamethrower": "True",
             "Ganons Castle Fire Trial Silver Rupee Right Center": "
@@ -152,8 +149,10 @@
             "Ganons Castle Fire Trial Silver Rupee Inside Pillar": "can_use(Golden_Gauntlets)"
         },
         "exits": {
+            # The pillar in the lava is lifted with the Golden Gauntlets on the way.
             "Ganons Castle Fire Trial Ending": "
-                is_adult and Longshot and (Silver_Rupee_Ganons_Castle_Fire_Trial, 5) and
+                is_adult and Longshot and can_use(Golden_Gauntlets) and
+                (Silver_Rupee_Ganons_Castle_Fire_Trial, 5) and
                 (shuffle_silver_rupees or Goron_Tunic)"
         }
     },
@@ -183,8 +182,8 @@
                 logic_lens_castle or can_use(Lens_of_Truth)",
             "Ganons Castle Light Trial Lullaby Room Invisible Chest": "
                 logic_lens_castle or can_use(Lens_of_Truth)",
-            "Ganons Castle Light Trial Lullaby Chest": "
-                (Small_Key_Ganons_Castle, 1) and can_play(Zeldas_Lullaby)"
+            # The Lullaby chest and the invisible key chest share the room before the locked door.
+            "Ganons Castle Light Trial Lullaby Chest": "can_play(Zeldas_Lullaby)"
         },
         "exits": {
             "Ganons Castle Light Trial Boulder Room": "(Small_Key_Ganons_Castle, 1)"
@@ -223,7 +222,6 @@
         "region_name": "Ganons Castle Spirit Trial",
         "dungeon": "Ganons Castle",
         "locations": {
-            "Ganons Castle Spirit Trial Recovery Heart": "True",
             "Ganons Castle Spirit Trial Silver Rupee Ceiling": "
                 can_use(Hookshot) or (logic_spirit_trial_hookshot and can_jumpslash)",
             "Ganons Castle Spirit Trial Silver Rupee Front Right": "True",
@@ -239,7 +237,7 @@
         "region_name": "Ganons Castle Spirit Trial Second Room Front",
         "dungeon": "Ganons Castle",
         "locations": {
-            "Ganons Castle Spirit Trial Crystal Switch Chest": "can_jumpslash or has_explosives"
+            "Ganons Castle Spirit Trial Crystal Switch Chest": "can_jumpslash or Bombs"
         },
         "exits": {
             "Ganons Castle Spirit Trial Second Room Back": "has_bombchus"

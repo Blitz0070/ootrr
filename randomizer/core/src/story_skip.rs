@@ -27,7 +27,7 @@ use crate::staging::Out;
 use crate::start_state::Ops;
 
 pub const NOTE_DEKU: &str = "The Deku Tree is met at new game: its mouth is open, the Deku Tree quest is complete and the Forest Stone quest is where Link's first arrival inside the tree leaves it, so the meeting, the arrival scene and Navi's dungeon lesson are skipped.";
-pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. The burning village and Sheik's flashback before the Nocturne are cut: the village loads once, already burned, straight into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
+pub const NOTE: &str = "Story cutscenes are skipped. Saria's bridge scenes are cut: crossing the bridge gives the check's item with a plain item get window. The Temple of Time's first entry and altar scenes are marked as played. The first Master Sword draw gives the sword and the item of Rauru's check and then plays the short scene of a later draw, without the sword pull, Ganondorf, Rauru or Sheik scenes. Zelda's escape at the drawbridge is cut, so the Ocarina of Time waits in the moat right away. The Light Arrows scene only plays the short scene that hands over its check, and it no longer takes out the Master Sword, so Link keeps his equipment. The owls that stop Link (Hyrule Field, Zora's River, the Lost Woods) are cut and marked as met; the Death Mountain and Lake Hylia owls still offer their flights when spoken to. The burning village and Sheik's flashback before the Nocturne are cut: the village loads the way the game does, without either scene, into the Nocturne scene, and the scene no longer takes out the Master Sword. Sheik's song scenes go straight to the song: the talk and the three ocarina lessons before it and the talk after it are cut, and the song check is given as usual.";
 
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
@@ -83,8 +83,8 @@ pub const TEMPLE_FLAGS: [&str; 4] = [
 /// Owls the maps start on their own while the scene is unplayed (Hyrule Field near the castle,
 /// toward Gerudo Valley and toward Lake Hylia, Zora's River after Saria's Song). They write nothing
 /// but their played flag. The Death Mountain and Lake Hylia flight owls only talk when spoken to
-/// and are left alone, as are the dream owl (it opens the dream world) and the owl after the
-/// Spirit Temple (other flows branch on its scene).
+/// and are left alone, as is the dream owl (it opens the dream world). The owl's goodbye after the
+/// Spirit Temple is never started (crate::dungeon_scenes): marking it played sends these owls away.
 pub const OWL_FLAGS: [&str; 4] = [
     "HavePlayedEvent.Dm_HrlField_0030",
     "HavePlayedEvent.Dm_HrlField_0040",
@@ -172,7 +172,7 @@ fn set_bool(f: &mut Flow, name: &str, v: bool) -> Res<Kind> {
     Ok(Kind::Action { next: NONE, actor: a, act: x, params: Some(Cont { items: vec![item("Index", Val::Int(-1)), item("GameDataName", Val::Str(name.to_string())), item("Value", flag(v))] }) })
 }
 
-fn step(f: &mut Flow, quest: &str, step: &str) -> Res<Kind> {
+pub fn step(f: &mut Flow, quest: &str, step: &str) -> Res<Kind> {
     let (a, x) = crate::start_state::slot(f, CHALLENGE_ACTOR, PROGRESS)?;
     Ok(Kind::Action {
         next: NONE,
@@ -342,6 +342,9 @@ fn ends(f: &Flow, start: usize) -> Res<u16> {
             k => {
                 // A Bow or Slingshot tier is followed by its bag adds (crate::starter_bags::line).
                 let n: u16 = crate::starter_bags::skip(f, next_of(k).ok_or(Error::Format("story skip: a gift event has no single next"))?);
+                // Ammo given to a player without its bag is followed by its extra rupees
+                // (crate::progressive::NO_BAG_EXTRA).
+                let n: u16 = crate::progressive::skip_extra_rupees(f, n);
                 if !seen.contains(&n) {
                     seen.push(n);
                 }
@@ -661,6 +664,80 @@ pub fn cut_darunia_talk(b: &mut Bf) -> Res<()> {
     set_next(&mut f.events[*part].kind, *close as u16)
 }
 
+// ---------------------------------------------------------------- Mido after the Deku Tree
+
+/// Mido and Saria's scene after the Deku Tree. Coming back to the village with the Forest Stone
+/// quest done, an EventRequestActor in KokiriForest_Child_Static starts Mido's entry
+/// KokiriForest_Get_StoneOfForest_Completed_Event: Link rolls to a stop, Dm_Kokiri_0145 plays
+/// (Mido blames Link, Saria and the fairies; the scene writes nothing and ends faded out with a
+/// sound ducking held), then the entry clears Mido's blocker flag, sets
+/// Get_StoneOfForest_Complete_Mido_TalkEnd (Mido's post-Deku talk; the logic module that shows
+/// the scene's extra Saria deletes her on it), warps Mido to his schedule anchor and Link to the
+/// scene's end spot, releases the ducking, fades in, Navi says two lines, the camera resets and the
+/// game autosaves. The rolling start now goes to a new chain: 0145's played flag, the two flag
+/// writes, Mido's warp, the camera reset and the autosave. The scene, Link's warp, the sound and
+/// fade pair the scene opened, and Navi's lines are left out. The vanilla events stay in the flow.
+pub const MIDO_FLOW: &str = "Npc_Kokiri_Mido_Child";
+pub const MIDO_ENTRY: &str = "KokiriForest_Get_StoneOfForest_Completed_Event";
+pub const MIDO_SCENE: &str = "Dm_Kokiri_0145";
+pub const MIDO_PREFIX: &str = "OOTRRMido";
+const MIDO_START: &str = "Player_Event.EventTriggerPlayerEventStartWithRolling";
+/// The scene, then the two flag writes it is followed by.
+const MIDO_PLAY: (&str, &str) = ("Event111", TRANSITION);
+const MIDO_WRITES: [(&str, &str); 2] = [("Event29", "KokiriForest_Npc_Kokiri_Mido_Child_Blocker"), ("Event69", "Get_StoneOfForest_Complete_Mido_TalkEnd")];
+/// Mido's branch of the fork after the writes: cancel his sleeping fairy, wait a frame, warp him.
+const MIDO_WARP: [(&str, &str); 3] = [
+    ("Event163", "Npc_Kokiri_Mido_Child.EventTriggerKokiriCancelSleepFairy"),
+    ("Event170", "EventSystemActor.EventWait"),
+    ("Event2", "Npc_Kokiri_Mido_Child.EventAIScheduleWarpToAnchor"),
+];
+/// The entry's close: camera reset, then the autosave that ends it.
+const MIDO_CLOSE: [(&str, &str); 2] = [
+    ("Event127", "EventCamera.EventTriggerSendReserveCameraResetMessageToPlayerCamera"),
+    ("Event102", "GameSystemActor.EventTriggerRequestAutoSave"),
+];
+
+pub fn cut_mido_scene(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, MIDO_FLOW)?;
+    guard(f, MIDO_PREFIX)?;
+    let start: usize = f.entries.iter().find(|e| e.name == MIDO_ENTRY).map(|e| e.main as usize).ok_or_else(|| Error::Msg(format!("story skip: {MIDO_FLOW} has no entry {MIDO_ENTRY}")))?;
+    if action(f, start).as_deref() != Some(MIDO_START) {
+        return Err(Error::Format("story skip: Mido's Forest Stone entry no longer starts with Link's roll, the game files differ"));
+    }
+    let play: usize = find_action(f, MIDO_PLAY)?;
+    if text(&f.events[play], "EventName") != Some(MIDO_SCENE) || next_of(&f.events[start].kind) != Some(idx(play)?) {
+        return Err(Error::Format("story skip: Mido's Forest Stone entry no longer plays his scene first, the game files differ"));
+    }
+    let mut kinds: Vec<Kind> = vec![set_bool(f, &format!("HavePlayedEvent.{MIDO_SCENE}"), true)?];
+    let mut at: usize = play;
+    for (name, data) in MIDO_WRITES {
+        let i: usize = find_action(f, (name, "GameDataActor.EventTriggerSetGameDataBool"))?;
+        if text(&f.events[i], "GameDataName") != Some(data) || next_of(&f.events[at].kind) != Some(idx(i)?) {
+            return Err(Error::Msg(format!("story skip: Mido's scene is no longer followed by the {data} write, the game files differ")));
+        }
+        kinds.push(f.events[i].kind.clone());
+        at = i;
+    }
+    let mut prev: Option<usize> = None;
+    for w in MIDO_WARP {
+        let i: usize = find_action(f, w)?;
+        if let Some(p) = prev {
+            if next_of(&f.events[p].kind) != Some(idx(i)?) {
+                return Err(Error::Format("story skip: Mido's warp after his scene changed, the game files differ"));
+            }
+        }
+        kinds.push(f.events[i].kind.clone());
+        prev = Some(i);
+    }
+    let close: usize = find_action(f, MIDO_CLOSE[0])?;
+    let save: usize = find_action(f, MIDO_CLOSE[1])?;
+    if next_of(&f.events[close].kind) != Some(idx(save)?) || next_of(&f.events[save].kind) != Some(NONE) {
+        return Err(Error::Format("story skip: Mido's Forest Stone entry no longer ends with the camera reset and the autosave"));
+    }
+    let first: u16 = chain(f, MIDO_PREFIX, kinds, idx(close)?)?;
+    set_next(&mut f.events[start].kind, first)
+}
+
 // ---------------------------------------------------------------- Darunia's Joy
 
 /// Darunia's Joy. Saria's Song to child Darunia runs Get_StoneOfFire entry
@@ -887,6 +964,8 @@ pub struct SceneGive {
     pub family: Option<&'static str>,
     pub key: Option<(crate::gift_keys::Item, &'static str)>,
     pub line: Option<String>,
+    /// A saved flag set right before the item get (crate::ap::checks).
+    pub mark: Option<String>,
 }
 
 /// The checks whose scenes are dropped for the standard item get.
@@ -896,9 +975,38 @@ pub const DROPPED: [&str; 3] = ["ToT Light Arrows Cutscene", "LW Gift from Saria
 /// that the minigames run with no NPC.
 pub const ITEM_GET: (&str, &str) = ("Dm_SY_GetInEvent", "GetInEvent_NotTurn_NotNpc");
 
+pub fn item_get_checks(story: bool, endings: bool, meeting: bool) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = vec![crate::flow_extra::sun::LOC, crate::flow_extra::goron_pot::LOC];
+    if story {
+        out.extend(DROPPED);
+        out.extend(FAIRIES.iter().map(|f| f.0));
+        for t in &SONG_TRIGGERS {
+            out.push(t.loc);
+            out.extend(t.also.iter().copied());
+        }
+        out.push(REQUIEM_LOC);
+    }
+    if endings {
+        out.extend(REWARD_SCENES.iter().map(|r| r.0));
+    }
+    if meeting {
+        out.extend([crate::open_world::zelda::LETTER_LOC, crate::open_world::zelda::SONG_LOC]);
+    }
+    out
+}
+
 /// Adds the item get for `g` to `f`, ending on `then`, and returns its first event. A dungeon item
 /// runs the item get's window-only copy (crate::item_window), then its credit; an upgrade gets its
 /// tier checks. The call joins the preload list (subs) of `entries`.
+pub fn give_item(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]) -> Res<u16> {
+    item_get(f, name, g, then, entries)
+}
+
+/// The scene `scene` played by the transition `name` becomes its played flag (crate::open_world::zelda).
+pub fn cut_scene(f: &mut Flow, prefix: &str, name: &str, scene: &str) -> Res<usize> {
+    transition_to_flag(f, prefix, name, scene, None)
+}
+
 fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]) -> Res<u16> {
     if f.events.iter().any(|e| e.name == name) {
         return Err(Error::Msg(format!("story skip: the item get {name} is already in {}", f.name)));
@@ -915,10 +1023,11 @@ fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]
     let at: u16 = idx(f.events.len())?;
     // A small key is held up as the minigame key through the key copy, whose window names the
     // dungeon key (crate::gift_keys::SMALL_KEY_SHOWN).
-    let small: bool = matches!(g.key, Some((crate::gift_keys::Item::Small, _))) && g.actor == crate::gift_keys::SMALL_KEY_ITEM;
+    let held_key: Option<String> = if matches!(g.key, Some((crate::gift_keys::Item::Small, _))) { crate::gift_keys::shown(&g.actor) } else { None };
+    let small: bool = held_key.is_some();
     let window: String = if small { crate::item_window::key_name(ITEM_GET.1) } else { crate::item_window::name(ITEM_GET.1) };
     let entry: &str = if g.key.is_some() { &window } else { ITEM_GET.1 };
-    let actor: String = if small { crate::gift_keys::SMALL_KEY_SHOWN.to_string() } else { g.actor.clone() };
+    let actor: String = held_key.unwrap_or_else(|| g.actor.clone());
     f.events.push(Event {
         name: name.to_string(),
         kind: Kind::Sub {
@@ -945,7 +1054,11 @@ fn item_get(f: &mut Flow, name: &str, g: &SceneGive, then: u16, entries: &[&str]
         let first: u16 = crate::gift_keys::credit(f, item, dungeon, then)?;
         set_next(&mut f.events[at as usize].kind, first)?;
     }
-    Ok(at)
+    let Some(flag) = &g.mark else { return Ok(at) };
+    let (who, set): (u16, u16) = crate::dungeon_credit::action_slot(f, crate::dungeon_credit::HOLDER, crate::dungeon_credit::SET)?;
+    let first: u16 = idx(f.events.len())?;
+    f.events.push(Event { name: format!("{name}Mark"), kind: Kind::Action { next: at, actor: who, act: set, params: Some(crate::dungeon_credit::set_bool(flag.clone())) } });
+    Ok(first)
 }
 
 /// The item get at `at` holds up the actor in its `param`. An item with no animation (an Ocarina or
@@ -1718,10 +1831,14 @@ pub fn patch_song_grant(b: &mut Bf, scene: &str, grant: &str) -> Res<()> {
         {
             let window: bool = entry == "DisplayGetByActorName";
             // A small key is held up as the minigame key through the key copy (crate::gift_keys).
-            let key: Option<&mut Val> = params.as_mut().and_then(|c| c.items.iter_mut().find(|(k, v)| k == "ActorName" && matches!(v, Val::Str(s) if s == crate::gift_keys::SMALL_KEY_ITEM))).map(|(_, v)| v);
-            let small: bool = window && key.is_some();
-            if let Some(v) = key.filter(|_| window) {
-                *v = Val::Str(crate::gift_keys::SMALL_KEY_SHOWN.to_string());
+            let item: Option<&mut Val> = params.as_mut().and_then(|c| c.items.iter_mut().find(|(k, _)| k == "ActorName")).map(|(_, v)| v);
+            let held_key: Option<String> = match &item {
+                Some(Val::Str(s)) if window => crate::gift_keys::shown(s),
+                _ => None,
+            };
+            let small: bool = held_key.is_some();
+            if let (Some(v), Some(held)) = (item, held_key) {
+                *v = Val::Str(held);
             }
             *flow = ITEM_GET.0.to_string();
             *entry = match (window, small) {
@@ -1759,6 +1876,108 @@ const RAURU_GIVE: &str = "OOTRRRauruGive";
 /// chain. That add becomes a fade in and the standard item get with what the check holds (with
 /// its tier checks or its dungeon credit), still before the transition to the adult temple.
 /// Runs after patch_draw.
+pub fn patch_sun_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
+    let f: &mut Flow = flow_mut(b, crate::flow_extra::sun::FLOW)?;
+    let named = |f: &Flow, n: &str| -> Res<usize> {
+        let hits: Vec<usize> = (0..f.events.len()).filter(|&i| f.events[i].name == n).collect();
+        match hits.as_slice() {
+            [i] => Ok(*i),
+            _ => Err(Error::Msg(format!("lh sun: expected one {n} in {}, found {}", f.name, hits.len()))),
+        }
+    };
+    let step: usize = named(f, "Event1")?;
+    let done: usize = named(f, "Event2")?;
+    let steps = |f: &Flow, i: usize, want: &str| f.events[i].kind.params().and_then(|c| c.get("StepName")) == Some(&Val::Str(want.to_string()));
+    if !steps(f, step, "Step03") || !steps(f, done, "Complete") {
+        return Err(Error::Format("lh sun: Event1 and Event2 no longer move the Fire Arrows quest to Step03 and Complete"));
+    }
+    if next_of(&f.events[step].kind) != Some(NONE) {
+        return Err(Error::Format("lh sun: Event1 is no longer the end of FireArrow_Appear"));
+    }
+    set_next(&mut f.events[done].kind, NONE)?;
+    let at: u16 = item_get(f, "OOTRRSunGive", g, idx(done)?, &["FireArrow_Appear"])?;
+    set_next(&mut f.events[step].kind, at)
+}
+
+pub fn stage_sun_give(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, g: &SceneGive) -> Res<()> {
+    stage_late(rf, late, work, crate::flow_extra::sun::FLOW, |b| patch_sun_give(b, g))
+}
+
+/// The winning spin still plays the pot's Heart Piece scene (cut by patch_goron_pot_scene to
+/// the roulette, the prize drop and the camera reset, which stop the pot and end its spin; without
+/// them the pot kept spinning, ignored bombs and the HUD never came back). After the scene, the placed item
+/// is given once, while the drop flag is still unset.
+pub fn patch_goron_pot_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
+    use crate::bfevfl::Case;
+    use crate::flow_extra::goron_pot as pot;
+    let f: &mut Flow = flow_mut(b, pot::FLOW)?;
+    guard(f, "OOTRRPot")?;
+    let scenes: Vec<usize> = (0..f.events.len()).filter(|&i| action(f, i).as_deref() == Some("EventSystemActor.EventTransition") && text(&f.events[i], "EventName") == Some(pot::SCENE)).collect();
+    let [scene] = scenes.as_slice() else {
+        return Err(Error::Msg(format!("goron pot: expected one {} scene in {}, found {}", pot::SCENE, pot::FLOW, scenes.len())));
+    };
+    let scene: usize = *scene;
+    let dropped: u16 = next_of(&f.events[scene].kind).filter(|n| *n != NONE).ok_or(Error::Format("goron pot: the Heart Piece scene ends the flow"))?;
+    if action(f, dropped as usize).as_deref() != Some("GameDataActor.EventTriggerSetGameDataBool") || text(&f.events[dropped as usize], "GameDataName") != Some(pot::DROPPED) {
+        return Err(Error::Format("goron pot: the Heart Piece scene is no longer followed by its drop flag"));
+    }
+    let taken: Kind = set_bool(f, pot::TAKEN, true)?;
+    let after: u16 = chain(f, "OOTRRPotTaken", vec![taken], dropped)?;
+    let give: u16 = item_get(f, "OOTRRPotGive", g, after, &[pot::ENTRY])?;
+    let (a, q): (u16, u16) = crate::start_state::query_slot(f, DATA_ACTOR, "EventQueryIsGameDataBool")?;
+    let check: u16 = idx(f.events.len())?;
+    // Case 0 is true: the item was already given.
+    f.events.push(Event {
+        name: "OOTRRPotCheck".to_string(),
+        kind: Kind::Switch {
+            actor: a,
+            query: q,
+            cases: vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: give }],
+            params: Some(Cont { items: vec![item("GameDataName", Val::Str(pot::DROPPED.to_string())), item("Index", Val::Int(-1))] }),
+        },
+    });
+    set_next(&mut f.events[scene].kind, check)
+}
+
+/// Cuts the Heart Piece out of the pot's win scene: the pot still drops its prizes, which lets the
+/// Heart Piece out of its holder slot, then the Heart Piece deletes itself and the scene goes
+/// straight to the after-drop camera reset. Without the drop the pot kept the win's prizes: it
+/// played the normal roulette right after and dropped them, vanilla Heart Piece included.
+pub fn patch_goron_pot_scene(b: &mut Bf) -> Res<()> {
+    use crate::flow_extra::goron_pot as pot;
+    let f: &mut Flow = flow_mut(b, pot::SCENE)?;
+    let sub = |f: &Flow, entry: &str| -> Res<usize> {
+        let hits: Vec<usize> = (0..f.events.len()).filter(|&i| matches!(&f.events[i].kind, Kind::Sub { flow, entry: e, .. } if flow == pot::ROULETTE_FLOW && e == entry)).collect();
+        match hits.as_slice() {
+            [i] => Ok(*i),
+            _ => Err(Error::Msg(format!("goron pot: expected one {}:{entry} in {}, found {}", pot::ROULETTE_FLOW, pot::SCENE, hits.len()))),
+        }
+    };
+    let roulette: usize = sub(f, "RoulettePot")?;
+    let after: usize = sub(f, "AfterDrop")?;
+    let to: u16 = idx(after)?;
+    guard(f, "OOTRRPot")?;
+    // The roulette leads to a fork of the prize drop and a camera reset, whose join leads to the
+    // Heart Piece's own part of the scene.
+    let drop: usize = next_of(&f.events[roulette].kind).map(usize::from).unwrap_or(usize::from(NONE));
+    let join: usize = match f.events.get(drop).map(|e| &e.kind) {
+        Some(Kind::Fork { join, forks }) if forks.iter().any(|&i| action(f, usize::from(i)).as_deref() == Some(pot::DROP_PRIZE)) => usize::from(*join),
+        _ => return Err(Error::Msg(format!("goron pot: {} no longer drops the prizes after the roulette", pot::SCENE))),
+    };
+    if next_of(&f.events[join].kind).map(usize::from).and_then(|i| action(f, i)).as_deref() != Some(pot::HEART_WARP) {
+        return Err(Error::Msg(format!("goron pot: {} no longer moves the Heart Piece after the drop", pot::SCENE)));
+    }
+    let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, pot::HEART, pot::DELETE)?;
+    let gone: u16 = chain(f, "OOTRRPotHeart", vec![Kind::Action { next: NONE, actor: a, act: x, params: None }], to)?;
+    set_next(&mut f.events[join].kind, gone)?;
+    set_next(&mut f.events[after].kind, NONE)
+}
+
+pub fn stage_goron_pot_give(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, g: &SceneGive) -> Res<()> {
+    stage_late(rf, late, work, crate::flow_extra::goron_pot::SCENE, patch_goron_pot_scene)?;
+    stage_late(rf, late, work, crate::flow_extra::goron_pot::FLOW, |b| patch_goron_pot_give(b, g))
+}
+
 pub fn patch_rauru_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     let f: &mut Flow = flow_mut(b, DOOR_FLOW)?;
     let adds: Vec<usize> = (0..f.events.len())
@@ -1796,7 +2015,7 @@ pub fn stage_rauru_give(rf: &mut Romfs, late: &mut Vec<Out>, g: &SceneGive) -> R
 
 /// Saria's gift (KokiriForest_ArriveLostWood in Goto_HyruleCastle), the bridge trigger. Nothing of
 /// it plays: the trigger's event bool is set, both scenes (Dm_Kokiri_0150 and the gift scene
-/// Dm_Kokiri_0155) are marked as played, the field palette flag is set, and the placed item is
+/// Dm_Kokiri_0155) are marked as played, the field palette flag is cleared, and the placed item is
 /// given. Link stays on the bridge: no BGM stop, camera, fade, warps or area change to Hyrule
 /// Field. The item get needs Link in the event, so the event still starts with Link taken (sword
 /// drawn, then rolling), joining and unequipping. Runs after patch_bridge.
@@ -1832,8 +2051,13 @@ pub fn patch_saria_give(b: &mut Bf, g: &SceneGive) -> Res<()> {
     let at: u16 = item_get(f, SARIA_GIVE, g, NONE, &[SARIA_ENTRY])?;
     let k1: Kind = set_bool(f, LONG_FLAG, true)?;
     let k2: Kind = set_bool(f, "HavePlayedEvent.Dm_Kokiri_0155", true)?;
-    let k3: Kind = set_bool(f, SARIA_AFTER, true)?;
-    let first: u16 = chain(f, SARIA_GIVE, vec![k1, k2, k3], at)?;
+    let k3: Kind = set_bool(f, SARIA_AFTER, false)?;
+    let mut kinds: Vec<Kind> = vec![k1, k2, k3];
+    // The field intro the bridge would have led into (crate::open_world::zelda::FIELD_INTRO).
+    for (n, v) in crate::open_world::zelda::FIELD_INTRO.iter().filter(|(n, _)| *n != SARIA_AFTER) {
+        kinds.push(set_bool(f, n, *v)?);
+    }
+    let first: u16 = chain(f, SARIA_GIVE, kinds, at)?;
     set_next(&mut f.events[wait].kind, first)?;
     set_next(&mut f.events[roll].kind, idx(join)?)?;
     set_next(&mut f.events[join].kind, idx(unequip)?)?;
@@ -1970,11 +2194,34 @@ pub fn patch_sheik(b: &mut Bf, c: &SheikCut) -> Res<()> {
     let f: &mut Flow = flow_mut(b, c.scene)?;
     guard(f, SHEIK_PREFIX)?;
     let grant: usize = find(f, c.grant)?;
-    if !matches!(&f.events[grant].kind, Kind::Sub { entry, .. } if entry == "GetPouchContentByActorName") {
-        return Err(Error::Msg(format!("story skip: {} in {} is not the song grant, the game files differ", c.grant, c.scene)));
-    }
+    // The grant may be wrapped: a dungeon item turns it into the get window and its credit
+    // (crate::gift_keys::edit_flow), an upgrade or ammo into tier and owner checks (flow_wrap).
+    // Every such form still runs into the message close.
     let close: usize = find_action(f, (c.close, "GameSystemActor.EventCloseMessageDialog"))?;
-    if next_of(&f.events[grant].kind) != Some(idx(close)?) {
+    let mut seen: Vec<u16> = Vec::new();
+    let mut todo: Vec<u16> = vec![idx(grant)?];
+    let mut reached: bool = false;
+    while let Some(i) = todo.pop() {
+        if i == NONE || seen.contains(&i) || seen.len() > 256 {
+            continue;
+        }
+        if i == idx(close)? {
+            reached = true;
+            continue;
+        }
+        seen.push(i);
+        if let Some(e) = f.events.get(i as usize) {
+            match &e.kind {
+                Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                Kind::Fork { join, forks } => {
+                    todo.extend(forks.iter().copied());
+                    todo.push(*join);
+                }
+                k => todo.extend(next_of(k)),
+            }
+        }
+    }
+    if !reached {
         return Err(Error::Msg(format!("story skip: the song grant of {} is not followed by its message close", c.scene)));
     }
     let start: usize = find(f, c.start)?;
@@ -2001,6 +2248,7 @@ pub const REQUIEM: &str = "Dm_MelodyGet_Spilit";
 pub const REQUIEM_LOC: &str = "Sheik at Colossus";
 const REQUIEM_ENTRY: &str = "EntryPoint0";
 const REQUIEM_GRANT: &str = "Event17";
+const REQUIEM_CLOSE: &str = "Event14";
 const REQUIEM_PREFIX: &str = "OOTRRRequiem";
 pub const SARIA_ROW: &str = "KokiriForest_ArriveLostWood";
 const ROW_FIELDS: [&str; 3] = ["EventBaseSetting", "EventSettingComponentList", "EventSoundSetting"];
@@ -2020,12 +2268,47 @@ pub fn patch_requiem(b: &mut Bf) -> Res<()> {
     let k2: Kind = player(f, "EventTriggerParticipateEvent", None)?;
     let k3: Kind = player(f, "EventPlayerUnequip", Some(Cont { items: vec![item("IsWaitEnd", Val::Bool(1))] }))?;
     let first: u16 = chain(f, REQUIEM_PREFIX, vec![k1, k2, k3], grant)?;
+    // The game lists the grant in Learn_melody's preload list, and EntryPoint0 now runs it. An
+    // upgrade or ammo turns the grant into owner checks (crate::progressive), so EntryPoint0 lists
+    // the calls those checks lead to, never the checks: a listed non-call makes the game refuse the
+    // event, and the Colossus asked for it again every frame (Bombs (5) at Sheik at Colossus).
+    let close: usize = find_action(f, (REQUIEM_CLOSE, "GameSystemActor.EventCloseMessageDialog"))?;
+    let calls: Vec<u16> = calls_until(f, grant, idx(close)?);
     let e = f.entries.iter_mut().find(|e| e.name == REQUIEM_ENTRY).ok_or(Error::Format("story skip: Requiem has no EntryPoint0"))?;
     e.main = first;
-    if !e.subs.contains(&grant) {
-        e.subs.push(grant);
+    for c in calls {
+        if !e.subs.contains(&c) {
+            e.subs.push(c);
+        }
     }
     Ok(())
+}
+
+/// The sub calls reached from `from` before `stop`, through every branch.
+fn calls_until(f: &Flow, from: u16, stop: u16) -> Vec<u16> {
+    let mut seen: Vec<u16> = Vec::new();
+    let mut out: Vec<u16> = Vec::new();
+    let mut todo: Vec<u16> = vec![from];
+    while let Some(i) = todo.pop() {
+        if i == NONE || i == stop || seen.contains(&i) {
+            continue;
+        }
+        seen.push(i);
+        let Some(e) = f.events.get(usize::from(i)) else { continue };
+        if matches!(e.kind, Kind::Sub { .. } | Kind::SubSwitch { .. }) {
+            out.push(i);
+        }
+        match &e.kind {
+            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+            Kind::Fork { join, forks } => {
+                todo.extend(forks.iter().copied());
+                todo.push(*join);
+            }
+            k => todo.extend(next_of(k)),
+        }
+    }
+    out.sort_unstable();
+    out
 }
 
 fn player(f: &mut Flow, act: &str, params: Option<Cont>) -> Res<Kind> {
@@ -2081,16 +2364,20 @@ pub fn stage_sheik(rf: &mut Romfs, have: Have) -> Res<Vec<Out>> {
 /// burns), then changes to KakarikoVillage_Adult booting KakarikoVillage_FlashbackScenes, whose only
 /// job is the timeline Dm_Kakariko_0040 (Sheik's flashback) and a change to
 /// KakarikoVillage_Adult_Alternative booting KakarikoVillage_MelodyGet_Shadow (the Nocturne scene
-/// and the Shadow quest writes). The cut: the sword request becomes the 0030 flag, the mute is
-/// skipped, the 0030 transition becomes the 0040 flag, and the preload and the banc change go
-/// straight to the Alternative village with the Nocturne boot (one load instead of two).
+/// and the Shadow quest writes). The arrival itself already runs in KakarikoVillage_Adult_Alternative
+/// (the exit from Hyrule Field loads it once Sequence_IsAlternative_KakarikoAdult holds), so both
+/// banc changes are kept: a change to the banc Link is already in never finishes, and Link froze at
+/// the entrance. The cut: the sword request becomes the 0030 flag, the mute is skipped, the 0030
+/// transition becomes the 0040 flag, and the flashback's own transition becomes the 0040 flag too.
 const BURN_SWORD: (&str, &str) = ("Event37", "Player_Event.EventTriggerEquipmentUserRequestCreateStaticEquipment");
 const BURN_LOG: (&str, &str) = ("Event484", "UISystemActor.EventTriggerSetIsNotClearMessageLog");
 const BURN_SCENE: (&str, &str) = ("Event70", "Dm_Kakariko_0030");
 const BURN_PRELOAD: (&str, &str) = ("Event327", "GameSystemActor.EventTriggerBancRequestBeforehandLoad");
 const BURN_CHANGE: (&str, &str) = ("Event329", "GameSystemActor.EventReserveBancChange");
-const BURN_PATH: &str = "Work/Banc/Scene/KakarikoVillage/KakarikoVillage_Adult_Alternative.bcett.json";
-const BURN_BANC: &str = "KakarikoVillage_Adult_Alternative";
+const BURN_FLASHBACK: (&str, &str) = ("Event50", "Dm_Kakariko_0040");
+const BURN_FLASHBACK_CHANGE: (&str, &str) = ("Event379", "GameSystemActor.EventReserveBancChange");
+const BURN_ARRIVE_BANC: &str = "KakarikoVillage_Adult_Alternative";
+const BURN_FLASHBACK_BOOT: &str = "KakarikoVillage_FlashbackScenes";
 const BURN_BOOT: &str = "KakarikoVillage_MelodyGet_Shadow";
 pub const BURN_PREFIX: &str = "OOTRRBurn";
 
@@ -2102,10 +2389,14 @@ pub fn patch_burning(b: &mut Bf) -> Res<()> {
     }
     let sword: usize = find_action(f, BURN_SWORD)?;
     let log: usize = find_action(f, BURN_LOG)?;
-    let preload: usize = find_action(f, BURN_PRELOAD)?;
+    find_action(f, BURN_PRELOAD)?;
     let change: usize = find_action(f, BURN_CHANGE)?;
-    if text(&f.events[change], "BootEventName") != Some("KakarikoVillage_FlashbackScenes") {
-        return Err(Error::Format("story skip: the burning village no longer boots the flashback, the game files differ"));
+    if text(&f.events[change], "BootEventName") != Some(BURN_FLASHBACK_BOOT) || text(&f.events[change], "NextBanc") == Some(BURN_ARRIVE_BANC) {
+        return Err(Error::Format("story skip: the burning village no longer changes to the plain village for the flashback, the game files differ"));
+    }
+    let onward: usize = find_action(f, BURN_FLASHBACK_CHANGE)?;
+    if text(&f.events[onward], "BootEventName") != Some(BURN_BOOT) {
+        return Err(Error::Format("story skip: the flashback no longer boots the Nocturne scene, the game files differ"));
     }
     let next: u16 = next_of(&f.events[sword].kind).ok_or(Error::Format("story skip: the sword request has no next"))?;
     let mut k: Kind = set_bool(f, &format!("HavePlayedEvent.{}", BURN_SCENE.1), true)?;
@@ -2116,9 +2407,10 @@ pub fn patch_burning(b: &mut Bf) -> Res<()> {
     // The flag of the flashback in place of the burning scene's transition.
     set_param(&mut f.events[scene].kind, "GameDataName", Val::Str("HavePlayedEvent.Dm_Kakariko_0040".to_string()))?;
     set_next(&mut f.events[log].kind, idx(scene)?)?;
-    set_param(&mut f.events[preload].kind, "BancPath", Val::Str(BURN_PATH.to_string()))?;
-    set_param(&mut f.events[change].kind, "NextBanc", Val::Str(BURN_BANC.to_string()))?;
-    set_param(&mut f.events[change].kind, "BootEventName", Val::Str(BURN_BOOT.to_string()))?;
+    let flashback: usize = transition_to_flag(f, BURN_PREFIX, BURN_FLASHBACK.0, BURN_FLASHBACK.1, None)?;
+    let kinds: Vec<Kind> = vec![loading_wait(f)?, fade_in(f)?];
+    let first: u16 = chain(f, &format!("{BURN_PREFIX}Fade"), kinds, idx(onward)?)?;
+    set_next(&mut f.events[flashback].kind, first)?;
     Ok(())
 }
 
@@ -2203,7 +2495,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         for t in &SONG_TRIGGERS {
             let writes: Vec<Write> = scene_writes(&mut rf, t.give).unwrap();
-            let gives: Vec<SceneGive> = std::iter::once(t.loc).chain(t.also.iter().copied()).map(|_| SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None }).collect();
+            let gives: Vec<SceneGive> = std::iter::once(t.loc).chain(t.also.iter().copied()).map(|_| SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None }).collect();
             let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", t.flow)).unwrap()).unwrap();
             patch_song_trigger(&mut b, t, &writes, &gives).unwrap();
             let f: &Flow = b.flows.iter().find(|x| x.name == t.flow).unwrap();
@@ -2216,6 +2508,46 @@ mod tests {
                 for e in f.entries.iter().filter(|e| ins.contains(&e.name)) {
                     assert!(e.subs.contains(&(i as u16)), "{}: entry {} does not preload {}", t.flow, e.name, f.events[i].name);
                 }
+            }
+        }
+    }
+
+    /// Bombs (5) at Sheik at Colossus: the ammo guard turned the grant into bag checks, and the skip
+    /// listed those checks in EntryPoint0's preload list instead of the gives behind them, so the
+    /// game refused the event and the Colossus asked for it every frame (HUD gone, Link stuttering).
+    #[test]
+    fn requiem_preloads_the_gives_behind_an_ammo_or_upgrade_grant_and_no_check() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&sheik_file(REQUIEM)).unwrap();
+        let cut: &SheikCut = SHEIK_CUTS.iter().find(|c| c.scene == REQUIEM).unwrap();
+        for (actor, family) in [("Item_BombBundle_Small", None), ("Item_Hookshot", Some("Hookshot")), ("Item_Bottle", None)] {
+            let mut b: Bf = Bf::parse(&raw).unwrap();
+            {
+                let f: &mut Flow = flow_mut(&mut b, REQUIEM).unwrap();
+                let g: usize = find(f, REQUIEM_GRANT).unwrap();
+                set_param(&mut f.events[g].kind, "ActorName", Val::Str(actor.to_string())).unwrap();
+                match family {
+                    Some(fam) => crate::progressive::wrap_grant(f, g, REQUIEM_GRANT, "ActorName", fam).unwrap(),
+                    None => {
+                        crate::progressive::ammo_guard(f, g, REQUIEM_GRANT, "ActorName").unwrap();
+                    }
+                }
+            }
+            patch_sheik(&mut b, cut).unwrap();
+            patch_requiem(&mut b).unwrap();
+            let f: &Flow = flow_mut(&mut b, REQUIEM).unwrap();
+            for e in &f.entries {
+                for s in &e.subs {
+                    assert!(matches!(f.events[usize::from(*s)].kind, Kind::Sub { .. } | Kind::SubSwitch { .. }), "{actor}: {} preloads {}, which is not a call", e.name, f.events[usize::from(*s)].name);
+                }
+            }
+            let e: &crate::bfevfl::Entry = f.entries.iter().find(|e| e.name == REQUIEM_ENTRY).unwrap();
+            let close: u16 = find_action(f, (REQUIEM_CLOSE, "GameSystemActor.EventCloseMessageDialog")).unwrap() as u16;
+            let calls: Vec<u16> = calls_until(f, e.main, close);
+            assert!(calls.iter().any(|&c| matches!(&f.events[usize::from(c)].kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)), "{actor}: no item get");
+            for c in calls {
+                assert!(e.subs.contains(&c), "{actor}: EntryPoint0 does not preload {}", f.events[usize::from(c)].name);
             }
         }
     }
@@ -2239,6 +2571,88 @@ mod tests {
     }
 
     #[test]
+    fn the_goron_pot_win_plays_the_scene_then_gives_the_placed_item_once() {
+        use crate::bfevfl::Case;
+        use crate::flow_extra::goron_pot as pot;
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", pot::FLOW)).unwrap()).unwrap();
+        let g: SceneGive = SceneGive { actor: "Item_Bow".to_string(), family: None, key: None, line: None, mark: None };
+        patch_goron_pot_give(&mut b, &g).unwrap();
+        let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        let f: &Flow = b.flows.iter().find(|x| x.name == pot::FLOW).unwrap();
+        // The scene still plays (it stops the pot and ends its spin), and the check follows it.
+        let scene: &Event = f.events.iter().find(|e| text(e, "EventName") == Some(pot::SCENE)).unwrap();
+        let check: u16 = next_of(&scene.kind).unwrap();
+        let switch: &Event = &f.events[check as usize];
+        assert!(matches!(switch.kind, Kind::Switch { .. }) && text(switch, "GameDataName") == Some(pot::DROPPED), "{switch:?}");
+        let Kind::Switch { cases, .. } = &switch.kind else { unreachable!() };
+        assert!(cases.contains(&Case { val: 0, ev: NONE }));
+        let give: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        let Kind::Sub { next, params, flow, .. } = &f.events[give as usize].kind else { panic!("{:?}", f.events[give as usize]) };
+        assert_eq!(flow, ITEM_GET.0);
+        assert_eq!(params.as_ref().and_then(|c| c.get("ActorName")), Some(&Val::Str("Item_Bow".to_string())));
+        let mut at: u16 = *next;
+        let mut set: Vec<&str> = Vec::new();
+        while at != NONE {
+            let e: &Event = &f.events[at as usize];
+            if let Some(n) = text(e, "GameDataName") {
+                set.push(n);
+            }
+            at = next_of(&e.kind).unwrap_or(NONE);
+        }
+        assert!(set.ends_with(&[pot::TAKEN, pot::DROPPED]), "{set:?}");
+        let entry = f.entries.iter().find(|e| e.name == pot::ENTRY).unwrap();
+        assert!(entry.subs.contains(&give));
+        let mut again: Bf = b.clone();
+        assert!(patch_goron_pot_give(&mut again, &g).is_err());
+    }
+
+    #[test]
+    fn the_goron_pot_scene_drops_its_prizes_and_deletes_the_heart_piece() {
+        use crate::flow_extra::goron_pot as pot;
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", pot::SCENE)).unwrap()).unwrap();
+        patch_goron_pot_scene(&mut b).unwrap();
+        let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+        let f: &Flow = b.flows.iter().find(|x| x.name == pot::SCENE).unwrap();
+        let mut seen: Vec<bool> = vec![false; f.events.len()];
+        let mut todo: Vec<u16> = f.entries.iter().map(|e| e.main).collect();
+        while let Some(at) = todo.pop() {
+            if at == NONE || seen[at as usize] {
+                continue;
+            }
+            seen[at as usize] = true;
+            match &f.events[at as usize].kind {
+                Kind::Switch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                Kind::Fork { forks, join } => {
+                    todo.extend(forks.iter().copied());
+                    todo.push(*join);
+                }
+                k => todo.extend(next_of(k)),
+            }
+        }
+        let runs = |want: &dyn Fn(usize) -> bool| (0..f.events.len()).any(|i| seen[i] && want(i));
+        let sub = |i: usize, entry: &str| matches!(&f.events[i].kind, Kind::Sub { flow, entry: e, .. } if flow == pot::ROULETTE_FLOW && e == entry);
+        assert!(runs(&|i| sub(i, "RoulettePot")));
+        assert!(runs(&|i| sub(i, "AfterDrop")));
+        // The prizes drop (else the pot plays again and drops them, Heart Piece included), then the
+        // Heart Piece only deletes itself, before the camera reset that ends the scene.
+        assert!(runs(&|i| action(f, i).as_deref() == Some(pot::DROP_PRIZE)));
+        let heart: Vec<usize> = (0..f.events.len()).filter(|&i| seen[i] && action(f, i).is_some_and(|a| a.starts_with("Obj_Heart_Piece."))).collect();
+        let [gone] = heart.as_slice() else { panic!("{heart:?}") };
+        assert_eq!(action(f, *gone).as_deref(), Some("Obj_Heart_Piece.EventTriggerDeleteSelf"));
+        let join: usize = (0..f.events.len()).find(|&i| seen[i] && matches!(&f.events[i].kind, Kind::Join { next } if usize::from(*next) == *gone)).unwrap();
+        let fork = f.events.iter().find_map(|e| match &e.kind { Kind::Fork { join: j, forks } if usize::from(*j) == join => Some(forks.clone()), _ => None }).unwrap();
+        assert!(fork.iter().any(|&i| action(f, usize::from(i)).as_deref() == Some(pot::DROP_PRIZE)), "the Heart Piece goes before the drop ends");
+        let end: usize = usize::from(next_of(&f.events[*gone].kind).unwrap());
+        assert!(sub(end, "AfterDrop") && next_of(&f.events[end].kind) == Some(NONE));
+        let mut again: Bf = b.clone();
+        assert!(patch_goron_pot_scene(&mut again).is_err());
+    }
+
+    #[test]
     fn the_skipped_escape_moves_the_quest_past_the_moat_step() {
         let Some(root) = dump() else { return };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
@@ -2258,7 +2672,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let t: &SongTrigger = SONG_TRIGGERS.iter().find(|t| t.loc == "Sheik in Kakariko").unwrap();
         let writes: Vec<Write> = scene_writes(&mut rf, t.give).unwrap();
-        let gives: Vec<SceneGive> = vec![SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None }];
+        let gives: Vec<SceneGive> = vec![SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None }];
         let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{}.bfevfl.zs", t.flow)).unwrap()).unwrap();
         patch_burning(&mut b).unwrap();
         patch_song_trigger(&mut b, t, &writes, &gives).unwrap();
@@ -2392,6 +2806,52 @@ mod tests {
         assert!(w[5].contains("EventReserveBancChange"));
         Bf::parse(&b.write().unwrap()).unwrap();
     }
+
+    fn reach(f: &Flow, from: u16) -> Vec<usize> {
+        let mut seen: Vec<bool> = vec![false; f.events.len()];
+        let mut todo: Vec<u16> = vec![from];
+        let mut out: Vec<usize> = Vec::new();
+        while let Some(i) = todo.pop() {
+            let n: usize = usize::from(i);
+            if i == NONE || n >= f.events.len() || seen[n] {
+                continue;
+            }
+            seen[n] = true;
+            out.push(n);
+            match &f.events[n].kind {
+                Kind::Action { next, .. } | Kind::Sub { next, .. } | Kind::Join { next } => todo.push(*next),
+                Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                Kind::Fork { join, forks } => {
+                    todo.push(*join);
+                    todo.extend(forks.iter().copied());
+                }
+                Kind::Label { .. } => {}
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_real_saria_gift_clears_the_field_palette_flag_and_never_sets_it() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(BRIDGE_FILE).unwrap()).unwrap();
+        patch_bridge(&mut b).unwrap();
+        let g: SceneGive = SceneGive { actor: "Item_Test".to_string(), family: None, key: None, line: None, mark: None };
+        patch_saria_give(&mut b, &g).unwrap();
+        let f: &Flow = b.flows.iter().find(|f| f.name == BRIDGE_FLOW).unwrap();
+        let main: u16 = f.entries.iter().find(|e| e.name == SARIA_ENTRY).unwrap().main;
+        let hits: Vec<Option<&Val>> = reach(f, main).into_iter().filter(|&i| text(&f.events[i], "GameDataName") == Some(SARIA_AFTER)).map(|i| f.events[i].kind.params().and_then(|c| c.get("Value"))).collect();
+        assert_eq!(hits, vec![Some(&Val::Bool(FALSE))]);
+        let owl: u16 = f.entries.iter().find(|e| e.name == "Goto_HyruleCastle_Kaepora_00").unwrap().main;
+        let cleared: Vec<usize> = reach(f, owl).into_iter().filter(|&i| text(&f.events[i], "GameDataName") == Some(SARIA_AFTER)).collect();
+        assert_eq!(cleared.len(), 1);
+        assert_eq!(f.events[cleared[0]].kind.params().and_then(|c| c.get("Value")), Some(&Val::Bool(0)));
+        Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
     #[test]
     fn the_real_dungeon_endings_keep_only_the_reward_scenes() {
         let Some(root) = dump() else {
@@ -2421,6 +2881,45 @@ mod tests {
     }
 
     #[test]
+    fn the_real_mido_scene_after_the_deku_tree_is_cut_to_its_writes() {
+        let Some(root) = dump() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{MIDO_FLOW}.bfevfl.zs")).unwrap()).unwrap();
+        cut_mido_scene(&mut b).unwrap();
+        assert!(cut_mido_scene(&mut b).is_err());
+        let f: &Flow = b.flows.iter().find(|f| f.name == MIDO_FLOW).unwrap();
+        let main: u16 = f.entries.iter().find(|e| e.name == MIDO_ENTRY).unwrap().main;
+        let w: Vec<String> = walk(f, main, 20);
+        let flag = |n: &str| format!("GameDataActor.EventTriggerSetGameDataBool({n})");
+        assert_eq!(
+            w,
+            vec![
+                format!("{MIDO_START}()"),
+                flag("HavePlayedEvent.Dm_Kokiri_0145"),
+                flag("KokiriForest_Npc_Kokiri_Mido_Child_Blocker"),
+                flag("Get_StoneOfForest_Complete_Mido_TalkEnd"),
+                "Npc_Kokiri_Mido_Child.EventTriggerKokiriCancelSleepFairy()".to_string(),
+                "EventSystemActor.EventWait()".to_string(),
+                "Npc_Kokiri_Mido_Child.EventAIScheduleWarpToAnchor()".to_string(),
+                "EventCamera.EventTriggerSendReserveCameraResetMessageToPlayerCamera()".to_string(),
+                "GameSystemActor.EventTriggerRequestAutoSave()".to_string(),
+            ]
+        );
+        // The flag writes keep their values; nothing reached plays a scene, talks or calls out.
+        let reached: Vec<usize> = reach(f, main);
+        let val = |n: &str| reached.iter().find(|&&i| text(&f.events[i], "GameDataName") == Some(n)).and_then(|&i| f.events[i].kind.params().and_then(|c| c.get("Value")).cloned());
+        assert_eq!(val("KokiriForest_Npc_Kokiri_Mido_Child_Blocker"), Some(Val::Bool(FALSE)));
+        assert_eq!(val("Get_StoneOfForest_Complete_Mido_TalkEnd"), Some(Val::Bool(TRUE)));
+        assert!(reached.iter().all(|&i| !matches!(&f.events[i].kind, Kind::Sub { .. } | Kind::Fork { .. })));
+        assert!(reached.iter().all(|&i| action(f, i).is_none_or(|a| a != TRANSITION && !a.ends_with(".EventTalk"))));
+        // The open forest edit of Mido's flow still applies on top.
+        crate::open_world::kokiri::mido_flow(&mut b).unwrap();
+        Bf::parse(&b.write().unwrap()).unwrap();
+    }
+
+    #[test]
     fn the_real_dungeon_rewards_are_given_in_the_boss_room_and_the_sage_stops_are_skipped() {
         let Some(root) = dump() else {
             return;
@@ -2430,7 +2929,7 @@ mod tests {
         patch_endings(&mut b).unwrap();
         patch_fire_ending(&mut b).unwrap();
         let gives: Vec<(&str, &[&str], SceneGive)> =
-            REWARD_SCENES.iter().map(|(_, scene, extra)| (*scene, *extra, SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None })).collect();
+            REWARD_SCENES.iter().map(|(_, scene, extra)| (*scene, *extra, SceneGive { actor: "Item_Bottle".to_string(), family: None, key: None, line: None, mark: None })).collect();
         patch_reward_gives(&mut b, &gives).unwrap();
         let f: &Flow = b.flows.iter().find(|f| f.name == ENDING_FLOW).unwrap();
         for (_, boss) in BOSS_WARPS {
@@ -2642,7 +3141,7 @@ mod tests {
     }
 
     #[test]
-    fn the_real_burning_village_loads_once_into_the_nocturne() {
+    fn the_real_burning_village_skips_both_scenes_and_keeps_both_loads() {
         let Some(root) = dump() else {
             return;
         };
@@ -2660,9 +3159,19 @@ mod tests {
         }
         assert_eq!(w.last().unwrap(), "Player_Event.EventWaitCreationFinishedEquipment()");
         let change: usize = find(f, BURN_CHANGE.0).unwrap();
-        assert_eq!(text(&f.events[change], "NextBanc"), Some(BURN_BANC));
-        assert_eq!(text(&f.events[change], "BootEventName"), Some(BURN_BOOT));
-        assert_eq!(text(&f.events[find(f, BURN_PRELOAD.0).unwrap()], "BancPath"), Some(BURN_PATH));
+        assert_eq!(text(&f.events[change], "NextBanc"), Some("KakarikoVillage_Adult"));
+        assert_ne!(text(&f.events[change], "NextBanc"), Some(BURN_ARRIVE_BANC), "the arrival runs in the burned village, a change to it never finishes");
+        assert_eq!(text(&f.events[change], "BootEventName"), Some(BURN_FLASHBACK_BOOT));
+        let flashback: usize = f.entries.iter().find(|e| e.name == BURN_FLASHBACK_BOOT).unwrap().main as usize;
+        let w2: Vec<String> = walk_joins(f, flashback as u16, 40);
+        assert!(!w2.iter().any(|x| x.starts_with("EventSystemActor.EventTransition")), "{w2:?}");
+        let set: usize = w2.iter().position(|x| x == "GameDataActor.EventTriggerSetGameDataBool(HavePlayedEvent.Dm_Kakariko_0040)").expect(&format!("{w2:?}"));
+        let wait: usize = w2.iter().position(|x| x.starts_with("UISystemActor.EventWaitCloseLoadingFade")).expect(&format!("the change is reserved under the loading fade: {w2:?}"));
+        let fade: usize = w2.iter().position(|x| x.starts_with("UISystemActor.EventEventFadeIn")).expect(&format!("{w2:?}"));
+        let go: usize = w2.iter().position(|x| x.starts_with("GameSystemActor.EventReserveBancChange")).expect(&format!("{w2:?}"));
+        assert!(set < wait && wait < fade && fade < go, "{w2:?}");
+        let onward: usize = find(f, BURN_FLASHBACK_CHANGE.0).unwrap();
+        assert_eq!((text(&f.events[onward], "NextBanc"), text(&f.events[onward], "BootEventName")), (Some(BURN_ARRIVE_BANC), Some(BURN_BOOT)));
         Bf::parse(&b.write().unwrap()).unwrap();
     }
 

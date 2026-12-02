@@ -349,10 +349,18 @@ mod tests {
 
     fn changed_rows(a: &Byml, b: &Byml) -> Vec<(String, u32)> {
         let mut out: Vec<(String, u32)> = Vec::new();
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut ours: Vec<u32> = crate::key_log::added_hashes();
+        ours.extend(crate::slice::pickups::NEW_ROWS.iter().filter_map(|n| d.cat.by_name(n)).flat_map(|l| l.refs.iter().map(|r| r.hash as u32)));
+        ours.push(crate::qol::dampe_race::HEART as u32);
+        // The gold twins of breakables: a saved flag per location, a saved row per twin and per revealed pickup.
+        ours.extend(d.pots.locs.iter().filter_map(|l| crate::pot_slice::twin::flag_of(l.refs.iter().map(|r| r.hash))).map(|f| crate::ap::saved::hash(&f)));
+        let twins: std::collections::HashSet<u64> = d.pots.locs.iter().flat_map(|l| l.refs.iter().flat_map(|r| [crate::pot_slice::twin::twin_hash(r.hash), crate::pot_slice::twin::pick_hash(r.hash)])).collect();
         for ((k, x), (_, z)) in tables(a).iter().zip(tables(b).iter()) {
-            let (xa, za): (&[Node], &[Node]) = (x.as_arr().unwrap(), z.as_arr().unwrap());
+            let xa: &[Node] = x.as_arr().unwrap();
+            let za: Vec<&Node> = z.as_arr().unwrap().iter().filter(|r| !hash_of(r).is_some_and(|h| ours.contains(&h)) && !matches!(r.get("Hash"), Some(Node::U64(h)) if twins.contains(h))).collect();
             assert_eq!(xa.len(), za.len(), "{k}");
-            for (r, s) in xa.iter().zip(za.iter()) {
+            for (r, s) in xa.iter().zip(za.iter().copied()) {
                 assert_eq!(r.get("Hash"), s.get("Hash"));
                 if r != s {
                     out.push((k.clone(), hash_of(r).unwrap_or(0)));
@@ -561,7 +569,7 @@ mod tests {
         assert!(rows.contains(&("Bool".to_string(), key("Npc_Hylia_Soldier_003_GateOpen"))));
         assert!(rows.iter().any(|(t, _)| t == crate::pots::TABLE), "the pot rows were lost");
         assert!(report.contains("Death Mountain starts open"));
-        // An open Kakariko gate needs the open forest, which moves the opening quest on.
+        // The open forest moves the opening quest on; the gate-only Kakariko gate adds nothing.
         assert_eq!(opening_steps(&flow.unwrap()), vec![opening::OPEN_STEP.to_string(), "Complete".to_string()]);
     }
 

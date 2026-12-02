@@ -3,8 +3,15 @@ pub mod darunia;
 pub mod fortress;
 pub mod gerudo;
 pub mod guard;
+pub mod kokiri;
 pub mod quest_order;
+pub mod rolling_goron;
 pub mod skips;
+pub mod trade;
+pub mod trade_shuffle;
+pub mod valley;
+pub mod zelda;
+pub mod zora_tunic;
 
 use std::fs;
 use std::path::PathBuf as PB;
@@ -55,7 +62,7 @@ pub const LOGIC_JOBS: [(&str, Job); 1] = [
 
 pub const ZORA_NOTE: &str = "King Zora starts moved aside, so Zora's Fountain needs no Ruto's Letter. Ruto's Letter stays in the item pool. Any event that would move the Zora quest back to before King Zora moved (the diving game, getting or reading the letter, the arrival scenes) now leaves the quest where it is.";
 pub const JABU_NOTE: &str = "Jabu Jabu opens his mouth without a fish once King Zora has moved.";
-pub const BEDS_NOTE: &str = "Beds offer Sleep until morning and Sleep until night before the Zelda meeting.";
+pub const BEDS_NOTE: &str = "Beds let you sleep until morning or night before you meet Zelda.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fortress {
@@ -110,7 +117,6 @@ impl Opts {
             || self.beds
             || self.epona
             || self.beans
-            || self.bridge
     }
 
     pub fn logic(&self) -> Vec<(&'static str, &'static str)> {
@@ -212,8 +218,11 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         })
     };
     let jabu: bool = flag(JABU);
-    let time: bool = flag(TIME);
-    let beds: bool = time && flag(BEDS);
+    // The world clock always runs (user rule 2026-11-26): the setting is kept only so old strings
+    // still read, and is ignored.
+    let _ = flag(TIME);
+    let time: bool = true;
+    let beds: bool = flag(BEDS);
     let epona: bool = flag(EPONA);
     let masks: bool = flag(MASKS);
     let beans: bool = flag(BEANS);
@@ -277,6 +286,9 @@ pub fn stage_last(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -
     crate::story_skip::stage_late_file(rf, late, work, WATER_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, WATER_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
     crate::story_skip::stage_late_file(rf, late, work, ARRIVE_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, ARRIVE_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
     darunia::stage_late(rf, late, work)?;
+    trade::stage_late(rf, late, work)?;
+    zora_tunic::stage_late(rf, late, work)?;
+    zelda::stage_late(rf, late, work)?;
     quest_order::stage_late(rf, late, work)
 }
 
@@ -294,9 +306,6 @@ pub fn stage(rf: &mut Romfs, o: &Opts, have: Have) -> Res<Vec<Out>> {
     if o.beans {
         outs.push(edit_zs(rf, have, skips::BEAN_FILE, skips::bean_bytes)?);
     }
-    if o.bridge {
-        outs.push(edit_plain(rf, have, skips::BRIDGE_MODULE, skips::bridge_bytes)?);
-    }
     if o.fortress == Fortress::Open {
         outs.push(edit_zs(rf, have, gerudo::GUARD_FILE, |raw| {
             flow_edit(raw, |b| gerudo::patch_open_guard(b).map(|_| ()))
@@ -311,6 +320,8 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts) -> Res<Vec<Ou
     let mut outs: Vec<Out> = if o.edits_files() { stage(rf, o, &have)? } else { Vec::new() };
     outs.extend(crate::gerudo_card::stage(rf, &have)?);
     fortress::stage(rf, &mut outs, &have)?;
+    valley::stage(rf, &mut outs, &have, o.bridge)?;
+    rolling_goron::stage(rf, &mut outs, &have)?;
     outs.push(crate::malon_song::stage(rf, &have)?);
     Ok(outs)
 }
@@ -349,7 +360,12 @@ pub fn write_epona_event(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Op
 pub struct Gates {
     pub forest: crate::slice::support::Forest,
     pub door: bool,
+    /// The Kakariko gate starts open (the guard's flag only, see zelda::GATE_ONLY).
     pub kakariko: bool,
+    /// Skip Zelda Meeting: the castle story state of crate::start_state::kakariko. Opens the gate too.
+    pub zelda: bool,
+    /// The Weird Egg joins the shuffle (never with `zelda`, which takes it out of the game).
+    pub egg: bool,
 }
 
 impl Gates {
@@ -368,7 +384,8 @@ impl Gates {
             }
         };
         let door: bool = crate::slice::support::toggle(s, "open_door_of_time", bad) || s.text(crate::door_gate::SETTING).is_ok_and(|v| v == crate::door_gate::OPEN);
-        let kakariko: bool = match s.text("open_kakariko") {
+        let zelda: bool = crate::slice::support::toggle(s, zelda::SKIP, bad);
+        let gate: bool = match s.text("open_kakariko") {
             Ok("open") => true,
             Ok("closed") => false,
             Ok(v) => {
@@ -380,7 +397,10 @@ impl Gates {
                 false
             }
         };
-        Gates { forest, door, kakariko }
+        // Skipping the meeting opens the gate as the letter would have.
+        let kakariko: bool = gate || zelda;
+        let egg: bool = !zelda && crate::slice::support::toggle(s, zelda::EGG, bad);
+        Gates { forest, door, kakariko, zelda, egg }
     }
 }
 
@@ -407,10 +427,10 @@ mod tests {
         assert!(o.edits_files());
         assert_eq!(o.logic(), vec![(EPONA, "1")]);
         assert_eq!(o.defaults(), vec![(TIME, "true")]);
+        // The clock is always on: a string that says off still reads it as on.
         let (off, _) = opts(&[(TIME, Value::Bool(false)), (EPONA, Value::Bool(false))]);
-        assert_eq!(off, Opts::default());
-        assert!(!off.any() && off.defaults().is_empty() && off.notes().unwrap().is_empty());
-        assert_eq!(off.logic(), vec![(TIME, "0")]);
+        assert_eq!(off, Opts { time: true, ..Opts::default() });
+        assert!(off.defaults() == vec![(TIME, "true")] && off.logic().is_empty());
     }
 
     #[test]
@@ -434,11 +454,11 @@ mod tests {
         assert_eq!(o.defaults(), vec![(ZORA, "open"), (JABU, "true"), (TIME, "true")]);
         let n: Vec<String> = o.notes().unwrap();
         assert_eq!(n.len(), 6);
-        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds offer"] {
+        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds let you sleep"] {
             assert!(n.iter().any(|x| x.contains(t)), "{t}");
         }
         let (b, _) = opts(&[(BEDS, Value::Bool(true)), (TIME, Value::Bool(false))]);
-        assert!(!b.beds);
+        assert!(b.beds && b.time, "the clock is always on, so the beds follow their own setting");
         let (_, bad) = opts(&[(ZORA, Value::s("adult"))]);
         assert!(bad.iter().any(|x| x.contains("zora_fountain is adult")));
     }
@@ -470,6 +490,46 @@ mod tests {
                 (guard::text(&e.kind, "GameDataName").unwrap().to_string(), cases.iter().map(|c| (c.val, f.events[c.ev as usize].name.clone())).collect())
             })
             .collect()
+    }
+
+    #[test]
+    fn only_the_guarded_flows_can_take_the_zora_quest_back_before_jabu_opens() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut flows: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for f in rf.list("Event/EventFlow").unwrap() {
+            let raw: Vec<u8> = rf.read_zs(&f).unwrap();
+            if !raw.windows(WATER.len()).any(|w| w == WATER.as_bytes()) {
+                continue;
+            }
+            let b: Bf = Bf::parse(&raw).unwrap();
+            for fl in &b.flows {
+                if steps(fl, WATER).iter().any(|s| BACK_STEPS.contains(&s.as_str())) {
+                    flows.insert(fl.name.clone());
+                }
+            }
+        }
+        assert_eq!(flows.into_iter().collect::<Vec<String>>(), vec![ARRIVE_FLOW.to_string(), WATER_FLOW.to_string()]);
+        let quest: String = ainb_edit::path(WATER);
+        for f in rf.list("Logic").unwrap() {
+            let raw: Vec<u8> = rf.read(&f).unwrap();
+            if !raw.windows(WATER.len()).any(|w| w == WATER.as_bytes()) {
+                continue;
+            }
+            let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&raw).unwrap();
+            for i in 0..a.params.len() {
+                let back: bool = a.in_str(i, ainb_edit::CHALLENGE) == Some(quest.as_str()) && a.in_str(i, "StepName").is_some_and(|s| BACK_STEPS.contains(&s));
+                assert!(!back, "{f} element {i} sets an early Zora quest step");
+            }
+        }
+        let arrive: Bf = Bf::parse(&rf.read_zs(ARRIVE_FILE).unwrap()).unwrap();
+        let early: Vec<String> = steps(flow_of(&arrive, ARRIVE_FLOW), WATER);
+        assert_eq!(early, vec!["Step03".to_string(), "Step03_Impa".to_string()], "the first Zora's Domain arrival asks for Step03");
+        let mut guarded_arrive: Bf = arrive.clone();
+        guard::guard_steps(&mut guarded_arrive, ARRIVE_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).unwrap();
+        assert_eq!(guarded(flow_of(&guarded_arrive, ARRIVE_FLOW), ZORA_PREFIX).len(), early.len());
     }
 
     #[test]
@@ -514,6 +574,7 @@ mod tests {
     fn plan_of(pairs: &[(&str, Value)]) -> crate::slice::support::Plan {
         let mut s: Settings = Settings::default();
         s.set(TIME, Value::Bool(false)).unwrap();
+        s.set("shuffle_smallkeys", Value::s("vanilla")).unwrap();
         for (k, v) in pairs {
             s.set(k, v.clone()).unwrap();
         }
@@ -621,9 +682,10 @@ mod tests {
 
     #[test]
     fn a_running_clock_gives_night_before_zelda_and_the_old_rule_stays_without_it() {
+        // The clock always runs now, so night comes before Zelda whatever the setting says.
         let no_egg = |n: &str| n == "Weird Egg";
         let tour: &str = "Graveyard Dampe Gravedigging Tour";
-        assert!(!reach(&[], &no_egg, At::Loc(tour)));
+        assert!(reach(&[], &no_egg, At::Loc(tour)));
         assert!(reach(&[(TIME, Value::Bool(true))], &no_egg, At::Loc(tour)));
         assert!(reach(&[], &|_| false, At::Loc(tour)));
     }
@@ -632,10 +694,10 @@ mod tests {
     fn the_quest_skips_read_their_settings_and_become_logic_defaults_and_notes() {
         let (o, bad) = opts(&[(EPONA, Value::Bool(true)), (MASKS, Value::Bool(true)), (BEANS, Value::Bool(true)), (BRIDGE, Value::Bool(true)), (TIME, Value::Bool(false))]);
         assert!(bad.is_empty());
-        assert_eq!(o, Opts { epona: true, masks: true, beans: true, bridge: true, ..Opts::default() });
+        assert_eq!(o, Opts { epona: true, masks: true, beans: true, bridge: true, time: true, ..Opts::default() });
         assert!(o.edits_files());
-        assert_eq!(o.logic(), vec![(TIME, "0"), ("complete_mask_quest", "1"), (BEANS, "1"), (BRIDGE, "1"), (EPONA, "1")]);
-        assert_eq!(o.defaults(), vec![(MASKS, "true"), (BEANS, "true")]);
+        assert_eq!(o.logic(), vec![("complete_mask_quest", "1"), (BEANS, "1"), (BRIDGE, "1"), (EPONA, "1")]);
+        assert_eq!(o.defaults(), vec![(TIME, "true"), (MASKS, "true"), (BEANS, "true")]);
         let n: Vec<String> = o.notes().unwrap();
         for t in ["Epona's Song is enough to own Epona", "Happy Mask Shop quest starts complete", "bean patch starts planted", "Gerudo Valley bridge is repaired"] {
             assert!(n.iter().any(|x| x.contains(t)), "{t}");
@@ -681,7 +743,7 @@ mod tests {
         for k in 0..3 {
             let g = crate::slice::generate::generate_data(&d, &s, &format!("beans {k}"), &crate::slice::GenOpts::default()).unwrap();
             let it: &str = &g.seed_file.placements[skips::BEAN_SALESMAN];
-            assert!(crate::flow_extra::pouch(d.item(it).unwrap()), "{it}");
+            assert!(d.item(it).is_some_and(|i| i.actor.is_some()), "{it}");
             assert!(g.seed_file.placements.values().all(|v| !skips::BEAN_ITEMS.contains(&v.as_str())), "seed {k}");
         }
     }

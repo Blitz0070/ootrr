@@ -76,13 +76,30 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         n += 1;
     }
     if o.old == 0 && t.get(&o.path).is_none() {
-        let size: u64 = rsizetable::align(o.new as u64) + rsizetable::align(MARGIN as u64);
+        let peer: Option<(String, u32)> = crate::ap::item::size_peer(&o.path).or_else(|| crate::key_colors::look::size_peer(&o.path)).or_else(|| crate::pot_slice::twin::look::size_peer(&o.path)).and_then(|p| t.get(&p).map(|s| (p, s)));
+        let size: u64 = match peer {
+            Some((p, s)) => s as u64 + rsizetable::align(o.new as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)),
+            None => rsizetable::align(o.new as u64) + rsizetable::align(MARGIN as u64),
+        };
         t.set_size(&o.path, size as u32)?;
         n += 1;
     }
     if o.path.ends_with(".pack.zs") {
-        let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&o.path)?)?;
         let new: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.zs.decompress(&o.z)?)?;
+        if !rf.has(&o.path)? {
+            let mut peers: Vec<(String, usize)> = new.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())).collect();
+            // A gold twin's actor file took the place of the game's, which is its peer.
+            peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
+            for e in &new {
+                if t.get(&e.name).is_none() {
+                    let sz: u32 = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?;
+                    t.set_size(&e.name, sz)?;
+                    n += 1;
+                }
+            }
+            return Ok(n);
+        }
+        let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&o.path)?)?;
         for e in &new {
             let was: Option<usize> = crate::sarc::get(&old, &e.name).map(|x| x.data.len());
             if let Some(w) = was

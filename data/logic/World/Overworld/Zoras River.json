@@ -7,12 +7,11 @@
             "ZR Child Front River Wonderitem 1": "is_child",
             "ZR Child Front River Wonderitem 2": "is_child",
             "ZR Child Front River Wonderitem 3": "is_child",
-            "ZR Child Front River Wonderitem 4": "is_child",
-            "ZR GS Tree": "can_plant_bugs and can_child_attack"
+            "ZR Child Front River Wonderitem 4": "is_child"
 
         },
         "exits": {
-            "Zora River": "can_blast_or_smash",
+            "Zora River": "can_blast_or_smash or is_adult",
             "Hyrule Field": "True"
         }
     },
@@ -22,6 +21,7 @@
         "hint": "ZORA_RIVER",
         "locations": {
             "ZR Magic Bean Salesman": "is_child",
+            "ZR GS Tree": "can_plant_bugs and can_child_attack",
             "ZR Frogs Ocarina Game": "
                 is_child and
                 can_play(Zeldas_Lullaby) and can_play(Eponas_Song) and can_play(Sarias_Song) and
@@ -38,13 +38,8 @@
                 can_play(Zeldas_Lullaby) and can_play(Eponas_Song) and can_play(Sarias_Song) and
                 can_play(Suns_Song) and can_play(Song_of_Time) and can_play(Song_of_Storms) and
                 has_all_notes_for_song('ZR Frogs Ocarina Game')",
-            "ZR Near Open Grotto Freestanding PoH": "
-                is_child or here(can_plant_bean) or Hover_Boots or logic_zora_river_lower",
-            "ZR Near Domain Freestanding PoH": "is_child or Hover_Boots or logic_zora_river_upper",
-            "ZR Waterfall Red Rupee 1": "is_adult and (Iron_Boots or logic_zora_river_rupees)",
-            "ZR Waterfall Red Rupee 2": "is_adult and (Iron_Boots or logic_zora_river_rupees)",
-            "ZR Waterfall Red Rupee 3": "is_adult and (Iron_Boots or logic_zora_river_rupees)",
-            "ZR Waterfall Red Rupee 4": "is_adult and (Iron_Boots or logic_zora_river_rupees)",
+            "ZR Near Open Grotto Freestanding PoH": "is_child or Hover_Boots",
+            "ZR Near Domain Freestanding PoH": "is_child or Hover_Boots",
             "ZR Child River Wonderitem 1": "is_child",
             "ZR Child River Wonderitem 2": "is_child",
             "ZR Child River Wonderitem 3": "is_child",
@@ -72,16 +67,16 @@
             "ZR Child River Wonderitem 25": "is_child",
             "ZR Child River Wonderitem 26": "is_child",
             "ZR Child River Wonderitem 27": "is_child",
-            "ZR GS Ladder": "is_child and (at_night or gold_skulls_ignore_daytime) and can_child_attack",
-            "ZR GS Near Raised Grottos": "can_use(Hookshot) and (at_night or gold_skulls_ignore_daytime)",
-            "ZR GS Above Bridge": "can_use(Hookshot) and (at_night or gold_skulls_ignore_daytime)",
+            "ZR GS Ladder": "is_child and can_get_night_gs and can_child_attack",
+            "ZR GS Near Raised Grottos": "can_use(Hookshot) and can_get_night_gs",
+            "ZR GS Above Bridge": "can_use(Hookshot) and can_get_night_gs",
             "ZR Near Grottos Gossip Stone": "True",
             "ZR Near Domain Gossip Stone": "True",
             "Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
             "Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",
             "Butterfly Fairy": "can_use(Sticks) and has_bottle",
             "Bug Shrub": "
-                (is_child or here(can_plant_bean) or Hover_Boots or logic_zora_river_lower) and
+                (is_child or here(can_plant_bean) or Hover_Boots) and
                 can_cut_shrubs and has_bottle",
             "ZR Frogs Ocarina Minigame Hint": "is_child"
         },
@@ -103,7 +98,7 @@
         "hint": "ZORA_RIVER",
         "exits": {
             "Zora River": "True",
-            "Zoras Domain": "True"
+            "Zoras Domain": "can_play(Zeldas_Lullaby)"
         }
     },
     {

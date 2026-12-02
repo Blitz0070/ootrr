@@ -9,11 +9,11 @@
                 can_blast_or_smash or can_use(Dins_Fire) or can_use(Bow) or
                 Progressive_Strength_Upgrade or 'Goron City Child Fire'",
             "Stop GC Rolling Goron as Adult": "
-                is_adult and (Progressive_Strength_Upgrade or has_explosives)"
+                is_adult and (Progressive_Strength_Upgrade or Bombs)"
         },
         "locations": {
             "GC Maze Silver Chest": "can_use(Silver_Gauntlets) and can_blast_or_smash",
-            "GC Maze Left Chest": "can_use(Megaton_Hammer) or can_use(Silver_Gauntlets)",
+            "GC Maze Left Chest": "can_use(Megaton_Hammer) or (can_use(Silver_Gauntlets) and can_blast_or_smash)",
             "GC Maze Center Chest": "can_blast_or_smash",
             "GC Maze Right Chest": "can_blast_or_smash",
             "GC Rolling Goron as Child": "is_child and Bomb_Bag",
@@ -27,15 +27,15 @@
             "GC Upper Staircase Pot 2": "True",
             "GC Upper Staircase Pot 3": "True",
             "GC Medigoron Pot": "can_blast_or_smash or Progressive_Strength_Upgrade",
-            "GC Boulder Maze Crate": "(can_blast_or_smash or can_use(Silver_Gauntlets)) and can_break_crate",
-            "GC GS Boulder Maze": "is_child and has_explosives",
+            "GC Boulder Maze Crate": "can_blast_or_smash and can_break_crate",
+            "GC GS Boulder Maze": "is_child and Bombs",
             "GC GS Center Platform": "is_adult",
-            "GC Maze Gossip Stone": "can_blast_or_smash or can_use(Silver_Gauntlets)",
+            "GC Maze Gossip Stone": "can_blast_or_smash",
             "GC Medigoron Gossip Stone": "can_blast_or_smash or Progressive_Strength_Upgrade",
             "Gossip Stone Fairy": "
                 can_summon_gossip_fairy_without_suns and has_bottle and
                 (can_blast_or_smash or Progressive_Strength_Upgrade)",
-            "Bug Rock": "(can_blast_or_smash or can_use(Silver_Gauntlets)) and has_bottle",
+            "Bug Rock": "can_blast_or_smash and has_bottle",
             "Stick Pot": "is_child"
         },
         "exits": {
@@ -43,7 +43,7 @@
             "GC Woods Warp": "'GC Woods Warp Open'",
             "GC Shop": "
                 (is_adult and 'Stop GC Rolling Goron as Adult') or
-                (is_child and (has_explosives or Progressive_Strength_Upgrade or 'Goron City Child Fire'))",
+                (is_child and (Bombs or Progressive_Strength_Upgrade or 'Goron City Child Fire'))",
             "GC Darunias Chamber": "
                 (is_adult and 'Stop GC Rolling Goron as Adult') or
                 (is_child and can_play(Zeldas_Lullaby))",
@@ -107,29 +107,21 @@
         "region_name": "GC Spinning Pot",
         "scene": "Goron City",
         "locations": {
-            "GC Pot Freestanding PoH": "True",
-            "GC Spinning Pot Bomb Drop 1": "True",
-            "GC Spinning Pot Bomb Drop 2": "True",
-            "GC Spinning Pot Bomb Drop 3": "True",
-            "GC Spinning Pot Rupee Drop 1": "True",
-            "GC Spinning Pot Rupee Drop 2": "True",
-            "GC Spinning Pot Rupee Drop 3": "True",
-            "GC Spinning Pot PoH Drop Rupee 1": "True",
-            "GC Spinning Pot PoH Drop Rupee 2": "True"
+            "GC Pot Freestanding PoH": "True"
         }
     },
     {
         "region_name": "GC Shop",
         "scene": "GC Shop",
         "locations": {
-            "GC Shop Item 1": "True",
-            "GC Shop Item 2": "True",
-            "GC Shop Item 3": "True",
-            "GC Shop Item 4": "True",
-            "GC Shop Item 5": "True",
-            "GC Shop Item 6": "True",
-            "GC Shop Item 7": "True",
-            "GC Shop Item 8": "True"
+            "GC Shop Right Side Top Left": "True",
+            "GC Shop Right Side Top Right": "True",
+            "GC Shop Right Side Bottom Left": "True",
+            "GC Shop Right Side Bottom Right": "True",
+            "GC Shop Left Side Bottom Right": "True",
+            "GC Shop Left Side Top Left": "True",
+            "GC Shop Left Side Top Right": "True",
+            "GC Shop Left Side Bottom Left": "True"
         },
         "exits": {
             "Goron City": "True"

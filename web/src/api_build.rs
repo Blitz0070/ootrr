@@ -30,7 +30,10 @@ fn inside(inner: &PB, outer: &PB) -> bool {
 }
 
 pub struct Plan {
+    /// The full seed; for a race file, made again from it (crate::race) and never written out.
     pub seed: SeedFile,
+    /// The race file, for a race seed: the only seed file a race build writes.
+    pub race: Option<ootrr_core::race::RaceFile>,
     pub load: PB,
     pub name: String,
     pub target: PB,
@@ -41,13 +44,56 @@ pub struct Plan {
     pub source: Source,
     /// Add the v1.1.1 update's own files to the mod.
     pub with_update: bool,
+    pub delete_others: bool,
+    pub merge: PB,
+    pub zip_only: bool,
 }
 
 pub const SPOILER_FILE: &str = "Spoiler.txt";
+
+pub fn delete_others(root: &std::path::Path) -> std::io::Result<Vec<String>> {
+    let Some(parent) = root.parent() else {
+        return Ok(Vec::new());
+    };
+    let own = root.file_name();
+    let mut gone: Vec<String> = Vec::new();
+    let mut folders: Vec<&std::path::Path> = vec![parent];
+    if parent.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(TITLE_ID)) {
+        if let Some(up) = parent.parent() {
+            folders.push(up);
+        }
+    }
+    for folder in folders {
+        for e in fs::read_dir(folder)? {
+            let p: PB = e?.path();
+            if !p.is_dir() || p == root {
+                continue;
+            }
+            if (p.join(SPOILER_FILE).is_file() || p.join(SEED_FILE).is_file()) && p.join("romfs").is_dir() {
+                fs::remove_dir_all(&p)?;
+                gone.push(p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+            }
+        }
+    }
+    let _ = own;
+    gone.sort();
+    Ok(gone)
+}
 const SPOILER_MAX: usize = 4 * 1024 * 1024;
 
-fn put_spoiler(root: &PB, text: Option<&str>) -> std::io::Result<()> {
+pub fn put_spoiler(root: &PB, text: Option<&str>) -> std::io::Result<()> {
     let p: PB = root.join(SPOILER_FILE);
+    match text {
+        Some(t) => fs::write(&p, t),
+        None if p.is_file() => fs::remove_file(&p),
+        None => Ok(()),
+    }
+}
+
+pub const SEED_FILE: &str = "Seed.ootrr";
+
+pub fn put_seed_text(root: &PB, text: Option<&str>) -> std::io::Result<()> {
+    let p: PB = root.join(SEED_FILE);
     match text {
         Some(t) => fs::write(&p, t),
         None if p.is_file() => fs::remove_file(&p),
@@ -66,53 +112,90 @@ fn mods_slot(md: &PB, game: &PB, romfs: &PB) -> bool {
     })
 }
 
+/// Where a build reads the game and writes the mod, checked: shared by seed and Archipelago builds.
+pub struct Place {
+    pub load: PB,
+    pub name: String,
+    pub target: PB,
+    pub host: Host,
+    pub source: Source,
+    pub with_update: bool,
+    pub delete_others: bool,
+    pub zip_only: bool,
+}
+
+fn out_dir() -> Hr<PB> {
+    let base: PB = crate::datadir::base().ok_or_else(|| refuse("There is no app data folder to build the mod in. Set OOTRR_DATA_DIR."))?;
+    let all: PB = base.join("ootrr").join("build-out");
+    let keep: Option<PB> = LAST_ZIP.lock().ok().and_then(|g| g.clone());
+    if let Ok(rd) = fs::read_dir(&all) {
+        for e in rd.flatten() {
+            let p: PB = e.path();
+            let old: bool = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() > 3600);
+            if old && Some(&p) != keep.as_ref() {
+                let _ = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+            }
+        }
+    }
+    let stamp: u128 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let d: PB = all.join(format!("b{stamp}"));
+    fs::create_dir_all(&d).map_err(|e| refuse(&format!("Could not make the build folder: {e}")))?;
+    Ok(d)
+}
+
+static LAST_ZIP: std::sync::Mutex<Option<PB>> = std::sync::Mutex::new(None);
+
+pub fn last_zip() -> Hr<crate::resp::Resp> {
+    let at: Option<PB> = LAST_ZIP.lock().ok().and_then(|g| g.clone());
+    let at: PB = at.ok_or_else(|| Fail::new(404, "No mod has been built yet."))?;
+    let b: Vec<u8> = fs::read(&at).map_err(|_| Fail::new(404, "The zip of the last build is gone. Build the seed again."))?;
+    Ok(crate::resp::Resp::new(200, "application/zip", b))
+}
+
+pub fn pack_zip(root: &std::path::Path, load: &std::path::Path, name: &str, zip_only: bool) -> String {
+    let top: String = root.strip_prefix(load).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| name.to_string());
+    let zip: PB = if zip_only { load.with_extension("zip") } else { root.with_file_name(format!("{name}.zip")) };
+    match ootrr_core::mod_out::zip_dir(root, &top, &zip) {
+        Ok(n) => {
+            if zip_only && let Ok(mut g) = LAST_ZIP.lock() {
+                *g = Some(zip.clone());
+            }
+            format!("Zip of the mod ({:.1} MB): {}\n", n as f64 / 1_048_576.0, pathsafe::text(&zip))
+        }
+        Err(e) => format!("The mod is written, but its zip could not be: {e}\n"),
+    }
+}
+
 pub fn plan(b: &Json) -> Hr<Plan> {
-    let seed: SeedFile = SeedFile::parse(body::text(b, "seed_text")?)?;
-    let game: PB = pathsafe::abs(body::short(b, "game_dir")?)?;
-    let upd: Option<PB> = api_validate::opt_path(body::opt_text(b, "update_dir")?)?;
-    let rep: Report = api_validate::inspect_with(&game, upd.as_deref());
-    if !rep.ok {
-        let mut why: Vec<String> = rep.problems.clone();
-        if !rep.update_problems.is_empty() {
-            why.push(format!("Update folder: {}", rep.update_problems.join(" ")));
+    let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(body::text(b, "seed_text")?)?;
+    let pl: Place = place_with(b, Some(&seed.seed))?;
+    let cos: Cosmetics = cosmetics(b)?;
+    let merge: PB = match body::opt_text(b, "merge_dir")? {
+        None | Some("") => pl.load.clone(),
+        Some(m) => {
+            let m: PB = pathsafe::abs(m)?;
+            if !m.is_dir() {
+                return Err(refuse("Mods to merge: that folder does not exist. Pick the folder your mods are in, or leave it empty."));
+            }
+            m
         }
-        return Err(refuse(&format!("Game folder: {}", why.join(" "))));
-    }
-    let source: Source = rep.source.clone().ok_or_else(|| refuse("Game folder: it could not be checked."))?;
-    let with_update: bool = b.get("include_update").and_then(|x| x.as_bool()) == Some(true);
-    if with_update && !source.has_update() {
-        return Err(refuse("Update folder: there is no separate v1.1.1 update to add to the mod."));
-    }
-    let host: Host = match body::opt_text(b, "host")? {
-        None | Some("") => Host::Eden,
-        Some(s) => Host::parse(s).ok_or_else(|| refuse("Host: use eden, hookshot, longshot or nx2navi."))?,
     };
-    let md: PB = pathsafe::abs(body::short(b, "mod_dir")?)?;
-    let real: PB = rep.romfs.clone().unwrap_or_else(|| game.clone());
-    if host.flat() && !md.is_dir() && md.file_name().and_then(|n| n.to_str()) == Some("mods") {
-        fs::create_dir_all(&md).map_err(|_| refuse("Mod folder: could not create the mods folder."))?;
-    }
-    if !md.is_dir() {
-        return Err(refuse("Mod folder: that folder does not exist. Create it first or pick another one."));
-    }
-    let name: &str = body::short(b, "mod_name")?;
-    if !pathsafe::mod_name_ok(name) {
-        return Err(refuse("Mod name: use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
-    }
-    if let Some(Side::Folder(u)) = &source.update
-        && let Some(u) = u.parent()
-        && inside(&md, &u.to_path_buf())
-    {
-        return Err(refuse("Mod folder: it may not be inside the v1.1.1 update folder."));
-    }
-    if inside(&md, &game) || inside(&md, &real) {
-        if !host.flat() || !mods_slot(&md, &game, &real) {
-            return Err(refuse("Mod folder: it may not be inside the game folder. Hookshot, Longshot and NX2navi use the game's mods folder."));
-        }
-    }
+    let spoiler: Option<String> = match body::opt_text(b, "spoiler_text")? {
+        // A race seed has no spoiler log, whatever the request carries.
+        _ if race.is_some() || ootrr_core::race::is_race(&seed) => None,
+        None | Some("") => None,
+        Some(t) if t.len() > SPOILER_MAX => return Err(refuse("Spoiler: the spoiler log is too large.")),
+        Some(t) => Some(t.to_string()),
+    };
+    Ok(Plan { seed, race, load: pl.load, name: pl.name, target: pl.target, host: pl.host, cos, spoiler, source: pl.source, with_update: pl.with_update, delete_others: pl.delete_others, merge, zip_only: pl.zip_only })
+}
+
+/// The cosmetic choices of a build request: music, sound effects, colours and the title line.
+/// Shared by seed builds and Archipelago builds.
+pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let music: Music = match body::opt_text(b, "music")? {
         None | Some("") => Music::Off,
-        Some(s) => Music::parse(s).ok_or_else(|| refuse("Music: use off, grouped or anywhere."))?,
+        Some(s) => Music::parse(s).ok_or_else(|| refuse("Music: use off, grouped, anywhere or none."))?,
     };
     let sfx: Sfx = match body::opt_text(b, "sfx")? {
         None | Some("") => Sfx::Off,
@@ -139,27 +222,80 @@ pub fn plan(b: &Json) -> Hr<Plan> {
         }
     }
     let parts: colors::Picks = colors::parse_picks(&pairs).map_err(|e| refuse(&format!("Colours: {e}")))?;
-    let cos: Cosmetics = Cosmetics { music, sfx, colors, seed: seed_text, title, parts };
-    let spoiler: Option<String> = match body::opt_text(b, "spoiler_text")? {
-        None | Some("") => None,
-        Some(t) if t.len() > SPOILER_MAX => return Err(refuse("Spoiler: the spoiler log is too large.")),
-        Some(t) => Some(t.to_string()),
+    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, parts })
+}
+
+pub fn place(b: &Json) -> Hr<Place> {
+    place_with(b, None)
+}
+
+pub fn place_with(b: &Json, seed: Option<&str>) -> Hr<Place> {
+    let game: PB = pathsafe::abs(body::short(b, "game_dir")?)?;
+    let upd: Option<PB> = api_validate::opt_path(body::opt_text(b, "update_dir")?)?;
+    let rep: Report = api_validate::inspect_with(&game, upd.as_deref());
+    if !rep.ok {
+        let mut why: Vec<String> = rep.problems.clone();
+        if !rep.update_problems.is_empty() {
+            why.push(format!("Update folder: {}", rep.update_problems.join(" ")));
+        }
+        return Err(refuse(&format!("Game folder: {}", why.join(" "))));
+    }
+    let source: Source = rep.source.clone().ok_or_else(|| refuse("Game folder: it could not be checked."))?;
+    let with_update: bool = b.get("include_update").and_then(|x| x.as_bool()) == Some(true);
+    if with_update && !source.has_update() {
+        return Err(refuse("Update folder: there is no separate v1.1.1 update to add to the mod."));
+    }
+    let host: Host = match body::opt_text(b, "host")? {
+        None | Some("") => Host::Eden,
+        Some(s) => Host::parse(s).ok_or_else(|| refuse("Host: use eden, hookshot, longshot or nx2navi."))?,
     };
-    let target: PB = if host.flat() { md.join(name) } else { md.join(TITLE_ID).join(name) };
-    Ok(Plan { seed, load: md, name: name.to_string(), target, host, cos, spoiler, source, with_update })
+    let zip_only: bool = body::opt_text(b, "mod_dir")?.is_none_or(|s| s.trim().is_empty());
+    let md: PB = if zip_only { out_dir()? } else { pathsafe::abs(body::short(b, "mod_dir")?)? };
+    let real: PB = rep.romfs.clone().unwrap_or_else(|| game.clone());
+    if host.flat() && !md.is_dir() && md.file_name().and_then(|n| n.to_str()) == Some("mods") {
+        fs::create_dir_all(&md).map_err(|_| refuse("Mod folder: could not create the mods folder."))?;
+    }
+    if !md.is_dir() {
+        return Err(refuse("Mod folder: that folder does not exist. Create it first or pick another one."));
+    }
+    let name: String = ootrr_core::mod_out::fill_name(body::short(b, "mod_name")?, seed.unwrap_or("seed"));
+    let name: &str = name.as_str();
+    if !pathsafe::mod_name_ok(name) {
+        return Err(refuse("Mod name: use 1 to 64 letters, digits, spaces and _ - ! . characters, with no spaces at the ends."));
+    }
+    if let Some(Side::Folder(u)) = &source.update
+        && let Some(u) = u.parent()
+        && inside(&md, &u.to_path_buf())
+    {
+        return Err(refuse("Mod folder: it may not be inside the v1.1.1 update folder."));
+    }
+    if !zip_only && (inside(&md, &game) || inside(&md, &real)) {
+        if !host.flat() || !mods_slot(&md, &game, &real) {
+            return Err(refuse("Mod folder: it may not be inside the game folder. Hookshot, Longshot and NX2navi use the game's mods folder."));
+        }
+    }
+    let target: PB = if host.no_title() { md.join(name) } else { md.join(TITLE_ID).join(name) };
+    let delete_others: bool = !zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true);
+    Ok(Place { load: md, name: name.to_string(), target, host, source, with_update, delete_others, zip_only })
 }
 
 pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
+    if ootrr_core::ap::build::running() {
+        return Err(Fail::new(409, "An Archipelago mod is being built. Wait for it to finish, then build again."));
+    }
     let p: Plan = plan(b)?;
     let target: String = pathsafe::text(&p.target);
     let n: usize = p.seed.placements.len();
+    // A race seed always shows its hash, drawn with the Randomizer line.
+    let hash: Option<Vec<usize>> = p.race.as_ref().map(|_| ootrr_core::race::icons(&p.seed));
+    let title: bool = p.cos.title || hash.is_some();
     let id: u64 = jobs.start(move |c: &Ctl| {
-        c.begin(&format!("Seed file checked, {n} placements"));
+        c.begin(&if hash.is_some() { "Race file checked, the seed was made again and matches its hash".to_string() } else { format!("Seed file checked, {n} placements") });
         c.ok(10);
         if let Some(s) = p.source.step() {
             c.begin(s);
         }
-        let game: Prepared = match game_source::prepare(&p.source, p.cos.music != Music::Off || p.cos.sfx != Sfx::Off) {
+        let game: Prepared = match game_source::prepare(&p.source) {
             Ok(g) => g,
             Err(e) => {
                 c.mark("failed");
@@ -168,7 +304,17 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         };
         let romfs: PB = game.romfs.clone();
-        if p.cos.title {
+        let mut title: bool = title;
+        let mut title_note: Option<String> = None;
+        if title && hash.is_none() {
+            if let Ok(taken) = ootrr_core::mod_merge::title_taken(&p.merge, &p.name)
+                && !taken.is_empty()
+            {
+                title = false;
+                title_note = Some(format!("Title screen: kept from {}, so the Randomizer line is not drawn.", taken.join(", ")));
+            }
+        }
+        if title {
             c.begin("Check that no other mod changes the title screen");
             if let Err(e) = ootrr_core::title_logo::preflight(&p.target, &romfs) {
                 c.mark("failed");
@@ -179,8 +325,8 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         c.begin("Read the game files and edit the chests");
         match slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host) {
             Ok(mut built) => {
-                c.begin(if p.cos.title { "Draw the Randomizer line under the title logo" } else { "Leave the title logo as the game's" });
-                match if p.cos.title { ootrr_core::title_logo::apply(&built.root, &romfs) } else { Ok(Vec::new()) } {
+                c.begin(if hash.is_some() { "Draw the Randomizer line and the seed hash on the title logo" } else if title { "Draw the Randomizer line under the title logo" } else { "Leave the title logo as the game's" });
+                match if title { ootrr_core::title_logo::apply_with(&built.root, &romfs, hash.as_deref()) } else { Ok(Vec::new()) } {
                     Ok(notes) => {
                         for n in notes {
                             built.report.push_str(&format!("{n}
@@ -209,15 +355,41 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
+                if let Some(n) = &title_note {
+                    built.report.push_str(&format!("{n}\n"));
+                }
+                c.begin("Merge with your other mods");
+                let merged: ootrr_core::mod_merge::Merged = match ootrr_core::mod_merge::apply(&built.root, &romfs, &p.merge, &p.name) {
+                    Ok(m) => m,
+                    Err(e) => ootrr_core::mod_merge::Merged { notes: vec![format!("Mod merge failed, so the seed is not merged with your other mods: {e}")], mods: Vec::new() },
+                };
+                for n in &merged.notes {
+                    built.report.push_str(&format!("{n}\n"));
+                }
+                if let Err(e) = ootrr_core::mod_out::write_mod_json(&built.root, &p.name, &p.seed, &merged) {
+                    built.report.push_str(&format!("mod.json could not be written: {e}\n"));
+                }
                 c.ok(90);
-                c.begin(if p.spoiler.is_some() { "Write the spoiler log" } else { "Remove any old spoiler log" });
+                c.begin(if p.race.is_some() { "Write the race file, with no spoiler log" } else if p.spoiler.is_some() { "Write the spoiler log and seed file" } else { "Remove any old spoiler log and seed file" });
                 if let Err(e) = put_spoiler(&built.root, p.spoiler.as_deref()) {
                     c.mark("failed");
                     c.finish("failed", &format!("The mod was written, but {SPOILER_FILE} could not be: {e}"));
                     return;
                 }
-                if p.spoiler.is_some() {
+                let seed_text: Option<String> = match &p.race {
+                    Some(rf) => Some(rf.to_text()),
+                    None => p.spoiler.as_ref().map(|_| p.seed.to_text()),
+                };
+                if let Err(e) = put_seed_text(&built.root, seed_text.as_deref()) {
+                    c.mark("failed");
+                    c.finish("failed", &format!("The mod was written, but {SEED_FILE} could not be: {e}"));
+                    return;
+                }
+                if p.race.is_some() {
+                    built.report.push_str(&format!("Race file (share it so others can build the same seed): {}\n", pathsafe::text(&built.root.join(SEED_FILE))));
+                } else if p.spoiler.is_some() {
                     built.report.push_str(&format!("Spoiler log: {}\n", pathsafe::text(&built.root.join(SPOILER_FILE))));
+                    built.report.push_str(&format!("Seed file: {}\n", pathsafe::text(&built.root.join(SEED_FILE))));
                 }
                 if p.with_update {
                     c.begin("Add the v1.1.1 update files to the mod");
@@ -230,7 +402,26 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                         }
                     }
                 }
+                if p.delete_others {
+                    c.begin("Delete the other seeds in the mod folder");
+                    match delete_others(&built.root) {
+                        Ok(gone) if gone.is_empty() => built.report.push_str("No other seeds to delete.
+"),
+                        Ok(gone) => built.report.push_str(&format!("Deleted {} other seeds: {}.
+", gone.len(), gone.join(", "))),
+                        Err(e) => {
+                            c.mark("failed");
+                            c.finish("failed", &format!("The mod was written, but the other seeds could not all be deleted: {e}"));
+                            return;
+                        }
+                    }
+                }
                 c.ok(95);
+                if !cfg!(target_os = "wasi") {
+                    c.begin("Pack the mod as a zip");
+                    let line: String = pack_zip(&built.root, &p.load, &p.name, p.zip_only);
+                    built.report.push_str(&line);
+                }
                 c.begin("Mod files written");
                 c.ok(100);
                 c.finish("done", &built.report);
@@ -360,7 +551,7 @@ mod tests {
             let body: Json = req(&s, &g, &m, "randomizer-seed").with("host", host.into());
             let p: Plan = plan(&body).unwrap();
             assert!(p.target.ends_with("randomizer-seed"), "{}", p.target.display());
-            assert!(!p.target.components().any(|c| c.as_os_str() == TITLE_ID));
+            assert!(!p.target.components().any(|c| c.as_os_str() == TITLE_ID), "{host}");
             assert_eq!(p.host.id(), host);
         }
         assert!(plan(&req(&s, &g, &m, "x")).is_err());
@@ -381,6 +572,7 @@ mod tests {
         assert_eq!(p.cos.music, Music::Grouped);
         assert_eq!(p.cos.seed, "tune");
         assert!(plan(&base().with("music", "loud".into())).is_err());
+        assert_eq!(plan(&base().with("music", "none".into())).unwrap().cos.music, Music::Silent);
         let c: Plan = plan(&base().with("colors", "shared".into())).unwrap();
         assert_eq!(c.cos.colors, Colors::Shared);
         assert!(c.cos.any());

@@ -1,4 +1,4 @@
-use ootrr_game::{bfres, byml, error, json, murmur, rng, romfs, rsizetable, tex, zs};
+use ootrr_game::{bfres, byml, error, files, json, murmur, rng, romfs, rsizetable, tex, zs};
 
 #[cfg(test)]
 macro_rules! parts {
@@ -12,8 +12,16 @@ macro_rules! parts {
     };
 }
 
+pub mod collapse;
 pub mod colors;
 pub mod cosmetic;
+pub mod fanfare;
+pub mod hash_art;
 pub mod sfx;
+pub mod silence;
 pub mod slink;
 pub mod title_logo;
+
+#[cfg(test)]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;

@@ -80,8 +80,9 @@ mod tests {
     use crate::romfs::Romfs;
     use crate::settings::{Settings, Value};
     use crate::slice::data::Data;
-    use crate::slice::generate::{generate_data, GenOpts, Generated};
-    use crate::slice::support::plan as plan_of;
+    use crate::slice::generate::{allowed, generate_data, GenOpts, Generated};
+    use crate::slice::support::{plan as plan_of, Plan};
+    use crate::world::World;
 
     const FLAGS: &str = include_str!("../../../../data/flags.json");
     const FLOW: &str = "MiniGame_FrogTenors";
@@ -197,6 +198,74 @@ mod tests {
         assert!(b.iter().all(|f| gave_any(f) == 0));
         assert_eq!(a.len(), b.len());
         assert_eq!(broken(&b), broken(&a));
+    }
+
+    const KEYS: &str = "DungeonInfo.ShadowTemple.SmallKeyNum";
+
+    fn keys(f: &Fin) -> i64 {
+        write(f, KEYS).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)
+    }
+
+    fn ran(f: &Fin) -> bool {
+        !matches!(f.end, End::Loop(_) | End::Fail(_) | End::Limit)
+    }
+
+    fn credit_of(loc: &str) -> crate::debug_names::LocCredit {
+        crate::debug_names::LocCredit { loc: loc.to_string(), item: crate::gift_keys::Item::Small, dungeon: "ShadowTemple" }
+    }
+
+    fn credited(r: &P, locs: &[usize], done: &[usize]) -> Vec<Fin> {
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let mut fl: HM<String, Flow> = edited_many(&mut rf, &all_songs()).unwrap();
+        for i in locs {
+            let c: crate::debug_names::LocCredit = credit_of(SONGS[*i]);
+            for (stem, spot) in crate::debug_names::spots_of(&d, &c).unwrap() {
+                let f: &mut Flow = fl.get_mut(&stem).unwrap();
+                assert!(crate::debug_names::credit_flow(f, &spot, &c).unwrap(), "{} has no credit hook", SONGS[*i]);
+            }
+        }
+        let mut s: Sim = sim(r, fl).unwrap();
+        run(&mut s, &scene(MELODY, &song_state(done, done.len()))).unwrap()
+    }
+
+    #[test]
+    fn a_dungeon_key_at_each_frog_song_is_credited_at_the_first_play_only() {
+        let Some(r) = root() else { return };
+        for i in 0..SONGS.len() {
+            let open: Vec<usize> = (0..SONGS.len()).filter(|j| *j != i).collect();
+            let first: Vec<Fin> = credited(&r, &[i], &open);
+            let mut paid: usize = 0;
+            assert!(first.iter().all(|f| keys(f) <= 1), "{} a first play credits at most one key", SONGS[i]);
+            for f in first.iter().filter(|f| ran(f)) {
+                let gave: bool = granted(f, ITEMS[i]) == 1;
+                assert_eq!(keys(f), if gave { 1 } else { 0 }, "{} the key is credited exactly when the item is handed out", SONGS[i]);
+                paid += usize::from(gave);
+            }
+            assert!(paid > 0, "{} needs a credited path", SONGS[i]);
+            let all: Vec<usize> = (0..SONGS.len()).collect();
+            let again: Vec<Fin> = credited(&r, &[i], &all);
+            println!("{}: first play credited on {paid} paths of {}, the second play credits {} keys", SONGS[i], first.len(), again.iter().map(keys).sum::<i64>());
+            assert!(again.iter().all(|f| keys(f) == 0), "{} the second play credits nothing", SONGS[i]);
+            let other: Vec<Fin> = credited(&r, &[i], &[i]);
+            assert!(other.iter().all(|f| keys(f) == 0), "{} the other songs credit nothing", SONGS[i]);
+        }
+    }
+
+    #[test]
+    fn keys_at_every_frog_song_are_credited_together_one_each_and_never_again() {
+        let Some(r) = root() else { return };
+        let all: Vec<usize> = (0..SONGS.len()).collect();
+        for done in [vec![], vec![2usize, 3, 4], vec![0, 1, 2, 3], all.clone()] {
+            let fs: Vec<Fin> = credited(&r, &all, &done);
+            let mut keyed: usize = 0;
+            assert!(fs.iter().all(|f| keys(f) <= 1), "{done:?} one play credits at most one key");
+            for f in fs.iter().filter(|f| ran(f)) {
+                assert_eq!(keys(f), gave_any(f), "{done:?} one key for each item handed out");
+                keyed += usize::from(keys(f) == 1);
+            }
+            assert_eq!(keyed > 0, done.len() < SONGS.len(), "{done:?}");
+        }
     }
 
     fn bug_state(repel: bool, retry: bool) -> (Scene, Vec<(String, String)>) {
@@ -374,12 +443,16 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let off: Generated = generate_data(&d, &with(false, false), "frogs", &GenOpts::default()).unwrap();
         assert!(SONGS.iter().chain([&BUG]).all(|l| !off.seed_file.placements.contains_key(*l)));
+        // Every item may go to a frog: its grant is the generic pouch get and a dungeon item there
+        // credits its dungeon (crate::debug_names), so only crate::slice::generate::allowed judges it.
+        let p: Plan = plan_of(&with(true, true)).unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &p.logic()).unwrap();
         for n in 0..2 {
             let g: Generated = generate_data(&d, &with(true, true), &format!("frogs {n}"), &GenOpts::default()).unwrap();
             assert_eq!(g.seed_file.placements.len(), off.seed_file.placements.len() + SONGS.len() + 1);
             for l in SONGS.iter().chain([&BUG]) {
                 let it: &str = &g.seed_file.placements[*l];
-                assert!(d.item(it).is_some_and(|i| d.flow_accepts(i) || Some(it) == d.vanilla_of(l)), "{l} holds {it}");
+                assert!(allowed(&d, &w, &p, w.item(it).unwrap(), w.loc(l).unwrap()) || Some(it) == d.vanilla_of(l), "{l} holds {it}");
             }
             let s: Generated = generate_data(&d, &with(true, false), &format!("frog songs {n}"), &GenOpts::default()).unwrap();
             assert_eq!(s.seed_file.placements.len(), off.seed_file.placements.len() + SONGS.len());

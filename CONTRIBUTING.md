@@ -6,7 +6,7 @@ Thanks for helping. OOTRR is a randomizer for the Ocarina of Time Switch 2 remak
 
 - **No game data in the repo.** No game files, keys, dumps, extracted textures, saves or anything derived from them. The shipped tool never decrypts anything and never touches keys. Identifiers (flag names, actor names, hashes) are fine.
 - **License.** The project is GPL-3.0-or-later (releases up to 0.4.0 were MIT). Code you contribute is under the GPL. Credits for ported work stay in `NOTICE`.
-- **One concern per pull request.** Small, focused changes are reviewed fast. Base your branch on `main`.
+- **One concern per pull request.** Small, focused changes are reviewed fast. Base your branch on `nightly` and open the pull request against `nightly`. Merged work ships in the next nightly build, and `nightly` is merged into `main` for each release.
 - **Maintainers decide releases.** Tags and releases are made by the owner. Do not push tags.
 - **No new crate without asking first.** The only dependency is `ruzstd`.
 
@@ -17,9 +17,9 @@ cargo build --release
 cargo test --workspace
 ```
 
-`cargo test` builds with the `test` profile: our code at opt level 1 and the dependencies at opt level 3, so the slow seed and game file tests run several times faster than plain debug and the build stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
+`cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
 
-Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
+Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`, `story_chest_upgrades`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
 
 A test that loops over many independent cases (every catalog pack, every combination) runs on one thread. Split it with the `parts!` macro from `lib.rs`: write a function that takes a part number and checks only the cases whose index matches, and let `parts!` make one test per part.
 
@@ -39,6 +39,9 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 - `tools/audit.py`: the check that no game data slipped into the repo. Run it before a release.
 - `tools/repath_patch.py`: rewrites a patch made before the move to `randomizer/` and `web/` so it applies to the new paths (`python tools/repath_patch.py old.patch new.patch`). Hunks for the old `data/logic/World/Overworld.json` need moving by hand into its area file.
 - `packaging/`: installers
+- `site/`: the browser build of the app (see `site/README.md`)
+- `archipelago/`: the Archipelago world and client (see `archipelago/README.md`)
+- `tutorial/`: the player tutorial
 
 ## Adding a feature
 
@@ -48,7 +51,7 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 
 ## Code style
 
-1. No comments of any kind. No `//`, `///`, `//!` or `/* */`. Explanations go in the pull request or the docs.
+1. No comments of any kind. No `//`, `///`, `//!` or `/* */`. Explanations go in the pull request.
 2. snake_case for variables, parameters, functions and modules. CamelCase types and SCREAMING_SNAKE constants.
 3. Short locals. Use `p` for a path, `f` for a file, `b` for bytes, `d` for data, `n` for a count, `k` and `v` for key and value, `i` and `j` for indexes, `out` for a result being built.
 4. Short aliases on imports, such as `use std::path::{Path as P, PathBuf as PB}`.
@@ -62,11 +65,34 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 
 ## Settings
 
-- Every new setting defaults to the old behaviour. With it off, seed files and spoilers must stay byte identical to `main`. Show that in your pull request with a few seeds per mode (default, chests, pots and crates and so on).
+- Every new setting defaults to the old behaviour. With it off, seed files and spoilers must stay byte identical to `nightly`. Show that in your pull request with a few seeds per mode (default, chests, pots and crates and so on).
 - Old settings strings must keep their meaning. The settings model has an optional baseline for this, see the commit that made story and NPC rewards on by default.
 - Number your settings in a range the maintainer gives you, so two branches never collide.
-- Write a plain tip for each setting and say when it is experimental or untested in the game.
+- Write a short, plain tip for each setting, option and page field. See "Writing tooltips" below.
 - Every new setting goes under the **In Dev** heading of the settings menu first, never straight onto the Randomizer or Gameplay pages. Add it to an In Dev page in `randomizer/core/src/settings/menu.rs` (an existing one, or a new page named after the feature with `heading: IN_DEV`). A maintainer moves it to its proper page once it is reviewed. This keeps the main pages to settings that are known to work. A setting with no place in the menu also lands under In Dev, on the Unsorted page, but the menu test still asks you to place it.
+
+## Writing tooltips
+
+Tooltips are for players, not for us. Keep them as short as the setting allows.
+
+- Say what changes for the player, in a line or two. Talk to the player ("you").
+- Leave out how it is built: flags, event flows, packs, AI graphs, "like the OoTR option" and so on. That goes in the pull request.
+- For a choice, one short line per option: `Option - What it does.` with a blank line between options.
+- Keep what the player must know: an item that can be lost ("save first"), a needed setting ("Needs Chests shuffled."), something that is not built yet.
+- End with "Untested in game." when nobody has played it yet.
+- No semicolons or em-dashes.
+
+Too long: "Calling Navi with the D-pad asks whether to head back, like the original game restarting a saved file at the dungeon entrance, in Kokiri Forest or in the Temple of Time. Needs no item..."
+
+Right: "Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult."
+
+## Reading the game's files
+
+The game can be a folder or a `.nup` or `.nx` package. A package is not unpacked first, so its path does not exist on disk and there is no list of files to keep up to date.
+
+- Read the game only through `Romfs`: `read`, `read_opt`, `head`, `size`, `has`, `has_dir` and `list`. Never join a name to the game path. `Romfs` keeps its path private, and a test in `randomizer/game/src/files.rs` fails on build code that goes around it.
+- `has` and `read_opt` say no only when the game really lacks the file. Pass every other error on with `?`. Never use `.ok()`, `.is_err()` or a fallback on a game read: it turns a failed read into a different mod with no error.
+- When you change how the game is read, build the same seeds from a package and from a folder, each into its own empty mods folder, and check that the mods are identical. Give both the same `--cosmetic-seed`.
 
 ## Editing the game's files
 
@@ -86,7 +112,7 @@ Unnamed flags show as a hash such as `0xef10b80f` (the world clock in seconds).
 
 ## Testing in the game
 
-- Hookshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
+- Longshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
 - Keep test saves under the wallet cap, and place the player with `ootrr save-unlock ... --start Map/StartPos --romfs <game>`. Pick open field spots, not the chicken room in Lon Lon Ranch.
 - Say in your pull request what you tested in the game and what you did not. Experimental features stay marked experimental until someone has played them.
 

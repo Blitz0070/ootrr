@@ -153,6 +153,19 @@ pub fn action_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
     Ok((idx(i)?, idx(j)?))
 }
 
+pub fn query_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
+    let i: usize = holder(f, who)?;
+    let a: &mut Actor = &mut f.actors[i];
+    let j: usize = match a.queries.iter().position(|x| x == name) {
+        Some(j) => j,
+        None => {
+            a.queries.push(name.to_string());
+            a.queries.len() - 1
+        }
+    };
+    Ok((idx(i)?, idx(j)?))
+}
+
 pub fn add_int(name: String) -> Cont {
     Cont {
         items: vec![
@@ -393,12 +406,19 @@ pub fn credit_keys(f: &mut Flow, dungeons: &[&str], big: bool) -> Res<usize> {
 }
 
 pub fn sweep(y: &mut Byml, file: &str) -> Res<usize> {
+    sweep_except(y, file, &BS::new())
+}
+
+pub fn sweep_except(y: &mut Byml, file: &str, skip: &BS<u64>) -> Res<usize> {
     let scene: Option<&'static str> = scene_dungeon(file);
     let Some(list) = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()) else {
         return Ok(0);
     };
     let mut n: usize = 0;
     for a in list.iter_mut() {
+        if hash_of(a).is_some_and(|h| skip.contains(&h)) {
+            continue;
+        }
         let size: Size = Size::of_gyaml(text(a, "Gyaml"));
         let Some(d) = a.get_mut("Dynamic") else {
             continue;
@@ -413,6 +433,26 @@ pub fn sweep(y: &mut Byml, file: &str) -> Res<usize> {
     Ok(n)
 }
 
+/// The game derives this row while the player holds the Bow and normal arrows. The vanilla row
+/// is a copy of the Ice Arrow row and names the Ice Arrow slot, so the item menu shows an Ice
+/// Arrow under the Bow that the player does not own. Every other arrow pairing names its own slot.
+pub const BOW_NORMAL: &str = "Pouch_Range_BowAndArrow_Normal";
+pub const SLOT: &str = "AssignableItem";
+pub const BOW_SLOT: &str = "Bow";
+
+pub fn bow_slot(y: &mut Byml) -> Res<bool> {
+    let list: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("pouch table: the root is not a row list"))?;
+    let r: &mut Node = list
+        .iter_mut()
+        .find(|r| crate::pickup_pack::rows::id(r) == Some(BOW_NORMAL))
+        .ok_or_else(|| Error::Msg(format!("pouch table: no {BOW_NORMAL} row, the game files differ")))?;
+    if text(r, SLOT) == BOW_SLOT {
+        return Ok(false);
+    }
+    r.set(SLOT, Node::Str(BOW_SLOT.to_string()));
+    Ok(true)
+}
+
 pub fn stage_pouch(rf: &mut Romfs, roam: bool) -> Res<Out> {
     rewrite(rf, POUCH_TABLE, |raw: &[u8]| {
         let mut y: Byml = Byml::parse(raw)?;
@@ -420,6 +460,7 @@ pub fn stage_pouch(rf: &mut Romfs, roam: bool) -> Res<Out> {
             quiet_pouch(&mut y)?;
         }
         crate::pickup_pack::meter::strip_all(&mut y)?;
+        bow_slot(&mut y)?;
         y.write()
     })
 }
@@ -468,7 +509,9 @@ pub fn quiet_pouch(y: &mut Byml) -> Res<bool> {
 
 pub fn size_of(y: &Byml, hash: u64) -> Option<Size> {
     let list: &[Node] = y.root.get("Actors")?.as_arr()?;
-    let a: &Node = list.iter().find(|a| hash_of(a) == Some(hash) && a.get("Dynamic").is_some_and(|d| d.get(DROP).is_some()))?;
+    // A chest without the drop field gives its actor's default (banc::DEFAULT_DROPS).
+    let default: bool = crate::slice::banc::default_drop(hash).is_some();
+    let a: &Node = list.iter().find(|a| hash_of(a) == Some(hash) && a.get("Dynamic").is_some_and(|d| default || d.get(DROP).is_some()))?;
     Some(Size::of_gyaml(text(a, "Gyaml")))
 }
 
@@ -476,8 +519,12 @@ pub fn plain(y: &mut Byml, hash: u64) -> Option<Size> {
     let size: Size = size_of(y, hash)?;
     let list: &mut Vec<Node> = y.root.get_mut("Actors")?.as_arr_mut()?;
     for a in list.iter_mut().filter(|a| hash_of(a) == Some(hash)) {
-        if let Some(d) = a.get_mut("Dynamic").filter(|d| d.get(DROP).is_some()) {
+        let default: bool = crate::slice::banc::default_drop(hash).is_some();
+        if let Some(d) = a.get_mut("Dynamic").filter(|d| default || d.get(DROP).is_some()) {
             d.set(DROP, Node::Str(KEY.to_string()));
+            if d.get("Drop__DropActor_Substitute").is_some() {
+                d.set("Drop__DropActor_Substitute", Node::Str(KEY.to_string()));
+            }
         }
     }
     Some(size)
@@ -844,6 +891,10 @@ mod tests {
                 if meter::loses(&c) {
                     meter::strip(&mut c);
                 }
+                if text(&c, "__RowId") == BOW_NORMAL {
+                    assert_eq!(text(&c, SLOT), "IceArrow");
+                    c.set(SLOT, Node::Str(BOW_SLOT.to_string()));
+                }
                 c
             })
             .collect();
@@ -973,3 +1024,4 @@ mod tests {
         assert_eq!(event_name("ForestTemple", Size::Big), "OOTRR_Key_ForestTemple_Big");
     }
 }
+

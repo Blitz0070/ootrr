@@ -33,9 +33,6 @@ pub fn plan_with(packs: &[Vec<Entry>], s: &Spec, l: &Layers) -> Res<Plan> {
         return Err(E::Msg(format!("{} or {} is not a plain actor name", s.name, s.item)));
     }
     let mut p: Pool = pool_of(packs)?;
-    if let Some((f, _)) = p.files.iter().find(|e| !is_byml(e.1)) {
-        return Err(E::Msg(format!("{f} is not a parameter file, an item whose pack carries graph or binary files needs a hand made template")));
-    }
     let peers: Vec<(String, usize)> = p.files.iter().map(|e| (e.0.clone(), e.1.len())).collect();
     let m: Made = make_with(&p, s, l)?;
     let m: Made = if l.spin { crate::pickup_pack::lift::ground(&p, m, &s.name, l.lift)? } else { m };
@@ -48,6 +45,11 @@ pub fn plan_with(packs: &[Vec<Entry>], s: &Spec, l: &Layers) -> Res<Plan> {
         fresh.push((f.clone(), d.len()));
     }
     let files: Vec<String> = select(&p, &s.name)?;
+    // Only the files the new pickup reaches go into its pack; a graph file the item's own pack
+    // carries (its AI) is never reached through the thin template.
+    if let Some(f) = files.iter().find(|f| p.get(f).is_some_and(|d| !is_byml(d))) {
+        return Err(E::Msg(format!("{f} is not a parameter file, an item whose pack carries graph or binary files needs a hand made template")));
+    }
     if let Some((f, _)) = fresh.iter().find(|f| !files.contains(&f.0)) {
         return Err(E::Msg(format!("{f} did not make it into the pack")));
     }
@@ -146,9 +148,19 @@ mod tests {
         let mut odd: Spec = spec(Style::Touch);
         odd.name = "Obj/Test".to_string();
         assert!(plan(&packs(), &odd).is_err());
+        // A graph file the new pickup never reaches (the item's own AI) is left out of the pack.
         let mut with_bin: Vec<Vec<Entry>> = packs();
         with_bin[0].push(Entry { name: "AI/Graph.root.ainb".to_string(), data: b"AIB ".to_vec() });
-        assert!(plan(&with_bin, &spec(Style::Touch)).is_err());
+        let pl: Plan = plan(&with_bin, &spec(Style::Touch)).unwrap();
+        assert!(!pl.files.iter().any(|f| f.starts_with("AI/")));
+        assert_eq!(pl.files, plan(&packs(), &spec(Style::Touch)).unwrap().files);
+        // A binary file the new pickup does reach (here the base's physics file) is still refused.
+        let reached: &str = "Component/Physics/Obj_Item_Base.engine__component__PhysicsParam.bgyml";
+        let mut bin_reached: Vec<Vec<Entry>> = packs();
+        let at: usize = bin_reached[0].iter().position(|e| e.name == reached).unwrap();
+        bin_reached[0][at].data = b"AIB ".to_vec();
+        let e: String = plan(&bin_reached, &spec(Style::Touch)).unwrap_err().to_string();
+        assert!(e.contains(reached) && e.contains("is not a parameter file"), "{e}");
     }
 
     #[test]
@@ -290,7 +302,7 @@ mod tests {
             assert_eq!(pl.identity, who, "{item}");
             assert_eq!(pouch, Some(format!("Work/Actor/{who}.engine__actor__ActorParam.gyml")), "{item}");
             assert_eq!(named, Some(format!("?ActorSystem/ActorName/{who}.engine__actor__ActorName.bgyml")), "{item}");
-            assert!(rf.root.join(pack_of(who)).is_file(), "{who}");
+            assert!(rf.has(&pack_of(who)).unwrap(), "{who}");
         }
         let mirror: Vec<Entry> = load(&mut rf, "Item_Shield_Mirror");
         let own: Byml = Byml::parse(&sarc::get(&mirror, &pouch_file("Weapon_Shield_Mirror")).unwrap().data).unwrap();

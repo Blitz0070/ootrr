@@ -16,9 +16,9 @@
         "locations": {
             "DMC Wall Freestanding PoH": "True",
             "DMC GS Crate": "is_child and can_child_attack and can_break_heated_crate",
-            "DMC Gossip Stone": "has_explosives",
+            "DMC Gossip Stone": "Bombs",
             "Gossip Stone Fairy": "
-                has_explosives and can_summon_gossip_fairy_without_suns and has_bottle"
+                Bombs and can_summon_gossip_fairy_without_suns and has_bottle"
         },
         "exits": {
             "DMC Upper Nearby": "True",
@@ -101,7 +101,7 @@
         "locations": {
             "DMC Volcano Freestanding PoH": "
                 is_adult and
-                (here(can_plant_bean) or (logic_crater_bean_poh_with_hovers and Hover_Boots))",
+                (here(can_plant_bean))",
             "Sheik in Crater": "is_adult"
         },
         "exits": {
@@ -114,15 +114,7 @@
         "hint": "DEATH_MOUNTAIN_CRATER",
         "locations": {
             "DMC GS Bean Patch": "can_plant_bugs and can_child_attack",
-            "Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",
-            "DMC Child Red Rupee 1": "is_child",
-            "DMC Child Red Rupee 2": "is_child",
-            "DMC Child Blue Rupee 1": "is_child",
-            "DMC Child Blue Rupee 2": "is_child",
-            "DMC Child Blue Rupee 3": "is_child",
-            "DMC Child Blue Rupee 4": "is_child",
-            "DMC Child Blue Rupee 5": "is_child",
-            "DMC Child Blue Rupee 6": "is_child"
+            "Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle"
         },
         "exits": {
             "DMC Central Nearby": "True",

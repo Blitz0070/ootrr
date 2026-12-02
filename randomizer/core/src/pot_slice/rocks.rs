@@ -24,8 +24,17 @@ pub struct Spot {
     pub rule: String,
 }
 
+/// Rows kept as identifiers but never shuffled: spots the game never lets the player take
+/// (KF Child Rock 11 cannot be lifted, tester run 2026-11-21).
+pub fn retired_of(t: &str) -> Res<Vec<String>> {
+    let j: Json = json::parse(t)?;
+    Ok(j.get("retire").and_then(|v| v.as_arr()).unwrap_or(&[]).iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+}
+
 pub fn locs() -> Res<Vec<Loc>> {
-    let c: Catalog = Catalog::parse(CATALOG_JSON)?;
+    let mut c: Catalog = Catalog::parse(CATALOG_JSON)?;
+    let gone: Vec<String> = retired_of(CATALOG_JSON)?;
+    c.locs.retain(|l| !gone.contains(&l.name));
     for l in &c.locs {
         if !Kind::of(&l.kind).is_some_and(Kind::wild) {
             return Err(E::Msg(format!("rock catalog: {} has the kind {}, which is not rock or grass", l.name, l.kind)));
@@ -59,9 +68,13 @@ fn text<'a>(j: &'a Json, k: &str, at: &str) -> Res<&'a str> {
 pub fn spots_of(t: &str) -> Res<Vec<Spot>> {
     let j: Json = json::parse(t)?;
     let rows: &[Json] = j.get("locations").and_then(|v| v.as_arr()).ok_or(E::Format("rock catalog: no locations"))?;
+    let gone: Vec<String> = retired_of(t)?;
     let mut out: Vec<Spot> = Vec::with_capacity(rows.len());
     for r in rows {
         let name: &str = text(r, "name", "a row")?;
+        if gone.iter().any(|g| g == name) {
+            continue;
+        }
         let k: Kind = Kind::of(text(r, "kind", name)?).filter(|k| k.wild()).ok_or_else(|| E::Msg(format!("rock catalog: {name} is not rock or grass")))?;
         out.push(Spot { name: name.to_string(), region: text(r, "region", name)?.to_string(), rule: rule_of(k, text(r, "age", name)?) });
     }
@@ -143,6 +156,23 @@ mod tests {
     use crate::slice::support::{plan, Plan};
     use crate::world::{LocId, Placement, World};
 
+    #[test]
+    fn a_retired_row_is_never_a_spot_or_a_logic_location() {
+        let gone: Vec<String> = retired_of(CATALOG_JSON).unwrap();
+        assert!(gone.iter().any(|n| n == "KF Child Rock 11"));
+        let all: Catalog = Catalog::parse(CATALOG_JSON).unwrap();
+        let d: Data = Data::load().unwrap();
+        for n in &gone {
+            assert!(all.by_name(n).is_some(), "{n} names no row");
+            assert!(!locs().unwrap().iter().any(|l| &l.name == n), "{n}");
+            assert!(!spots().unwrap().iter().any(|s| &s.name == n), "{n}");
+            assert!(!d.pots.has(n), "{n}");
+        }
+        assert!(d.pots.has("KF Child Rock 12"));
+        let bare: String = CATALOG_JSON.replacen("\"retire\": [\"KF Child Rock 11\"]", "\"retire\": []", 1);
+        assert!(spots_of(&bare).unwrap().iter().any(|s| s.name == "KF Child Rock 11"));
+    }
+
     fn with(pairs: &[(&str, &str)]) -> Settings {
         let mut s: Settings = Settings::default();
         for (k, v) in pairs {
@@ -186,9 +216,10 @@ mod tests {
         }
         let rock = |a: &str, g: &str| n.get(&("rock".to_string(), a.to_string(), g.to_string())).copied().unwrap_or(0);
         let grass = |a: &str, g: &str| n.get(&("grass".to_string(), a.to_string(), g.to_string())).copied().unwrap_or(0);
-        assert_eq!(ls.iter().filter(|l| l.kind == "rock").count(), 134);
+        // 134 rows, KF Child Rock 11 retired (it cannot be lifted).
+        assert_eq!(ls.iter().filter(|l| l.kind == "rock").count(), 133);
         assert_eq!(ls.iter().filter(|l| l.kind == "grass").count(), 92);
-        assert_eq!((rock("Kokiri Forest", "child"), rock("Kokiri Forest", "adult")), (15, 10));
+        assert_eq!((rock("Kokiri Forest", "child"), rock("Kokiri Forest", "adult")), (14, 10));
         assert_eq!((rock("Death Mountain Crater", "child"), rock("Death Mountain Crater", "adult")), (14, 17));
         assert_eq!((rock("Death Mountain Trail", "child"), rock("Death Mountain Trail", "adult")), (6, 5));
         assert_eq!((rock("Desert Colossus", "child"), rock("Desert Colossus", "adult")), (13, 13));
@@ -276,8 +307,12 @@ mod tests {
             assert!(ok("Gold Skulltula Token", loc), "{loc}");
             assert!(ok("Piece of Heart", loc), "{loc}");
             assert!(ok("Megaton Hammer", loc), "{loc}");
-            assert!(!ok("Progressive Strength Upgrade", loc), "{loc}");
+            // Goron's Bracelet saves under its armor actor now, so every strength tier has a kit.
+            assert!(ok("Progressive Strength Upgrade", loc), "{loc}");
+            // Small keys keep to their own dungeon by default.
             assert!(!ok("Small Key (Forest Temple)", loc), "{loc}");
+            // An item with no pickup pack and no kit (the masks) still cannot lie under a rock or in grass.
+            assert_eq!(crate::pot_slice::rules::at(&d, loc, "Bunny Hood"), Some(false), "{loc}");
         }
     }
 
@@ -340,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn a_real_edit_puts_the_pickup_on_the_actor_and_makes_its_row_permanent() {
+    fn a_real_edit_puts_the_pickup_on_the_gold_twin_and_makes_its_row_permanent() {
         use crate::byml::{Byml, Node};
         use crate::pot_slice::targets::{targets, Give};
         use crate::settings::seed::SeedFile;
@@ -363,25 +398,57 @@ mod tests {
         assert!(ts.iter().all(|t| t.kind.wild()));
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut edits: Vec<Edited> = Vec::new();
-        assert_eq!(crate::pot_slice::apply::apply(&mut rf, &d, &ts, &mut edits).unwrap(), 4);
+        let done: crate::pot_slice::apply::Applied = crate::pot_slice::apply::apply(&mut rf, &d, &ts, &mut edits).unwrap();
+        assert_eq!(done.n, 4);
+        // Free rocks and grass get a gold twin that holds the pickup, and keep their own content.
+        assert_eq!(done.plan.spots.len() + done.plan.legacy.len(), 4);
+        assert!(done.plan.spots.len() >= 3, "{:?}", done.plan.legacy);
         for (loc, _, actor) in want {
             let t: &Give = ts.iter().find(|t| t.name == loc).unwrap();
             let e: &Edited = edits.iter().find(|e| e.file == t.files[0]).unwrap();
             let y: Byml = Byml::parse(&e.bytes).unwrap();
-            let p: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, t.hash);
-            assert_eq!(p.len(), 1, "{loc}");
-            assert_eq!((p[0].drop.as_str(), p[0].table.as_str()), (actor, ""), "{loc}");
+            let spot: Option<&crate::pot_slice::twin::Spot> = done.plan.spots.iter().find(|s| s.hash == t.hash);
+            let holder: u64 = spot.map_or(t.hash, |s| s.twin);
+            match spot.map(|s| s.pick) {
+                // The item stands in the scene as a pickup, and the twin drops what the rock did.
+                Some(pick) => {
+                    let shown: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, pick);
+                    assert_eq!((shown.len(), shown[0].gyaml.as_str(), shown[0].presence), (1, actor, true), "{loc}");
+                }
+                None => {
+                    let p: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, holder);
+                    assert_eq!(p.len(), 1, "{loc}");
+                    assert_eq!((p[0].drop.as_str(), p[0].table.as_str()), (actor, ""), "{loc}");
+                }
+            }
+            if holder != t.hash {
+                let own: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, t.hash);
+                let was: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&rf.read_byml(&t.files[0]).unwrap(), t.hash);
+                assert_eq!((own[0].drop.as_str(), own[0].table.as_str(), own[0].presence), (was[0].drop.as_str(), was[0].table.as_str(), true), "{loc}");
+            }
         }
         let mut more: Vec<Out> = Vec::new();
-        let hs: Vec<u64> = crate::pot_slice::apply::hashes(&ts);
+        let hs: Vec<u64> = done.plan.legacy_rows();
         crate::pot_slice::rows::stage(&mut rf, &mut more, &hs).unwrap();
+        crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &done.plan.picks(), &done.plan.flags()).unwrap();
+        assert_eq!(more.len(), 1);
         let y: Byml = Byml::parse(&rf.zs.decompress(&more[0].z).unwrap()).unwrap();
         let rows: &[Node] = y.root.get("Data").and_then(|x| x.get(crate::pots::TABLE)).and_then(|x| x.as_arr()).unwrap();
-        for h in hs {
+        for h in hs.into_iter().chain(done.plan.picks()) {
             let r: &Node = rows.iter().find(|r| crate::placement::hash_of(r) == Some(h)).unwrap();
             assert!(crate::pots::permanent(crate::pots::saved(r)), "{h}");
             assert!(r.get("ExtraByte").is_none(), "{h}");
         }
+        let before: std::collections::HashMap<u64, i64> = crate::pot_slice::scan::resets(&rf.read_byml(crate::chest_slot::LIST).unwrap());
+        let after: std::collections::HashMap<u64, i64> = crate::pot_slice::scan::resets(&y);
+        let bools: &[Node] = y.root.get("Data").and_then(|x| x.get("Bool")).and_then(|x| x.as_arr()).unwrap();
+        for s in &done.plan.spots {
+            assert_eq!(after.get(&s.twin), None, "nothing saves that the twin of {} broke", s.loc);
+            assert_eq!(after.get(&s.hash), before.get(&s.hash), "the game's own holder keeps its refill");
+            assert_eq!(before.get(&s.hash), Some(&88));
+            assert!(bools.iter().any(|r| r.get("Hash") == Some(&Node::U32(crate::ap::saved::hash(&s.flag)))), "{}", s.flag);
+        }
+        assert!(rows.windows(2).all(|w| crate::placement::hash_of(&w[0]) < crate::placement::hash_of(&w[1])), "the key table stays sorted");
     }
 
     #[test]

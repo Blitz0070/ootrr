@@ -101,7 +101,10 @@ pub fn analyze(rf: &mut Romfs, snap: Snap) -> Res<Report> {
                 Some(r) => {
                     let w: Reach = walk::walk(&mut l, &r.stem, &r.entry)?;
                     let s: Signals = signals::of(&w);
-                    let h: bool = w.stems.iter().any(|x| l.has_110(x));
+                    let mut h: bool = false;
+                    for x in &w.stems {
+                        h |= l.has_110(x)?;
+                    }
                     (w, s, h)
                 }
                 None => (Reach::default(), Signals::default(), false),

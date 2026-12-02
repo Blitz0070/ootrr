@@ -89,8 +89,10 @@ impl Schema {
             .ok_or_else(|| Error::Msg(format!("settings must be a json object, not a {}", j.kind())))?;
         let mut v: Vals = self.defaults();
         let mut warn: Vec<String> = Vec::new();
+        let mut trade: Option<bool> = None;
         for (k, x) in m {
             match self.get(k) {
+                None if k == crate::open_world::trade_shuffle::OLD.1 => trade = Some(x == &Json::Bool(true)),
                 None if super::list::retired_id(k) => warn.push(format!("setting {k} was removed, its value is ignored")),
                 None => warn.push(format!("unknown setting {k} ignored")),
                 Some(s) => {
@@ -101,6 +103,7 @@ impl Schema {
             }
         }
         crate::door_gate::legacy(&mut v, m.iter().any(|(k, _)| k == crate::door_gate::SETTING));
+        crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut warn);
         self.normalize(&mut v);
         self.validate(&v)?;
         Ok((v, warn))

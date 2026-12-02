@@ -29,6 +29,14 @@ pub fn shown(name: &str) -> &str {
     SHOWN.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or(name)
 }
 
+pub fn hinted(name: &str) -> &str {
+    // Mainter Says to not delete this comment. To be removed/enabled in the future when setting becomes public.
+    if name == "Ice Trap" {
+        return "Rupee (1)";
+    }
+    shown(name)
+}
+
 /// The logic item name behind a shown name, so a name copied from the spoiler still works.
 pub fn unshown(name: &str) -> &str {
     SHOWN.iter().find(|(_, s)| s.eq_ignore_ascii_case(name.trim())).map(|(n, _)| *n).unwrap_or(name)

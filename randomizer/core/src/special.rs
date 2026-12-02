@@ -71,8 +71,9 @@ pub const SPOTS: [Spot; 3] = [
     },
 ];
 
-/// Summoned chests whose story flow starts the chest open event itself. They take no
-/// progressive wrapper, but chest size matches contents retargets their transition.
+/// Summoned chests whose story flow starts the chest open event itself. An upgrade or ammo there
+/// points the transition at its wrapper or guard, and chest size matches contents retargets it,
+/// so the chest keeps its story event.
 pub const MORE: [Spot; 5] = [
     Spot {
         hash: ICE_ARROWS,
@@ -299,7 +300,29 @@ pub fn target(family: Option<&str>, size: Size) -> String {
 
 /// `wraps` are special chests holding an upgrade, `sizes` chests whose model changed size.
 pub fn stage(rf: &mut Romfs, wraps: &[(u64, String)], sizes: &[(u64, Size)], touched: &[u64]) -> Res<(Vec<Out>, Vec<(String, String)>)> {
-    let mut by: BM<&str, Vec<(&Spot, String)>> = BM::new();
+    let (by, kids, gate) = plan(wraps, sizes, touched)?;
+    let mut outs: Vec<Out> = Vec::new();
+    for (path, ws) in &by {
+        let g: Option<u64> = if *path == SPOTS[0].flow { gate } else { None };
+        outs.push(rewrite(rf, path, |raw| edit_flow(raw, ws, g))?);
+    }
+    Ok((outs, kids))
+}
+
+/// The same edit on `raw`, a flow the build already changed (the location edits of
+/// crate::flow_locations): SageOfWater holds both the Iron Boots chest and King Zora's thaw gift,
+/// and rebuilding it from the game's file dropped the gift's shuffled item.
+pub fn edit_raw(path: &str, raw: &[u8], wraps: &[(u64, String)], sizes: &[(u64, Size)], touched: &[u64]) -> Res<Vec<u8>> {
+    let (by, _, gate) = plan(wraps, sizes, touched)?;
+    let ws = by.get(path).ok_or(Error::Format("special: the flow holds no special chest of this build"))?;
+    let g: Option<u64> = if path == SPOTS[0].flow { gate } else { None };
+    edit_flow(raw, ws, g)
+}
+
+type Plan = (BM<&'static str, Vec<(&'static Spot, String)>>, Vec<(String, String)>, Option<u64>);
+
+fn plan(wraps: &[(u64, String)], sizes: &[(u64, Size)], touched: &[u64]) -> Res<Plan> {
+    let mut by: BM<&'static str, Vec<(&'static Spot, String)>> = BM::new();
     let mut kids: Vec<(String, String)> = Vec::new();
     let mut hashes: Vec<u64> = wraps.iter().map(|w| w.0).chain(sizes.iter().map(|s| s.0)).collect();
     hashes.sort_unstable();
@@ -307,9 +330,6 @@ pub fn stage(rf: &mut Romfs, wraps: &[(u64, String)], sizes: &[(u64, Size)], tou
     for h in hashes {
         let s: &Spot = sized(h).ok_or(Error::Format("special: a wrapped chest is not a known special chest"))?;
         let fam: Option<&str> = wraps.iter().find(|w| w.0 == h).map(|w| w.1.as_str());
-        if fam.is_some() && of(h).is_none() {
-            return Err(Error::Format("special: only the special chests take a progressive wrapper"));
-        }
         let size: Size = sizes.iter().find(|x| x.0 == h).map(|x| x.1).unwrap_or_else(|| base_size(s));
         let to: String = target(fam, size);
         if to == s.base {
@@ -322,14 +342,9 @@ pub fn stage(rf: &mut Romfs, wraps: &[(u64, String)], sizes: &[(u64, Size)], tou
     if gate.is_some() {
         by.entry(SPOTS[0].flow).or_default();
     }
-    let mut outs: Vec<Out> = Vec::new();
-    for (path, ws) in &by {
-        let g: Option<u64> = if *path == SPOTS[0].flow { gate } else { None };
-        outs.push(rewrite(rf, path, |raw| edit_flow(raw, ws, g))?);
-    }
     kids.sort();
     kids.dedup();
-    Ok((outs, kids))
+    Ok((by, kids, gate))
 }
 
 #[cfg(test)]
@@ -493,6 +508,24 @@ mod tests {
         assert_eq!(ev(&b, to).kind.params().and_then(|c| c.get(PARAM)), Some(&Val::Str(SMALL_BASE.to_string())));
         assert_eq!(ev(&b, 82).kind.params().and_then(|c| c.get(PARAM)), Some(&Val::Str(BASE.to_string())));
         assert!(of(ICE_ARROWS).is_none() && sized(ICE_ARROWS).is_some());
+    }
+
+    #[test]
+    fn a_summoned_story_chest_takes_the_ammo_guard_and_the_upgrade_wrapper() {
+        let fam: String = crate::progressive::guard_family("Item_BombBundle_Small");
+        let (by, kids, _) = plan(&[(ICE_ARROWS, fam.clone())], &[], &[]).unwrap();
+        let ice: &Spot = sized(ICE_ARROWS).unwrap();
+        assert_eq!(by.get(ice.flow).map(|w| w.iter().map(|(s, to)| (s.hash, to.clone())).collect::<Vec<_>>()), Some(vec![(ICE_ARROWS, event_name(&fam, Size::Big))]));
+        assert_eq!(kids, vec![(ice.parent.to_string(), event_name(&fam, Size::Big))]);
+        for s in MORE {
+            let (by, kids, _) = plan(&[(s.hash, "Hookshot".to_string())], &[], &[]).unwrap();
+            let to: String = event_name("Hookshot", base_size(&s));
+            assert_eq!(by.get(s.flow).map(|w| w.iter().map(|(x, t)| (x.hash, t.clone())).collect::<Vec<_>>()), Some(vec![(s.hash, to.clone())]));
+            assert_eq!(kids, vec![(s.parent.to_string(), to)]);
+        }
+        let (by, _, gate) = plan(&[(DAMPE_HOOK, fam.clone())], &[], &[DAMPE_HOOK]).unwrap();
+        assert_eq!(gate, Some(DAMPE_HOOK));
+        assert_eq!(by.get(SPOTS[0].flow).map(|w| w[0].1.clone()), Some(event_name(&fam, Size::Big)));
     }
 
     #[test]

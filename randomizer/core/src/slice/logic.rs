@@ -311,20 +311,28 @@ mod tests {
         assert!(s.won() && o.won());
     }
 
+    // The Market Potion Shop shelves want a child with a bottle (the keeper sells after his bottle
+    // business); the meeting with Zelda is not asked for.
     #[test]
-    fn the_market_potion_shop_shelves_wait_for_the_meeting_with_zelda() {
+    fn the_market_potion_shop_shelves_want_a_child_with_a_bottle() {
         let d: Data = Data::load().unwrap();
         let w: World = world(&d).unwrap();
         let all: Search = explore(&w, &vanilla_place(&w, &d).unwrap(), &[]);
-        let cut: Search = explore(&w, &vanilla_without(&w, &d, &["Weird Egg"]), &[]);
-        let skip: World = world_with(&d, &[("skip_child_zelda", "true")]).unwrap();
-        let met: Search = explore(&skip, &vanilla_without(&skip, &d, &["Weird Egg"]), &[]);
-        for i in 1..=8 {
-            let n: String = format!("Market Potion Shop Item {i}");
-            assert!(seen(&all, &w, &n), "{n}");
-            assert!(!seen(&cut, &w, &n), "{n}");
-            assert!(seen(&met, &skip, &n), "{n}");
+        let unmet: Search = explore(&w, &vanilla_without(&w, &d, &["Weird Egg"]), &[]);
+        let bottles: Vec<&str> = ["Bottle", "Bottle with Milk", "Rutos Letter", "Bottle with Red Potion", "Bottle with Green Potion", "Bottle with Blue Potion", "Bottle with Fairy", "Bottle with Fish", "Bottle with Blue Fire", "Bottle with Bugs", "Bottle with Poe", "Bottle with Big Poe"]
+            .into_iter()
+            .filter(|b| w.item(b).is_some())
+            .collect();
+        let dry: Search = explore(&w, &vanilla_without(&w, &d, &bottles), &[]);
+        let shelves: Vec<&str> = w.locs.iter().map(|l| l.name.as_str()).filter(|n| crate::flow_extra::potion::shelf(n)).collect();
+        assert_eq!(shelves.len(), 8);
+        let shop: crate::world::RegionId = w.region("Market Potion Shop").unwrap();
+        for n in shelves {
+            assert!(seen(&all, &w, n), "{n}");
+            assert!(seen(&unmet, &w, n), "{n}");
+            assert!(!seen(&dry, &w, n), "{n}");
         }
+        assert!(dry.region_reached(shop, None), "the shop itself is reached without a bottle");
     }
 
     #[test]
@@ -379,14 +387,25 @@ mod tests {
         }
     }
 
+    // Under the shuffled layout the Water key chests are always shuffled (dungeon_items::
+    // chest_conflict refuses the rest), so its keys are handed out instead of sitting in them.
     #[test]
     fn the_real_keys_open_every_dungeon_location_under_both_layouts() {
         let d: Data = Data::load().unwrap();
         for lay in ["vanilla", "shuffled"] {
             let w: World = world_with(&d, &[("water_key_layout", lay)]).unwrap();
-            let p: Placement = vanilla_place(&w, &d).unwrap();
-            for (k, dg, _) in REAL_KEYS {
-                let s: Search = explore(&w, &p, &all_but(&w, k));
+            let v: Placement = vanilla_place(&w, &d).unwrap();
+            for (k, dg, n) in REAL_KEYS {
+                let mut p: Placement = v.clone();
+                let mut more: Vec<ItemId> = all_but(&w, k);
+                if lay == "shuffled" && dg == "Water Temple" {
+                    let key: ItemId = w.item(k).unwrap();
+                    for l in w.real.iter().filter(|l| v.get(**l) == Some(key)) {
+                        p.item[*l] = None;
+                    }
+                    more.extend(vec![key; n]);
+                }
+                let s: Search = explore(&w, &p, &more);
                 for l in w.real.iter().filter(|l| w.regions[w.locs[**l].region].dungeon.as_deref() == Some(dg)) {
                     assert!(s.loc_access(*l), "{lay} {}", w.locs[*l].name);
                 }
@@ -478,18 +497,20 @@ mod tests {
             let w: World = world_with(&d, &crate::slice::support::plan(&s).unwrap().logic()).unwrap();
             let placed: std::collections::BTreeMap<String, String> = g.seed_file.placements.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             for (k, _, n) in REAL_KEYS {
+                // Own dungeon keys leave the Water Temple one key short, for its unlocked door.
+                let n: usize = if mode == "dungeon" && crate::start_items::pool::SPARE_KEYS.iter().any(|(s, _, _)| *s == k) { n - 1 } else { n };
                 assert_eq!(final_count(&w, &d, &placed, k), n, "{mode} {remake} {k}");
             }
         }
     }
 
     #[test]
-    fn the_zora_river_wall_needs_a_blast_or_a_smash() {
+    fn the_zora_river_wall_needs_a_blast_or_a_smash_as_a_child() {
         let d: Data = Data::load().unwrap();
         let w: World = world(&d).unwrap();
         let s: Search = explore(&w, &vanilla_without(&w, &d, &["Bomb Bag"]), &[]);
-        let h: ItemId = w.item("Megaton Hammer").unwrap();
-        assert_eq!(exit_open(&s, &w, "ZR Front -> Zora River", Age::Adult), s.cnt[h] > 0);
+        // Adult climbs past the boulders.
+        assert!(exit_open(&s, &w, "ZR Front -> Zora River", Age::Adult));
         assert!(!exit_open(&s, &w, "ZR Front -> Zora River", Age::Child));
     }
 
