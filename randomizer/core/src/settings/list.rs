@@ -796,7 +796,7 @@ pub fn build() -> Schema {
             .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
     );
     s.push(
-        Setting::toggle(crate::ganon_door::NUM, crate::ganon_door::SETTING, "goal", "Ganon's Door Check", false)
+        Setting::toggle(crate::ganon_door::NUM, crate::ganon_door::SETTING, "goal", "Ganon's Door Check", true)
             .tip("Navi won't let you through the door to Ganondorf until you have everything needed to win, and tells you what you're still missing. Untested in game."),
     );
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));

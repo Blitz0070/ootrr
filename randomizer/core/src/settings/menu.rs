@@ -642,6 +642,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain("song_harp_colors"),
             Entry::Plain("shuffle_ocarinas"),
             Entry::Plain("shuffle_kokiri_sword"),
+            Entry::Plain(crate::master_sword::SETTING),
             Entry::Plain("shuffle_gerudo_card"),
             Entry::View(&SKULLTULAS),
             Entry::View(&FREESTANDING),
@@ -771,7 +772,6 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "master_sword", label: "Master Sword Shuffle", heading: IN_DEV, sections: &[sec("Master Sword", &[crate::master_sword::SETTING])] },
     Page { id: "ganon_door", label: "Ganon's Door Check", heading: IN_DEV, sections: &[sec("Ganon's Door", &[crate::ganon_door::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
