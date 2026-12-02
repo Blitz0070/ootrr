@@ -38,7 +38,7 @@ dependencies = [
 
 [[package]]
 name = "ootrr"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "ootrr-core",
  "ootrr-mem",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "ootrr-core"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "mimalloc",
  "ootrr-cosmetics",
@@ -57,7 +57,7 @@ dependencies = [
 
 [[package]]
 name = "ootrr-cosmetics"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "mimalloc",
  "ootrr-game",
@@ -66,32 +66,32 @@ dependencies = [
 
 [[package]]
 name = "ootrr-game"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "ruzstd",
 ]
 
 [[package]]
 name = "ootrr-logic"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "ootrr-game",
 ]
 
 [[package]]
 name = "ootrr-mem"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "ootrr-core",
 ]
 
 [[package]]
 name = "ootrr-os"
-version = "0.8.2"
+version = "0.9.0"
 
 [[package]]
 name = "ootrr-web"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "ootrr-core",
  "ootrr-game",
