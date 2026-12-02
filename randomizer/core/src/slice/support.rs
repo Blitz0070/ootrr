@@ -73,6 +73,7 @@ pub struct Plan {
     pub skulls: crate::slice::skulls::Mode,
     pub remake: bool,
     pub chus: bool,
+    pub bowl: crate::bombchu_open::Bowl,
     pub qol: crate::qol::Opts,
     pub treasure: bool,
     pub day_skulls: bool,
@@ -217,6 +218,9 @@ impl Plan {
         if self.chus {
             out.push((crate::slice::bombchus::LOGIC_KEY, "true"));
         }
+        if self.bowl != crate::bombchu_open::Bowl::Vanilla {
+            out.push((crate::bombchu_open::SETTING, self.bowl.id()));
+        }
         if self.gates.kakariko {
             out.push(KAKARIKO);
         }
@@ -328,6 +332,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let skulls: crate::slice::skulls::Mode = crate::slice::skulls::mode(s, &mut bad);
     let remake: bool = chests != Mode::Off;
     let chus: bool = crate::slice::bombchus::mode(s, &mut bad);
+    let bowl: crate::bombchu_open::Bowl = crate::bombchu_open::read(s, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
     let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
@@ -478,6 +483,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(door.notes());
     notes.push(crate::bombchu_open::NOTE.to_string());
+    notes.push(bowl.note().to_string());
+    notes.push(crate::chu_drops::NOTE.to_string());
     notes.push(crate::water_gate::NOTE.to_string());
     notes.push(crate::lake_tree_wall::NOTE.to_string());
     notes.push(crate::zr_front_wall::NOTE.to_string());
@@ -498,7 +505,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
 }
 
 #[cfg(test)]
@@ -513,7 +520,8 @@ mod tests {
         assert_eq!(p.keys.map, Keep::Dungeon);
         assert!(p.intro);
         assert!(p.story && p.endings);
-        assert_eq!(p.notes.len(), 30);
+        assert_eq!(p.notes.len(), 32);
+        assert!(p.notes.iter().any(|n| n == crate::chu_drops::NOTE), "Bombchu drops are always on");
         assert!(p.notes.iter().any(|n| n == crate::lake_tree_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::zr_front_wall::NOTE));
         assert!(p.notes.iter().any(|n| n == crate::qol::gear_cycle::NOTE), "the gear cycle is always on");

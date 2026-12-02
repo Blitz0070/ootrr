@@ -19,7 +19,7 @@ pub mod ground;
 pub mod horde;
 pub mod fairy;
 pub mod flows;
-pub mod elink;
+pub use ootrr_game::elink;
 pub mod fuses;
 pub mod fx;
 pub mod lottery;

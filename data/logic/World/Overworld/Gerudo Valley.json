@@ -50,7 +50,7 @@
         "hint": "GERUDO_VALLEY",
         "exits": {
             "GV Lower Stream": "True",
-            "GV Octorok Grotto": "can_use(Silver_Gauntlets)",
+            "GV Octorok Grotto": "can_use(Silver_Gauntlets) and can_use(Iron_Boots)",
             "GV Crate Ledge": "can_use(Longshot)"
         }
     },

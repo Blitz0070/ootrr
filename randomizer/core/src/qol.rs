@@ -184,7 +184,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    let owls: bool = flag(owl::SETTING);
+    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
+    let owls: bool = false;
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);

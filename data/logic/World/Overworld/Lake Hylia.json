@@ -74,7 +74,7 @@
                 (Progressive_Scale, 2) or
                 (logic_lab_diving and is_adult and Iron_Boots and Hookshot)",
             "LH GS Lab Crate": "
-                Iron_Boots and can_use(Hookshot) and
+                Iron_Boots and can_use(Zora_Tunic) and can_use(Hookshot) and
                 (deadly_bonks != 'ohko' or Fairy or (can_use(Nayrus_Love) and not shuffle_interior_entrances))"
         },
         "exits": {

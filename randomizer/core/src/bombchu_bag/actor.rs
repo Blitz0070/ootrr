@@ -136,9 +136,13 @@ pub fn row(t: &mut Byml, i: usize, look: (&[f64; 3], &[f64; 3])) -> Res<()> {
             let hi: [f64; 3] = vec3(g.get("ModelAabbMax")).ok_or_else(|| bad(format!("the {BAG} row has no model box")))?;
             r.set("ModelAabbMin", put3([0, 1, 2].map(|k| lo[k].min(look.0[k]))));
             r.set("ModelAabbMax", put3([0, 1, 2].map(|k| hi[k].max(look.1[k]))));
-            let render: i64 = int(&g, RENDER_HEAP) + int(&r, RENDER_HEAP);
+            // Twice the two models' own render heaps: their plain sum still ran out in the game
+            // (the same failed allocation while the shapes' draw data was built).
+            let render: i64 = 2 * (int(&g, RENDER_HEAP) + int(&r, RENDER_HEAP));
             r.set(RENDER_HEAP, same_int(g.get(RENDER_HEAP), render));
-            let heap: i64 = (int(&g, HEAP).max(int(&r, HEAP)) + rows::HEAP_MARGIN as i64 + 7) / 8 * 8;
+            // The merged model builds the bag's materials and the Bombchu's: the heap of either
+            // actor alone runs out while the shapes are set up (a crash when the bag's scene loads).
+            let heap: i64 = (int(&g, HEAP) + int(&r, HEAP) + rows::HEAP_MARGIN as i64 + 7) / 8 * 8;
             r.set(HEAP, same_int(r.get(HEAP), heap));
             r.remove(VARIATION);
         }

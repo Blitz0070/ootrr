@@ -29,7 +29,7 @@
             "GC Medigoron Pot": "can_blast_or_smash or Progressive_Strength_Upgrade",
             "GC Boulder Maze Crate": "can_blast_or_smash and can_break_crate",
             "GC GS Boulder Maze": "is_child and Bombs",
-            "GC GS Center Platform": "is_adult",
+            "GC GS Center Platform": "can_use(Hookshot) and can_get_night_gs",
             "GC Maze Gossip Stone": "can_blast_or_smash",
             "GC Medigoron Gossip Stone": "can_blast_or_smash or Progressive_Strength_Upgrade",
             "Gossip Stone Fairy": "

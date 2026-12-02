@@ -121,7 +121,7 @@ mod tests {
             ("shuffle_chests", "all"),
             ("shuffle_rewards", "supported"),
             ("shuffle_smallkeys", "keysanity"),
-            ("shuffle_skulltulas", "matched"),
+            ("shuffle_skulltulas", "all"),
         ];
         let (moved, failed): (usize, usize) = run(&pairs, n, &format!("combo{from}"));
         eprintln!("seeds {n} failed {failed} moved {moved}");

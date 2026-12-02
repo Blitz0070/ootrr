@@ -1269,7 +1269,7 @@ mod tests {
             ("open_forest", "open"),
             ("shuffle_rewards", "supported"),
             ("shuffle_songs", "anywhere"),
-            ("shuffle_skulltulas", "matched"),
+            ("shuffle_skulltulas", "all"),
         ]);
         for k in ["shuffle_boss_hearts", "gossip_hints", "faster_chests"] {
             s.set(k, Value::Bool(true)).unwrap();
@@ -1302,7 +1302,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let o: GenOpts = GenOpts { limit: Some(Duration::ZERO), ..GenOpts::default() };
         let e: String = generate_data(&d, &xcykrix(), "slow", &o).err().unwrap().to_string();
-        assert!(e.contains("time limit of 0 seconds") && e.contains("set Gold Skulltulas to Confident matches"), "{e}");
+        assert!(e.contains("time limit of 0 seconds") && e.contains("set Gold Skulltulas to Only Dungeons"), "{e}");
         let l: Arc<Live> = Arc::new(Live::default());
         l.cancel();
         let c: GenOpts = GenOpts { live: Some(Arc::clone(&l)), ..GenOpts::default() };

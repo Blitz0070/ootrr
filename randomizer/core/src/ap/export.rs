@@ -652,7 +652,7 @@ mod tests {
     fn every_kind_of_spot_takes_other_players_items() {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = preset("full_shuffle");
-        for (k, v) in [("shuffle_skulltulas", "matched"), ("shuffle_shops", "deals_4"), ("shuffle_rocks", "all"), ("shuffle_grass", "all")] {
+        for (k, v) in [("shuffle_skulltulas", "all"), ("shuffle_shops", "deals_4"), ("shuffle_rocks", "all"), ("shuffle_grass", "all")] {
             s.set(k, crate::settings::model::Value::s(v)).unwrap();
         }
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();

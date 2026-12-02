@@ -103,7 +103,7 @@ pub fn hashes(d: &Data, name: &str) -> Vec<u64> {
 }
 
 pub fn verdict(m: Mode, name: &str) -> Option<Option<String>> {
-    if m != Mode::Matched {
+    if !m.on() {
         return None;
     }
     shared()?.spot(name)?;
@@ -141,7 +141,7 @@ mod tests {
         assert_eq!(t.spots.iter().filter(|s| s.grade == Grade::Release).count(), 32);
         assert_eq!(t.spots.iter().filter(|s| s.grade == Grade::Lean).count(), 11);
         assert_eq!(t.spots.iter().filter(|s| s.grade == Grade::Tour).count(), 5);
-        assert_eq!(t.rules.len(), 8);
+        assert_eq!(t.rules.len(), 4);
         let one: &str = "{\"format\":1,\"spots\":[{\"hash\":\"1\",\"name\":\"A\",\"grade\":\"release\"},{\"hash\":\"1\",\"name\":\"B\",\"grade\":\"lean\"}],\"rules\":[]}";
         assert!(parse_names(one).is_err());
         assert!(parse_names("{\"format\":1,\"spots\":[{\"hash\":\"x\",\"name\":\"A\",\"grade\":\"release\"}],\"rules\":[]}").is_err());
@@ -182,19 +182,19 @@ mod tests {
     }
 
     #[test]
-    fn only_matched_mode_reads_the_grades() {
-        assert_eq!(verdict(Mode::Pinned, "LH GS Tree"), None);
+    fn only_shuffled_modes_read_the_grades() {
         assert_eq!(verdict(Mode::Off, "LH GS Tree"), None);
-        assert_eq!(verdict(Mode::Matched, "LH GS Tree"), Some(None));
-        assert_eq!(verdict(Mode::Matched, "Colossus GS Tree"), Some(None));
-        assert_eq!(verdict(Mode::Matched, "KF GS Bean Patch"), None);
+        assert_eq!(verdict(Mode::Off, "LH GS Tree"), None);
+        assert_eq!(verdict(Mode::All, "LH GS Tree"), Some(None));
+        assert_eq!(verdict(Mode::Dungeons, "Colossus GS Tree"), Some(None));
+        assert_eq!(verdict(Mode::All, "KF GS Bean Patch"), None);
     }
 
     #[test]
-    fn matched_seeds_keep_the_house_of_skulltula_rewards_in_logic() {
+    fn shuffled_seeds_keep_the_house_of_skulltula_rewards_in_logic() {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = Settings::default();
-        s.set("shuffle_skulltulas", Value::s("matched")).unwrap();
+        s.set("shuffle_skulltulas", Value::s("all")).unwrap();
         s.set("shuffle_rewards", Value::s("supported")).unwrap();
         s.set("shuffle_pots", Value::s("all")).unwrap();
         s.set("shuffle_crates", Value::s("all")).unwrap();

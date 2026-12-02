@@ -25,7 +25,8 @@
     # without editing all logic files.
     # "Bow": "'Bow'",
     # "Slingshot": "'Slingshot'",
-    "Bombs": "Bomb_Bag",
+    # Bombchus in logic (free_bombchu_drops): the Bombchu Bag counts wherever Bombs do.
+    "Bombs": "Bomb_Bag or (free_bombchu_drops and has_bombchus)",
     "Deku_Shield": "'Deku Shield' or Buy_Deku_Shield or Deku_Shield_Drop",
     "Hylian_Shield": "'Hylian Shield' or Buy_Hylian_Shield",
     "Nuts": "Buy_Deku_Nut_5 or Buy_Deku_Nut_10 or Deku_Nut_Drop",
@@ -40,6 +41,9 @@
     "has_bombchus": "found_bombchus and (free_bombchu_drops or can_refill_bombchus)",
     "found_bombchus": "Bombchu_Bag",
     "has_both_explosives": "Bombs and has_bombchus",
+    # Setting Bombchu Bowling: vanilla opens with the Goron Ruby quest (King Dodongo), the other
+    # choices with the first Bomb Bag or the Bombchu Bag.
+    "bombchu_bowling_open": "(bombchu_bowling == 'vanilla' and 'Defeat King Dodongo') or (bombchu_bowling == 'bomb_bag' and Bomb_Bag) or (bombchu_bowling == 'bombchu_bag' and Bombchu_Bag)",
     "is_child": "age == 'child'",
     "is_adult": "age == 'adult'",
     "is_starting_age": "age == starting_age",

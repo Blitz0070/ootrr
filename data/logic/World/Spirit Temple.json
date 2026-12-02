@@ -81,7 +81,7 @@
             "Spirit Temple Adult Boulder Silver Rupee Front Right": "True",
             "Spirit Temple Adult Boulder Silver Rupee Back Right": "True",
             "Spirit Temple Adult Boulder Silver Rupee Back Left": "can_play(Song_of_Time)",
-            "Spirit Temple GS Boulder Room": "True"
+            "Spirit Temple GS Boulder Room": "can_play(Song_of_Time)"
         }
     },
     # In the following two regions, child and adult reachability actually means age-unknown, but with

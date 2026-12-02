@@ -92,7 +92,7 @@
         "hint": "OUTSIDE_GANONS_CASTLE",
         "provides_time": "DAMPE",
         "locations": {
-            "OGC GS": "True"
+            "OGC GS": "can_use(Hookshot)"
         },
         "exits": {
             "Castle Grounds": "True",

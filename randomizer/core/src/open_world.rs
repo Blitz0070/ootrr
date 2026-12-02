@@ -635,34 +635,46 @@ mod tests {
     }
 
     #[test]
-    fn the_bowling_prizes_need_no_cavern_and_no_bomb_bag() {
+    fn the_bowling_alley_follows_the_bombchu_bowling_setting() {
+        use crate::bombchu_open::SETTING as BOWL;
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[]).logic()).unwrap();
-        let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
-        let bag: crate::logic_items::ItemId = w.item("Bomb Bag").unwrap();
-        let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
-        for l in w.real.clone() {
-            if p.get(l) == Some(bag) {
-                p.put(l, junk);
+        let prizes: [&str; 2] = ["Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize"];
+        // Every Bomb Bag and the Bombchu Bag are junk, so a bag counts only when handed over below.
+        let with = |bowl: &str, give: &[&str]| -> bool {
+            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(BOWL, Value::s(bowl))]).logic()).unwrap();
+            let mut p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            let bags: [crate::logic_items::ItemId; 2] = [w.item("Bomb Bag").unwrap(), w.item(crate::bombchu_bag::ITEM).unwrap()];
+            let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
+            for l in w.real.clone() {
+                if p.get(l).is_some_and(|i| bags.contains(&i)) {
+                    p.put(l, junk);
+                }
             }
+            let items: Vec<crate::logic_items::ItemId> = give.iter().map(|x| w.item(x).unwrap()).collect();
+            let s: crate::search::Search = crate::search::explore(&w, &p, &items);
+            let open: Vec<bool> = prizes.iter().map(|l| s.loc_access(w.loc(l).unwrap())).collect();
+            assert!(open.iter().all(|x| *x == open[0]), "{bowl} {give:?}");
+            open[0]
+        };
+        const KD: &str = "Defeat King Dodongo";
+        assert!(!with("vanilla", &[]), "vanilla waits for Dodongo's Cavern");
+        assert!(with("vanilla", &[KD]));
+        assert!(!with("bomb_bag", &[KD]), "a Bomb Bag alley ignores the cavern");
+        assert!(with("bomb_bag", &["Bomb Bag"]));
+        assert!(!with("bombchu_bag", &[KD, "Bomb Bag"]));
+        assert!(with("bombchu_bag", &[crate::bombchu_bag::ITEM]));
+        for bowl in ["vanilla", "bomb_bag", "bombchu_bag"] {
+            for l in prizes {
+                assert!(reach(&[(BOWL, Value::s(bowl))], &|_| false, At::Loc(l)), "{bowl} {l}");
+            }
+            let w: crate::world::World = crate::slice::logic::world_with(&d, &plan_of(&[(BOWL, Value::s(bowl))]).logic()).unwrap();
+            let p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+            assert!(crate::search::explore(&w, &p, &[]).won(), "{bowl}");
         }
-        let won: crate::logic_items::ItemId = w.item("Defeat King Dodongo").unwrap();
-        let bare: crate::search::Search = crate::search::explore(&w, &p, &[]);
-        let done: crate::search::Search = crate::search::explore(&w, &p, &[won]);
-        for l in ["Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize"] {
-            assert!(reach(&[], &|_| false, At::Loc(l)), "{l}");
-            assert!(done.loc_access(w.loc(l).unwrap()), "{l}");
-            assert!(bare.loc_access(w.loc(l).unwrap()), "{l}");
-        }
-        assert!(reach(&[], &|_| false, At::Loc("Market Bombchu Bowling Bomb")));
-        assert!(!done.loc_access(w.loc("Market Bombchu Bowling Bomb").unwrap()));
-        assert!(reach(&[], &|_| false, At::Loc("Market Bombchu Bowling Bombchus")));
-        let p: crate::world::Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
-        assert!(crate::search::explore(&w, &p, &[]).won());
         let src: &str = crate::slice::world_files::overworld_text();
         for l in ["First Prize", "Second Prize", "Bombchus", "Bomb"] {
             let line: &str = src.lines().find(|x| x.contains(&format!("\"Market Bombchu Bowling {l}\":"))).unwrap();
-            assert!(!line.contains("'Defeat King Dodongo'"), "{l}");
+            assert!(!line.contains("'Defeat King Dodongo'"), "{l}: the door holds the gate");
             assert_eq!(line.contains("Bombs"), l == "Bomb", "{l}");
         }
     }
@@ -757,7 +769,7 @@ mod tests {
             &[(ZORA, Value::s("open")), (JABU, Value::Bool(true))],
             &[(JABU, Value::Bool(true)), (TIME, Value::Bool(true)), (BEDS, Value::Bool(true))],
             &[(ZORA, Value::s("open")), (JABU, Value::Bool(true)), (DOOR, Value::Bool(true)), (TIME, Value::Bool(true)), ("open_forest", Value::s("open")), ("open_kakariko", Value::s("open"))],
-            &[(DOOR, Value::Bool(true)), (TIME, Value::Bool(true)), ("shuffle_skulltulas", Value::s("matched")), ("shuffle_dungeon_rewards", Value::s("anywhere"))],
+            &[(DOOR, Value::Bool(true)), (TIME, Value::Bool(true)), ("shuffle_skulltulas", Value::s("all")), ("shuffle_dungeon_rewards", Value::s("anywhere"))],
         ];
         for (n, c) in combos.iter().enumerate() {
             let mut s: Settings = Settings::default();

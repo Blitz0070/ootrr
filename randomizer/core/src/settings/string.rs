@@ -196,6 +196,8 @@ impl Schema {
         let mut last: Option<u64> = None;
         let mut chosen: bool = false;
         let mut trade: Option<bool> = None;
+        let mut skulls: Option<u64> = None;
+        let mut skulls_set: bool = false;
         while !r.done() {
             let num: u64 = r.varint()?;
             let len: u64 = r.varint()?;
@@ -209,12 +211,14 @@ impl Schema {
             last = Some(num);
             match self.by_num(num as u16) {
                 None if num as u16 == crate::open_world::trade_shuffle::OLD.0 => trade = Some(p == [1]),
+                None if num as u16 == crate::slice::skulls::OLD.0 => skulls = Some(Rd::new(p).varint()?),
                 None => match super::list::retired_num(num as u16) {
                     Some(id) => w.push(format!("setting number {num} ({id}) was removed, its value is ignored")),
                     None => w.push(format!("unknown setting number {num} ignored")),
                 },
                 Some(s) => {
                     chosen |= s.id == crate::door_gate::SETTING;
+                    skulls_set |= s.id == crate::slice::skulls::SETTING;
                     if let Some(x) = self.dec(s, p, &mut w)? {
                         v.insert(s.id.clone(), x);
                     }
@@ -223,6 +227,7 @@ impl Schema {
         }
         crate::door_gate::legacy(&mut v, chosen);
         crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut w);
+        crate::slice::skulls::merge_old(&mut v, skulls, skulls_set);
         self.normalize(&mut v);
         self.validate(&v)?;
         Ok((v, w))

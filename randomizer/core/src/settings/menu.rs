@@ -368,7 +368,7 @@ const LOGIC: PortSection = port(
                     Entry::View(&PLANT_BEANS),
                     Entry::View(&EPONA),
                     Entry::Plain("night_skulls_suns_song"),
-                    Entry::Hidden("bombchus_in_logic"),
+                    Entry::Plain("bombchus_in_logic"),
                     Entry::Plain("nocturne_trigger"),
                     Entry::Plain("prelude_trigger"),
                 ],
@@ -442,6 +442,7 @@ const AREA_ACCESS: PortSection = port(
                         "Closed - Play Zelda's Lullaby once to open Zora's Domain.\n\nOpen - Always open.",
                     ),
                     Entry::View(&JABU),
+                    Entry::Plain(crate::bombchu_open::SETTING),
                     gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys."),
                     Entry::View(&CARPENTERS),
                     Entry::View(&GV_BRIDGE),
@@ -495,9 +496,9 @@ const FREESTANDING: View = View {
 const SKULLTULAS: View = View {
     id: "shuffle_skulltulas",
     label: "Gold Skulltulas",
-    tip: "Off - Gold Skulltulas drop their tokens.\n\nDungeons - Gold Skulltulas in dungeons drop random items.\n\nOverworld - Gold Skulltulas outside dungeons drop random items.\n\nEverywhere - Every Gold Skulltula drops a random item.",
+    tip: "Off - Gold Skulltulas drop their tokens.\n\nEverywhere - Every Gold Skulltula drops a random item.\n\nOnly Dungeons - Gold Skulltulas in dungeons drop random items, the rest drop their tokens.",
     kind: Kind::Pick,
-    opts: &[yes("Off", "off"), missing("Dungeons"), missing("Overworld"), yes("Everywhere", "matched")],
+    opts: &[yes("Off", "off"), yes("Everywhere", crate::slice::skulls::ALL), yes("Only Dungeons", crate::slice::skulls::DUNGEONS)],
 };
 
 const COWS: View = View {
@@ -644,7 +645,6 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_kokiri_sword"),
             Entry::Plain("shuffle_gerudo_card"),
             Entry::View(&SKULLTULAS),
-            Entry::View(&FREESTANDING),
             Entry::Plain(crate::frost::SETTING),
             Entry::Plain(crate::frost::COUNT),
         ],
@@ -687,6 +687,7 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[port(
         Entry::Plain("shuffle_rocks"),
         Entry::Plain("shuffle_grass"),
         Entry::Plain("shuffle_beehives"),
+        Entry::View(&FREESTANDING),
     ],
 )];
 
@@ -745,7 +746,6 @@ pub const MENU: &[Page] = &[
             sec("Cutscenes", &["skip_intro", "skip_cutscenes", "skip_story_scenes", "faster_chests", "skip_first_pickup_text", "skip_area_intros"]),
             sec("Side quests", &["skip_mask_quest", "anju_one_cucco", "skulls_by_day", "free_scarecrow"]),
             sec("Dungeons", &["deku_bridge_safe", "skip_tower_escape"]),
-            sec("Travel", &["owl_warps"]),
             sec("Puzzles", &["faster_blocks"]),
         ],
     },
@@ -952,7 +952,7 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives"]);
+        assert_eq!(ids, vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_freestanding_items"]);
     }
 
     #[test]

@@ -85,6 +85,11 @@ const AMMO: &[(&str, &[&str])] = &[
     ("Item_BombchuBundle_Large", CHU_BAG),
 ];
 
+/// Every ammo actor the pouch holds only with one of `bags`.
+pub fn ammo_of(bags: &[&str]) -> Vec<&'static str> {
+    AMMO.iter().filter(|a| a.1 == bags).map(|a| a.0).collect()
+}
+
 /// The bags that let the pouch hold `actor`, if it is ammo that needs one.
 pub fn bags_of(actor: &str) -> Option<&'static [&'static str]> {
     AMMO.iter().find(|a| a.0 == actor).map(|a| a.1)

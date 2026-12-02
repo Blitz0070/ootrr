@@ -5,6 +5,7 @@ pub mod catalog;
 pub mod catalog_json;
 pub mod chest_slot;
 pub mod dungeon_text;
+pub mod elink;
 pub mod entrance_swap;
 pub mod entrances;
 pub mod error;

@@ -4,7 +4,7 @@ use crate::error::{Error, Res};
 use crate::fres::bin::{align, name, put, put16, put32, put64, put_f32, u16_at, u32_at, u64_at};
 use crate::fres::dict::{build, Node};
 use crate::fres::half;
-use crate::fres::model::{self, Model, Shape, Vtx, BOX, FMAT, FSHP, FVTX, GPU_AT, GPU_SIZE, MAT_INDEX, SPHERE};
+use crate::fres::model::{self, Model, Shape, Vtx, ASSIGN, BOX, FMAT, FSHP, FVTX, GPU_AT, GPU_SIZE, MAT_INDEX, SPHERE};
 use crate::fres::rlt::{self, Section};
 use crate::fres::space::{dir, invert, mul, pack10, point, snorm10, Mat};
 
@@ -248,6 +248,10 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
         put16(&mut o.b, at(chu.fmat + FMAT * k + MAT_INDEX), (bag.nm + k) as u16)?;
     }
     let mut remap: BM<u64, u64> = BM::new();
+    // Each file lists its own shader setup. The two name the same shader but hold different
+    // option tables, and a material's option values are read against its own table: the merged
+    // model lists both, and each material keeps its own.
+    let fa: usize = array(&mut o, (bag.assigns, bag.na), (at(chu.assigns), chu.na), ASSIGN, &mut remap);
     let fv: usize = array(&mut o, (bag.fvtx, bag.nv), (at(chu.fvtx), chu.nv), FVTX, &mut remap);
     let fs: usize = array(&mut o, (bag.fshp, bag.ns), (at(chu.fshp), chu.ns), FSHP, &mut remap);
     let fm: usize = array(&mut o, (bag.fmat, bag.nm), (at(chu.fmat), chu.nm), FMAT, &mut remap);
@@ -268,10 +272,10 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
     let sd: usize = dict(&mut o, &sk, empty)?;
     let md: usize = dict(&mut o, &mk, empty)?;
     let f: usize = bag.fmdl;
-    for (k, v) in [(0x20, fv), (0x28, fs), (0x30, sd), (0x38, fm), (0x40, md)] {
+    for (k, v) in [(0x20, fv), (0x28, fs), (0x30, sd), (0x38, fm), (0x40, md), (model::ASSIGNS, fa)] {
         put64(&mut o.b, f + k, v as u64)?;
     }
-    for (k, v) in [(0x68, nv), (0x6a, ns), (0x6c, nm)] {
+    for (k, v) in [(0x68, nv), (0x6a, ns), (0x6c, nm), (model::ASSIGN_COUNT, bag.na + chu.na)] {
         put16(&mut o.b, f + k, v as u16)?;
     }
     let cpu_end: usize = o.b.len();
@@ -355,6 +359,31 @@ pub fn merge(bag_b: &[u8], chu_b: &[u8], place: Place, bone: &str) -> Res<Merged
     Ok(Merged { bytes: o.b, min, max, shapes })
 }
 
+/// The game sets up only the shader setups in the model's own list, and a material whose shader
+/// block points at any other one crashes the game when the model is created. The merged model
+/// keeps the bag's list, so the chu materials must be able to use the bag's one setup: the same
+/// shader, with the same counts of attributes, samplers and parameters.
+/// Hides the named shapes of a finished model: every vertex of theirs moves to one point, so
+/// their triangles have no area. The model keeps its shapes, materials and buffers as they are.
+pub fn collapse(b: &mut [u8], names: &[&str]) -> Res<()> {
+    let m: Model = model::read(b)?;
+    for n in names {
+        let s: &Shape = m.shapes.iter().find(|s| s.name == *n).ok_or_else(|| bad(&format!("the model has no shape {n}")))?;
+        let v: &Vtx = m.vtx.get(usize::from(s.vbi)).ok_or_else(|| bad(&format!("shape {n} names a missing vertex buffer")))?;
+        if m.shapes.iter().filter(|o| o.vbi == s.vbi).count() != 1 {
+            return Err(bad(&format!("shape {n} shares its vertices with another shape")));
+        }
+        let p: model::Attr = Model::attr(v, "_p0").filter(|p| p.format == 0x1505).ok_or_else(|| bad(&format!("shape {n} has no half-float position")))?;
+        for i in 0..v.count {
+            let q: usize = m.gpu + v.offset + v.stride * i + p.offset;
+            for k in 0..3 {
+                put16(b, q + 2 * k, 0)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn model_dict(b: &[u8], m: &Model) -> Res<usize> {
     let p: u64 = u64_at(b, m.fmdl + 0x30)?;
     usize::try_from(p).map_err(|_| bad("the shape dictionary is out of range"))
@@ -376,8 +405,22 @@ pub fn check(b: &[u8]) -> Res<()> {
         }
     }
     let m: Model = model::read(b)?;
+    for i in 0..m.nm {
+        let own: usize = u16_at(b, m.fmat + FMAT * i + MAT_INDEX)? as usize;
+        if own != i {
+            return Err(bad(&format!("material {i} says it is material {own}")));
+        }
+        let info: usize = u64_at(b, m.fmat + FMAT * i + 0x10)? as usize;
+        let a: usize = u64_at(b, info)? as usize;
+        if a < m.assigns || a >= m.assigns + ASSIGN * m.na || (a - m.assigns) % ASSIGN != 0 {
+            return Err(bad(&format!("material {i} uses a shader setup at {a:#x}, outside the model's list of {} at {:#x}", m.na, m.assigns)));
+        }
+    }
     for s in &m.shapes {
         let v: &Vtx = m.vtx.get(s.vbi as usize).ok_or_else(|| bad("a shape names a missing buffer"))?;
+        if s.mat as usize >= m.nm {
+            return Err(bad(&format!("shape {} names a missing material", s.name)));
+        }
         if v.at != s.vtx {
             return Err(bad(&format!("shape {} points to another buffer than its index", s.name)));
         }

@@ -12,7 +12,13 @@ pub const MESH: usize = 0x38;
 pub const BONE: usize = 0x58;
 pub const BOX: usize = 24;
 pub const SPHERE: usize = 16;
-pub const MAT_INDEX: usize = 0x338;
+/// A material's own place in the model's list (a u16). The game sizes and fills its per-material
+/// draw data by it, so two materials with one index run the actor's heap out.
+pub const MAT_INDEX: usize = 0xa0;
+/// A model's shader setups: the list every material's shader block points into.
+pub const ASSIGNS: usize = 0x48;
+pub const ASSIGN_COUNT: usize = 0x6e;
+pub const ASSIGN: usize = 0x58;
 
 #[derive(Clone, Debug)]
 pub struct Bone {
@@ -71,6 +77,8 @@ pub struct Model {
     pub nv: usize,
     pub ns: usize,
     pub nm: usize,
+    pub assigns: usize,
+    pub na: usize,
     pub bones: Vec<Bone>,
     pub rigid: Vec<usize>,
     pub shapes: Vec<Shape>,
@@ -169,7 +177,9 @@ pub fn read(b: &[u8]) -> Res<Model> {
     for i in 0..nm {
         magic(b, fmat + FMAT * i, b"FMAT", "fres: a material has no FMAT magic")?;
     }
-    Ok(Model { fmdl, fvtx, fshp, fmat, nv, ns, nm, bones, rigid, shapes, vtx: vtxs, gpu: ptr_at(b, GPU_AT)?, gpu_size: u32_at(b, GPU_SIZE)? as usize })
+    let assigns: usize = ptr_at(b, fmdl + ASSIGNS)?;
+    let na: usize = u16_at(b, fmdl + ASSIGN_COUNT)? as usize;
+    Ok(Model { fmdl, fvtx, fshp, fmat, nv, ns, nm, assigns, na, bones, rigid, shapes, vtx: vtxs, gpu: ptr_at(b, GPU_AT)?, gpu_size: u32_at(b, GPU_SIZE)? as usize })
 }
 
 pub fn mat_name(b: &[u8], m: &Model, i: usize) -> Res<String> {

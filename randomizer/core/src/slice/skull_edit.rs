@@ -198,7 +198,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = Settings::default();
         s.set("shuffle_rewards", Value::s("off")).unwrap();
-        s.set("shuffle_skulltulas", Value::s("matched")).unwrap();
+        s.set("shuffle_skulltulas", Value::s("all")).unwrap();
         let mut seen: usize = 0;
         for n in 0..3 {
             let g: Generated = generate_data(&d, &s, &format!("drops {n}"), &GenOpts::default()).unwrap();

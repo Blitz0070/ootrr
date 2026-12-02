@@ -66,6 +66,10 @@ pub fn rewrite(rf: &mut Romfs, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>
     Ok(Out { path: path.to_string(), z: zs::compress_raw(&out, id)?, old: raw.len(), new: out.len() })
 }
 
+/// Spare room for a merged model on top of both sources' own: an entry that is too large costs
+/// nothing, one that is too small crashes the game.
+const MERGE_ROOM: u64 = 0x10000;
+
 /// Grows the size table for an edited file. For an actor pack this also grows the
 /// entries of the files inside it: the table budgets each packed file on its own
 /// (e.g. AI/Player.action.walk.module.ainb at 1560 bytes), and a graph that outgrows
@@ -81,7 +85,12 @@ pub fn grow_out(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
             Some((p, s)) => s as u64 + rsizetable::align(o.new as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)),
             None => rsizetable::align(o.new as u64) + rsizetable::align(MARGIN as u64),
         };
-        t.set_size(&o.path, size as u32)?;
+        // A file merged from two of the game's carries the second one's working room too.
+        let more: u64 = match crate::bombchu_bag::size_added(&o.path).and_then(|p| t.get(&p).map(|s| (p, s))) {
+            Some((p, s)) => (s as u64).saturating_sub(rsizetable::align(rf.read_zs(&p)?.len() as u64)) + MERGE_ROOM,
+            None => 0,
+        };
+        t.set_size(&o.path, (size + more) as u32)?;
         n += 1;
     }
     if o.path.ends_with(".pack.zs") {

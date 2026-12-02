@@ -7,6 +7,7 @@ use crate::staging::Out;
 
 pub mod actor;
 pub mod cap;
+pub mod guard;
 pub mod look;
 pub mod pickup;
 pub mod pool;
@@ -20,7 +21,8 @@ pub const BUNDLE: &str = "Item_BombchuBundle_Large";
 pub const BAG: &str = "Item_BombBag_Small";
 pub const PROJECT: &str = "Item_BombchuBag";
 pub const CAPACITY: i32 = 40;
-pub const HEAP: &str = "199928";
+/// The usual pickup heap (199928) plus the bomb bag actor's own (106048): the pickup shows the merged model.
+pub const HEAP: &str = "305976";
 pub const NOTE: &str = "Bombchus have their own bag: the Bombchu Bag holds 40 Bombchus and comes full. Bombchus no longer use the bomb bag's maximum, and a bomb bag no longer refills them. Bombchus found before the Bombchu Bag turn into rupees, like ammo without its bag. Not tested in the game yet.";
 
 pub fn actor_path(a: &str) -> String {
@@ -36,7 +38,17 @@ pub fn pick() -> Pick {
 }
 
 pub fn size_peer(path: &str) -> Option<String> {
+    if path == look::attached(PROJECT) {
+        return Some(look::attached(BAG));
+    }
     (path == look::model_file()).then(look::bag_file)
+}
+
+/// The merged model also holds the Bombchu model. The size table entry of a model file is its
+/// length plus the room the game needs to build it: the bag's room alone leaves the game short
+/// while it builds the Bombchu's materials (a crash when the bag's scene loads).
+pub fn size_added(path: &str) -> Option<String> {
+    (path == look::model_file()).then(look::chu_file)
 }
 
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
@@ -45,6 +57,7 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
     actor::stage(rf, late, work, &model)?;
     text::stage(rf, late, work)?;
     late.push(model.out);
+    late.push(model.anim);
     Ok(())
 }
 
@@ -66,5 +79,8 @@ mod tests {
     fn only_the_new_model_borrows_the_bag_size() {
         assert_eq!(size_peer(&look::model_file()), Some(look::bag_file()));
         assert_eq!(size_peer(&look::bag_file()), None);
+        assert_eq!(size_added(&look::model_file()), Some(look::chu_file()));
+        assert_eq!(size_added(&look::attached(PROJECT)), None);
+        assert_eq!(size_peer("Model/Item_BombchuBag.anim.bfres.zs").as_deref(), Some("Model/Item_BombBag_Small.anim.bfres.zs"));
     }
 }

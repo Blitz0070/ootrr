@@ -25,6 +25,7 @@
   "fire_loop_door": "locked",
   "fix_broken_drops": false,
   "free_bombchu_drops": false,
+  "bombchu_bowling": "vanilla",
   "ganon_bosskey_hearts": 20,
   "ganon_bosskey_medallions": 6,
   "ganon_bosskey_rewards": 9,

@@ -6,12 +6,15 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
 /// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
-/// (crate::open_world::trade_shuffle::merge_old).
-pub const RETIRED: [(u16, &str); 12] = [
+/// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
+/// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
+pub const RETIRED: [(u16, &str); 14] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
     crate::open_world::trade_shuffle::OLD,
+    crate::slice::skulls::OLD,
+    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -661,7 +664,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(41, "gossip_hints", "world", "Gossip stone hints", false)
-            .tip("Gossip stones tell you where important items are. No Mask of Truth needed."),
+            .tip("Gossip stones name Way of the Hero areas (they hold items the playthrough needs), foolish areas (nothing of value), where some important and junk items lie, and the odd useless rumor. A hint can be told by up to two stones. No Mask of Truth needed."),
     );
     s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
@@ -687,10 +690,6 @@ pub fn build() -> Schema {
             .tip("Blocks slide twice as fast."),
     );
     s.push(
-        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
-            .tip("The Death Mountain and Lake Hylia owls fly you every time, and a new Kakariko owl flies you to Kokiri Forest. Child only."),
-    );
-    s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
             .tip("Big chests hold important items, small chests hold the rest. Untested in game."),
     );
@@ -707,15 +706,22 @@ pub fn build() -> Schema {
             .opt("any", "Either", "Either one."),
     );
     s.push(
-        Setting::choice(52, "shuffle_skulltulas", "shuffle", "Gold Skulltulas", "off")
+        Setting::choice(crate::slice::skulls::NUM, crate::slice::skulls::SETTING, "shuffle", "Gold Skulltulas", "off")
             .tip("Whether Gold Skulltulas drop random items and their tokens join the item pool. A skulltula can drop items that the game has a pickup for and key items whose pickup pack is built, as a kit pickup that plays the get window. A killed skulltula stays gone only once its dropped item is picked up, and it comes back if the item is left behind.")
-            .opt("off", "Vanilla", "Every skulltula drops its token.")
-            .opt("pinned", "Confident matches", "Only the skulltulas whose remake actor is known for sure are shuffled.")
-            .opt("matched", "Confident and pooled", "Also the pools of skulltulas that share the same logic, and the skulltulas that our hash research pairs with their spot. The skulltulas whose spot is still unsure only drop minor items such as rupees and hearts."),
+            .opt("off", "Off", "Every skulltula drops its token.")
+            .opt(crate::slice::skulls::ALL, "Everywhere", "Every one of the 100 Gold Skulltulas drops a random item.")
+            .opt(crate::slice::skulls::DUNGEONS, "Only Dungeons", "The Gold Skulltulas inside dungeons drop random items. The ones outside dungeons drop their tokens."),
+    );
+    s.push(
+        Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
+            .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
+            .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
+            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag.")
+            .opt("bombchu_bag", "Bombchu Bag", "Opens once you have the Bombchu Bag."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
-            .tip("Experimental. Bombchus count as explosives in the seed logic, so walls, switches and enemies that need an explosive can be handled with Bombchus and no Bomb Bag. This follows the OoTR option that considers Bombchus in logic, with the Bombchu Bag as the item that counts. The remake gets no Bombchu drops. Caution: before the Bombchu Bag, a test of the remake found Bombchus only worked once a Bomb Bag and its ammo maximum were set, and a Bombchu pickup gave a count of 0 without them. The game is also reported to gate Bombchu use on a bag or a defeated Dodongo. A seed with this ticked may expect Bombchus where the game will not let you use them."),
+            .tip("Experimental. Wherever the logic asks for Bombs, the Bombchu Bag counts too, so blast walls, switches, bosses and enemies that need Bombs can be expected with Bombchus and no Bomb Bag. Untested in the game.")
     );
     s.push(
         Setting::choice(70, crate::qol::SKIP, "world", "Skippable cutscenes", "off")

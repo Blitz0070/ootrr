@@ -174,7 +174,7 @@ fn door_open(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn bombchu(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::bombchu_open::stage(rf, more, c.work)
+    crate::bombchu_open::stage(rf, more, c.work, c.p.bowl)
 }
 
 fn water_gate(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -276,6 +276,7 @@ fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         edits.extend(crate::qol::skull_kid_session::defaults());
     }
     edits.push(crate::always::exp());
+    edits.extend(c.p.bowl.exp());
     edits.extend(crate::trap_rooms::edits());
     edits.extend(crate::dungeon_scenes::edits());
     crate::start_defaults::stage(rf, more, &edits)
