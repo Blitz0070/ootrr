@@ -59,13 +59,20 @@ def links(version: str, tag: str, nightly: bool) -> str:
     owner, name = repo.split("/", 1)
     web = f"https://{owner.lower()}.github.io/{name}/" + ("nightly/" if nightly else "")
     dl = f"https://github.com/{repo}/releases/download/{tag}/OOTRR-{version}"
-    return " · ".join([
-        f"**[Open the web version]({web})**",
-        f"**[Download for Windows]({dl}-windows-x64-setup.exe)**",
+    app = " · ".join([
+        f"**[Windows]({dl}-windows-x64-setup.exe)**",
         f"[Windows portable]({dl}-windows-x64-portable.zip)",
         f"[macOS]({dl}-macos-universal.pkg)",
-        f"[Linux deb]({dl}-linux-amd64.deb)",
-        f"[Linux tar.gz]({dl}-linux-x86_64.tar.gz)",
+        f"[Linux (.deb)]({dl}-linux-amd64.deb)",
+        f"[Linux (.tar.gz)]({dl}-linux-x86_64.tar.gz)",
+    ])
+    site = "Nightly Web Version" if nightly else "Web Version"
+    return "\n".join([
+        "> [!TIP]",
+        f"> ### Build your seed on the [{site}]({web})",
+        "> Runs in your browser, nothing to install.",
+        ">",
+        f"> **Standalone app:** {app}",
     ])
 
 
