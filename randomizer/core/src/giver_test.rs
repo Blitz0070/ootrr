@@ -505,17 +505,18 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn a_build_with_a_map_or_a_compass_leaves_the_kokiri_talk_unedited_and_says_so() {
+    fn kokiri_talk(part: usize) {
         let Some(p) = real() else {
             return;
         };
         let d: Data = Data::load().unwrap();
         let mut rf: Romfs = Romfs::open(&p).unwrap();
         let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../../target/giver_test_kokiri");
-        let _ = std::fs::remove_dir_all(&load);
         let mut bad: Vec<String> = Vec::new();
-        for (dir, item, gives) in [("bean", "Magic Bean", true), ("map", "Map (Deku Tree)", false), ("compass", "Compass (Deku Tree)", false)] {
+        let cases: [(&str, &str, bool); 3] = [("bean", "Magic Bean", true), ("map", "Map (Deku Tree)", false), ("compass", "Compass (Deku Tree)", false)];
+        for (dir, item, gives) in cases.into_iter().skip(part).take(1) {
+            let _ = std::fs::remove_dir_all(load.join(format!("{dir}_off")));
+            let _ = std::fs::remove_dir_all(load.join(dir));
             let same: Settings = Mode::new(&d, &wallets(), item).unwrap().settings;
             let off: Generated = generate_data(&d, &same, "giver kokiri", &GenOpts::default()).unwrap();
             let with: Generated = generate_data(&d, &wallets(), "giver kokiri", &on(item)).unwrap();
@@ -534,6 +535,13 @@ pub(crate) mod tests {
         }
         assert!(bad.is_empty(), "wrong Kokiri flow or report: {bad:?}");
     }
+
+    parts!(
+        kokiri_talk,
+        a_build_with_a_map_or_a_compass_leaves_the_kokiri_talk_unedited_and_says_so_part_1 = 0,
+        a_build_with_a_map_or_a_compass_leaves_the_kokiri_talk_unedited_and_says_so_part_2 = 1,
+        a_build_with_a_map_or_a_compass_leaves_the_kokiri_talk_unedited_and_says_so_part_3 = 2,
+    );
 
     fn stock(rf: &mut Romfs, root: &PP, key: &str) -> i64 {
         let raw: Vec<u8> = rf.zs.decompress(&std::fs::read(root.join(crate::chest_slot::LIST)).unwrap()).unwrap();
