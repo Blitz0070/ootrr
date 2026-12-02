@@ -86,6 +86,20 @@ Too long: "Calling Navi with the D-pad asks whether to head back, like the origi
 
 Right: "Call Navi with the D-pad to warp back to the dungeon entrance, Kokiri Forest as a child or the Temple of Time as an adult."
 
+## Writing patch notes
+
+Patch notes are read as a list of changes. `CHANGELOG-0.9.0.md` is the model, and the hand-written `CHANGELOG-nightly-since-*.md` notes follow the same layout. The release workflow puts a line of links to the web version and the downloads above them, so don't add one yourself.
+
+- Title: `# OOTRR <version> Patch Notes`, without a trailing `.0` (`OOTRR 0.9 Patch Notes`, `OOTRR 0.9.1 Patch Notes`).
+- Then one `**Note:**` line for what players must do before updating, such as finishing current seeds or checking renamed locations. Leave it out when there is nothing.
+- Then `## Added`, `## Changed` and `## Fixed`, in that order. Leave out an empty section. No other sections, apart from a closing `## Thanks`.
+- One bullet per change: a short phrase that names it, with no full stop and no explanation of why or how. Indented sub-bullets only for the details of a big feature.
+- Bold the changes most players will care about. Leave smaller ones plain.
+- Under Fixed, name the bug that is gone ("Softlock in the Forest Temple Bow room"), not the new behaviour.
+- Put what a player has to do in brackets after the bullet: "(regenerate older dungeon entrance shuffle seeds)".
+- Use the in-game and in-app names. File names go in backticks. No commit hashes, PR numbers or build details.
+- Credit contributors in the `## Thanks` section at the end, not in the bullets.
+
 ## Reading the game's files
 
 The game can be a folder or a `.nup` or `.nx` package. A package is not unpacked first, so its path does not exist on disk and there is no list of files to keep up to date.
