@@ -266,6 +266,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         });
         let resized: Option<Vec<u8>> = if seed.placements.contains_key(crate::flow_extra::sun::LOC) && f == crate::flow_extra::sun::MAP {
             Some(crate::flow_extra::sun::hide(resized.as_deref().unwrap_or(&vanilla))?)
+        } else if p.master_sword && f == crate::master_sword::PEDESTAL_MAP {
+            Some(crate::master_sword::hide(resized.as_deref().unwrap_or(&vanilla))?)
         } else if p.qol.one_race && f == crate::qol::dampe_race::GRAVE {
             Some(crate::qol::dampe_race::place(resized.as_deref().unwrap_or(&vanilla))?)
         } else {
@@ -636,6 +638,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     if seed.placements.contains_key(crate::flow_extra::goron_pot::LOC) {
         crate::story_skip::stage_goron_pot_give(&mut rf, &mut late, &work, &give_for(crate::flow_extra::goron_pot::LOC))?;
     }
+    if p.master_sword {
+        crate::master_sword::stage(&mut rf, &mut late, &work, &give_for(crate::master_sword::LOC))?;
+    }
+    crate::ganon_door::stage(&mut rf, &mut late, &work, &crate::ganon_door::needs(p.master_sword, p.qol.skip_escape))?;
     if p.qol.free_scarecrow {
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::FLOW, crate::qol::scarecrow::patch_flow)?;
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::qol::scarecrow::COVER_FLOW, crate::qol::scarecrow::patch_cover)?;
@@ -1389,6 +1395,7 @@ mod tests {
             ("t.loc", SONG_TRIGGERS.iter().map(|t| t.loc).collect()),
             ("crate::flow_extra::sun::LOC", vec![crate::flow_extra::sun::LOC]),
             ("crate::flow_extra::goron_pot::LOC", vec![crate::flow_extra::goron_pot::LOC]),
+            ("crate::master_sword::LOC", vec![crate::master_sword::LOC]),
             ("LETTER_LOC", vec![crate::open_world::zelda::LETTER_LOC]),
             ("SONG_LOC", vec![crate::open_world::zelda::SONG_LOC]),
         ];
@@ -1417,7 +1424,7 @@ mod tests {
             let t: String = code(&rel);
             outside += args_of(&t, "story_skip::give_item(").len() + args_of(&t, "story_skip::patch_song_grant(").len();
         }
-        assert_eq!(outside, 2, "a give_item call was added or removed outside story_skip: check its checks are in item_get_checks");
+        assert_eq!(outside, 3, "a give_item call was added or removed outside story_skip: check its checks are in item_get_checks");
         assert_eq!(args_of(&code("open_world/zelda.rs"), "story_skip::give_item(").len(), 2);
     }
 

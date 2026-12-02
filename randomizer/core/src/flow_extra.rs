@@ -30,7 +30,7 @@ pub fn plain(c: &crate::flow_locations::Change) -> bool {
 }
 
 pub fn scripted(name: &str) -> bool {
-    sun::is(name) || goron_pot::is(name)
+    sun::is(name) || goron_pot::is(name) || crate::master_sword::is(name)
 }
 
 pub const MERCHANTS: u16 = 97;

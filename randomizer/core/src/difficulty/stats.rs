@@ -21,6 +21,20 @@ pub fn is_enemy(stem: &str) -> bool {
     stem.starts_with("Enemy_") || stem == "Keese"
 }
 
+pub fn is_boss(stem: &str) -> bool {
+    stem.starts_with("Enemy_DungeonBoss_") && !stem.contains("Tentacle")
+}
+
+pub fn one_life(raw: &[u8]) -> Res<Option<Vec<u8>>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    match y.root.get("MaxLife") {
+        Some(Node::I32(v)) if *v > 1 => {}
+        _ => return Ok(None),
+    }
+    y.root.set("MaxLife", Node::I32(1));
+    Ok(Some(done(&y, raw)?))
+}
+
 pub fn is_enemy_attack(stem: &str) -> bool {
     if stem.contains("MirrorShield") {
         return false;

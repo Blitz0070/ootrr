@@ -8,10 +8,11 @@ struct Args {
     open: bool,
     updates: bool,
     stdio: bool,
+    dev: bool,
 }
 
 fn parse(a: &[String]) -> Res<Args> {
-    let mut o: Args = Args { port: DEFAULT_PORT, explicit: false, lan: false, open: true, updates: true, stdio: false };
+    let mut o: Args = Args { port: DEFAULT_PORT, explicit: false, lan: false, open: true, updates: true, stdio: false, dev: false };
     let mut i: usize = 0;
     while i < a.len() {
         match a[i].as_str() {
@@ -25,6 +26,7 @@ fn parse(a: &[String]) -> Res<Args> {
             "--no-open" => o.open = false,
             "--no-update-check" => o.updates = false,
             "--stdio" => o.stdio = true,
+            "--dev" => o.dev = true,
             other => return Err(Error::Msg(format!("unknown option {other}"))),
         }
         i += 1;
@@ -37,10 +39,14 @@ pub fn run(a: &[String]) -> Res<()> {
     if o.stdio {
         return ootrr_web::stdio::serve();
     }
+    ootrr_web::dev::set(o.dev);
     let mut h: Handle = start(&Opts { port: o.port, lan: o.lan, fallback: !o.explicit, updates: o.updates })?;
     let url: String = h.url();
     println!("OOTRR is running at {url}");
     println!("Keep this window open. Press Ctrl+C to stop.");
+    if o.dev {
+        println!("Developer mode: every build goes to the developer mod folder on the Configuration page and deletes the other seeds there.");
+    }
     if o.lan {
         println!();
         println!("WARNING: --lan lets other devices on your network reach this server.");

@@ -113,7 +113,8 @@
         "hint": "TEMPLE_OF_TIME",
         "locations": {
             "Sheik at Temple": "is_adult and (((medallion_gates or prelude_medallion) and Forest_Medallion) or (not medallion_gates and not prelude_medallion and 'Defeat Phantom Ganon'))",
-            "Master Sword Pedestal": "True"
+            "Master Sword Pedestal": "True",
+            "ToT Master Sword": "is_child"
         },
         "exits": {
             "Temple of Time": "True",
