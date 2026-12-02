@@ -46,6 +46,10 @@ export function full_text(res, ctx) {
   if (ctx.plando && ctx.plando.length) {
     out.push(`Plandomizer (${ctx.plando.length})`, RULE, ...ctx.plando.map((p) => `  ${p.location}: ${p.item}`), "");
   }
+  const doors = res.entrances || [];
+  if (doors.length) {
+    out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} leads to ${b}`), "");
+  }
   if (steps.length) {
     out.push(`Playthrough (${steps.length} steps)`, RULE);
     steps.forEach((step, i) => {
@@ -64,6 +68,11 @@ export function text(res) {
   const locs = sp.locations && sp.locations.length ? sp.locations : res.placements || [];
   const lines = ["OOTRR spoiler", `Seed: ${res.seed}`, `Checksum: ${res.checksum}`, "", "Placements"];
   for (const [a, b] of locs) lines.push(`  ${a}: ${b}`);
+  const doors = res.entrances || [];
+  if (doors.length) {
+    lines.push("", "Entrances");
+    for (const [a, b] of doors) lines.push(`  ${a} leads to ${b}`);
+  }
   (sp.playthrough || []).forEach((step, i) => {
     lines.push("", `Step ${i + 1}`);
     for (const [a, b] of step) lines.push(`  ${a}: ${b}`);
