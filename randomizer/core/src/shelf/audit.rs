@@ -14,7 +14,7 @@ use crate::rsizetable::{self, Rst, TABLE_PATH};
 use crate::sarc::{self, Entry};
 use crate::shelf::actor::{int, price_file, table_file};
 use crate::shelf::goods::{self, actor_of};
-use crate::shelf::{banc, counters, inner, text, Job, What, BASE, KEEPER_PACKS};
+use crate::shelf::{banc, counters, inner, signs, text, Job, What, BASE, KEEPER_PACKS};
 
 fn read(rf: &mut Romfs, root: &P, path: &str) -> Res<Vec<u8>> {
     let p: PB = root.join(path);
@@ -95,6 +95,10 @@ pub fn run(romfs: &P, root: &P, jobs: &[Job]) -> Res<Vec<String>> {
         }
         m
     };
+    let mut plain: BM<String, Byml> = BM::new();
+    for b in bancs.keys() {
+        plain.insert(b.clone(), Byml::parse(&rf.read_zs(b)?)?);
+    }
     let gdl: Byml = Byml::parse(&read(&mut rf, root, LIST)?)?;
     let mut langs: Vec<String> = rf.list("Mals")?.into_iter().filter(|f| f.ends_with(text::ARCHIVE_TAIL)).collect();
     langs.sort();
@@ -119,6 +123,12 @@ pub fn run(romfs: &P, root: &P, jobs: &[Job]) -> Res<Vec<String>> {
             let ok: bool = ga == want && g.len() == 8 && price == j.price() as i64 && conds == 0 && !rel && stock_ok && !shelf.is_empty() && shelf.iter().all(|x| *x == want);
             if !ok {
                 bad.push(format!("{} {k} slot {}: goods {ga} price {price} stock {:?} gates {rel} discounts {conds} shelf {shelf:?}, want {want} at {}", j.label, j.slot, int(e, "StockNum"), j.price()));
+            }
+            let count: Option<String> = signs::of(&ts[2], &want);
+            for b in &j.bancs {
+                for (found, due) in signs::wrong(&bancs[b], &plain[b], k, j.slot, count.as_deref()) {
+                    bad.push(format!("{} {k} slot {} in {b}: count signs {found:?}, want {due:?}", j.label, j.slot));
+                }
             }
         }
         if j.once() {

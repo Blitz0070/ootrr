@@ -191,11 +191,18 @@ pub fn edit_flow(f: &mut Flow, index: usize, event: &str, item: Item, d: &'stati
 pub const SMALL_KEY_ITEM: &str = "Item_Dungeon_SmallKey";
 pub const SMALL_KEY_SHOWN: &str = "Obj_MiniGame_SmallKey";
 
+pub fn shown(item: &str) -> Option<String> {
+    if item == SMALL_KEY_ITEM { Some(SMALL_KEY_SHOWN.to_string()) } else { crate::key_colors::held_form(item) }
+}
+
 fn hold_up_key(params: &mut Option<Cont>) {
     if let Some(c) = params.as_mut() {
         for (k, v) in c.items.iter_mut() {
-            if k == PARAM && matches!(v, Val::Str(s) if s == SMALL_KEY_ITEM) {
-                *v = Val::Str(SMALL_KEY_SHOWN.to_string());
+            if k == PARAM
+                && let Val::Str(s) = v
+                && let Some(held) = shown(s)
+            {
+                *v = Val::Str(held);
             }
         }
     }
@@ -208,7 +215,7 @@ fn stem(file: &str) -> &str {
 /// Edits the scenes in `files` (the location patcher's staged flows), or the game's if not staged,
 /// adding the window-only copies of the give routines they call. `extra` names more routines
 /// (flow, entry) whose copies are wanted (the Light Arrows item get).
-pub fn apply(rf: &mut Romfs, files: &mut Vec<StagedFile>, gs: &[Gift], extra: &[(&str, &str)]) -> Res<()> {
+pub fn apply(rf: &mut Romfs, files: &mut Vec<StagedFile>, gs: &[Gift], extra: &[(&str, &str)], small: bool) -> Res<()> {
     let mut c: crate::item_window::Cache = crate::item_window::Cache::new();
     for g in gs {
         let here: &str = stem(&g.file);
@@ -229,7 +236,7 @@ pub fn apply(rf: &mut Romfs, files: &mut Vec<StagedFile>, gs: &[Gift], extra: &[
     }
     for (fl, en) in extra {
         crate::item_window::window(&mut c, rf, files, fl, en)?;
-        if gs.iter().any(|g| g.item == Item::Small) {
+        if small || gs.iter().any(|g| g.item == Item::Small) {
             crate::item_window::key_window(&mut c, rf, files, fl, en)?;
         }
     }
@@ -289,7 +296,7 @@ mod tests {
     #[test]
     fn the_key_copy_holds_up_the_minigame_key_and_names_the_dungeon_key() {
         let Some((mut rf, _)) = sage_of_fire() else { return };
-        assert!(rf.root.join(format!("Pack/Actor/{SMALL_KEY_SHOWN}.pack.zs")).is_file());
+        assert!(rf.has(&format!("Pack/Actor/{SMALL_KEY_SHOWN}.pack.zs")).unwrap());
         let mut c: crate::item_window::Cache = crate::item_window::Cache::new();
         let files: Vec<StagedFile> = Vec::new();
         let k: String = crate::item_window::key_window(&mut c, &mut rf, &files, "Dm_SY_GetInEvent", "GetInEvent_NotTurn").unwrap();

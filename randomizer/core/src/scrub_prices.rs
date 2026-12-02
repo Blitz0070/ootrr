@@ -25,7 +25,7 @@ const SAYS: &str = "SellerMessageId";
 const MSG_FILE: &str = "EventFlowMsg/Enemy_Event.msbt";
 const MSG_ID: &str = "EventFlowMsg/Enemy_Event";
 const LABEL: &str = "OOTRR_Scrub_";
-const PRICE_TAG: &str = "{2.12:100053696d706c6553686f705f5072696365ffff}";
+pub const PRICE_TAG: &str = "{2.12:100053696d706c6553686f705f5072696365ffff}";
 const MYSTERY: &str = "Mystery Item";
 const MYSTERY_OTHER: &str = "???";
 

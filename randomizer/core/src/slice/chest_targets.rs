@@ -124,7 +124,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if stripped {
             crate::start_items::pool::fit_actors(d, item, locs.len(), &mut acts);
         }
-        if pl.rewards.trade_items {
+        if pl.rewards.trade {
             crate::open_world::trade_shuffle::fit_actors(d, item, locs.len(), &mut acts);
         }
         crate::bombchu_bag::pool::fit_actors(item, locs.len(), &mut acts);
@@ -185,8 +185,13 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             if wrapped.contains_key(loc) {
                 continue;
             }
-            let actor: String = fixed.get(loc).or_else(|| given.get(loc)).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?;
-            if Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
+            // A priced sale's upgrade is the tier the reach order fixed (tier_order); a hold up
+            // cannot show an Ocarina tier, so it sells its pickup actor (crate::ocarina_hold).
+            let actor: String = match fixed.get(loc) {
+                Some(a) => crate::ocarina_hold::shown_at(d, loc, a).unwrap_or_else(|| a.clone()),
+                None => given.get(loc).cloned().ok_or_else(|| E::Msg(format!("{loc} was given no item actor")))?,
+            };
+            if !crate::flow_extra::cows::is(loc) && Some(actor.as_str()) == d.flow.by_name(loc).and_then(|l| l.item.as_deref()) {
                 same += 1;
             } else {
                 flows.push(Choice { location: loc.clone(), item: actor });

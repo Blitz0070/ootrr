@@ -1,7 +1,7 @@
 import json
 import os
 import pkgutil
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 DAY = 1
 DAMPE = 2
@@ -425,11 +425,25 @@ def explore(w: World, place: Dict[int, int], extra: Iterable[Tuple[int, int]] = 
     return s
 
 
+def asked(n: Any, out: Set[int]) -> None:
+    """Adds the items that the rule n asks for to out."""
+    if not isinstance(n, list) or not n:
+        return
+    if n[0] in ("h", "i"):
+        out.add(n[1])
+    elif n[0] in ("any", "all", "d"):
+        out.update(n[1])
+    elif n[0] != "c":
+        for x in n if isinstance(n[0], list) else n[1:]:
+            asked(x, out)
+
+
 class Bundle:
     def __init__(self, raw: Dict[str, Any]):
         if raw.get("format") != "ootrr-ap-bundle":
             raise ValueError("not an OOTRR Archipelago bundle")
         self.raw = raw
+        self.app: str = str(raw.get("app", ""))
         self.preset: str = raw["preset"]
         self.settings: str = raw["settings"]
         self.seed: str = raw["seed"]
@@ -444,8 +458,16 @@ class Bundle:
         self.fixed: Dict[int, int] = {l: i for l, i in raw["fixed"]}
         self.forced: List[Tuple[str, str]] = [(w.loc_name[l], w.items[i]) for l, i in raw["forced"]]
         self.blind: frozenset = frozenset(raw.get("blind", []))
+        # The items that fit only at spots no other player's item can be at.
+        open_: List[frozenset] = [self.deny[n] for n, r in self.row.items() if r.get("foreign", True)]
+        self.bound: frozenset = frozenset(n for n in set(self.pool) if all(n in d for d in open_))
         self.detect: Dict[str, Tuple[List[str], List[str]]] = {w.loc_name[r["loc"]]: (list(r.get("flags", [])), list(r.get("keys", []))) for r in raw["free"]}
-        self.adv_names: frozenset = frozenset(n for n, a, e in zip(w.items, w.adv, w.event) if a and not e)
+        used: Set[int] = set()
+        for x in raw["world"]["exits"] + raw["world"]["locs"]:
+            asked(x["rule"], used)
+        asked(raw["world"]["goal"], used)
+        # An item no rule asks for, like Bombchus, never opens anything.
+        self.adv_names: frozenset = frozenset(n for k, n in enumerate(w.items) if w.adv[k] and not w.event[k] and k in used)
 
     def sweep(self, held: Dict[str, int]) -> "Sweep":
         w = self.world

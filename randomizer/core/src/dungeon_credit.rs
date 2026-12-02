@@ -153,6 +153,19 @@ pub fn action_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
     Ok((idx(i)?, idx(j)?))
 }
 
+pub fn query_slot(f: &mut Flow, who: &str, name: &str) -> Res<(u16, u16)> {
+    let i: usize = holder(f, who)?;
+    let a: &mut Actor = &mut f.actors[i];
+    let j: usize = match a.queries.iter().position(|x| x == name) {
+        Some(j) => j,
+        None => {
+            a.queries.push(name.to_string());
+            a.queries.len() - 1
+        }
+    };
+    Ok((idx(i)?, idx(j)?))
+}
+
 pub fn add_int(name: String) -> Cont {
     Cont {
         items: vec![

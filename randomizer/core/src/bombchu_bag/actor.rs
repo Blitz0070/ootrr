@@ -158,7 +158,7 @@ pub fn row(t: &mut Byml, i: usize, look: (&[f64; 3], &[f64; 3])) -> Res<()> {
 
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, look: &Look) -> Res<()> {
     let p: String = pack_of(ACTOR);
-    if rf.root.join(&p).is_file() || late.iter().any(|o| o.path == p) {
+    if rf.has(&p)? || late.iter().any(|o| o.path == p) {
         return Err(bad(format!("{p} exists already")));
     }
     let bz: Vec<u8> = rf.read(&pack_of(BUNDLE))?;

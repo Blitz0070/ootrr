@@ -169,8 +169,15 @@ pub fn share_file(y: &mut Byml, file: &str, swaps: &[(u64, u64)]) -> Res<usize> 
 }
 
 pub fn share(rf: &mut Romfs, d: &Data, placements: &BM<String, String>, edits: &mut Vec<Edited>) -> Res<usize> {
+    share_but(rf, d, placements, edits, &BS::new())
+}
+
+/// As `share`, but leaves the locations in `own` alone: a breakable with a gold twin gives its
+/// item once through the saved flag its copies share, so its copies keep their own rows.
+pub fn share_but(rf: &mut Romfs, d: &Data, placements: &BM<String, String>, edits: &mut Vec<Edited>, own: &BS<String>) -> Res<usize> {
+    let kept: BM<String, String> = placements.iter().filter(|(k, _)| !own.contains(*k)).map(|(k, v)| (k.clone(), v.clone())).collect();
     let mut by: BM<String, Vec<(u64, u64)>> = BM::new();
-    for ((f, old), new) in shared(d, placements) {
+    for ((f, old), new) in shared(d, &kept) {
         by.entry(f).or_default().push((old, new));
     }
     let mut n: usize = 0;

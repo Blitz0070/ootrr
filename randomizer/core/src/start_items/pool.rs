@@ -127,7 +127,9 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
         }
     }
     if p.fire_loop_open() {
-        spare_fire_key(w, free, &mut out, junk, &mut notes);
+        for spare in SPARE_KEYS {
+            spare_key(w, free, &mut out, junk, &mut notes, spare);
+        }
     }
     if p.open.beans {
         let beans: Vec<ItemId> = crate::open_world::skips::BEAN_ITEMS.iter().filter_map(|n| w.item(n)).collect();
@@ -165,16 +167,25 @@ pub fn base(d: &Data, w: &World, p: &Plan, vanilla: &Placement, free: &[LocId]) 
 
 pub const FIRE_NOTE: &str = "The Fire Temple Boss Key loop door starts unlocked, so the Hammer alone opens it, and one Fire Temple small key was taken out of the shuffled locations and replaced by Rupee (1).";
 
-fn spare_fire_key(w: &World, free: &[LocId], out: &mut Placement, junk: ItemId, notes: &mut Vec<String>) {
-    let Some(k) = w.item("Small Key (Fire Temple)") else {
+pub const WATER_NOTE: &str = "With the north door of the Water Temple unlocked, one Water Temple small key was taken out of the shuffled locations and replaced by Rupee (1).";
+
+/// Own dungeon keys: each door that starts unlocked leaves one key without a door. The key, the
+/// chest it is taken from, and the note that says so.
+pub const SPARE_KEYS: [(&str, &str, &str); 2] = [
+    ("Small Key (Fire Temple)", crate::slice::support::FIRE_SPARE_KEY, FIRE_NOTE),
+    ("Small Key (Water Temple)", crate::slice::support::WATER_SPARE_KEY, WATER_NOTE),
+];
+
+fn spare_key(w: &World, free: &[LocId], out: &mut Placement, junk: ItemId, notes: &mut Vec<String>, (key, spot, note): (&str, &str, &str)) {
+    let Some(k) = w.item(key) else {
         return;
     };
-    let spare: Option<LocId> = w.loc(crate::slice::support::FIRE_SPARE_KEY).filter(|l| free.contains(l) && out.get(*l) == Some(k));
+    let spare: Option<LocId> = w.loc(spot).filter(|l| free.contains(l) && out.get(*l) == Some(k));
     let Some(l) = spare.or_else(|| free.iter().copied().find(|l| out.get(*l) == Some(k))) else {
         return;
     };
     out.put(l, junk);
-    notes.push(FIRE_NOTE.to_string());
+    notes.push(note.to_string());
 }
 
 #[cfg(test)]
@@ -210,14 +221,16 @@ mod tests {
     }
 
     #[test]
-    fn defaults_only_take_out_the_spare_fire_key() {
+    fn defaults_only_take_out_the_spare_fire_and_water_keys() {
         let (d, w, p, v, pk) = setup(&Settings::default());
         assert!(active(&p));
         let (b, n): (Placement, Vec<String>) = base(&d, &w, &p, &v, &pk.free).unwrap();
         let changed: Vec<&str> = w.real.iter().filter(|l| b.get(**l) != v.get(**l)).map(|l| w.locs[*l].name.as_str()).collect();
-        assert_eq!(changed, vec![crate::slice::support::FIRE_SPARE_KEY]);
-        assert_eq!(b.get(w.loc(crate::slice::support::FIRE_SPARE_KEY).unwrap()), w.item(JUNK));
-        assert_eq!(n, vec![FIRE_NOTE.to_string()]);
+        assert_eq!(changed, vec![crate::slice::support::FIRE_SPARE_KEY, crate::slice::support::WATER_SPARE_KEY]);
+        for spot in changed {
+            assert_eq!(b.get(w.loc(spot).unwrap()), w.item(JUNK), "{spot}");
+        }
+        assert_eq!(n, vec![FIRE_NOTE.to_string(), WATER_NOTE.to_string()]);
         let (d, w, p, v, pk) = setup(&with(&[("shuffle_smallkeys", Value::s("vanilla"))]));
         assert!(!active(&p));
         let (b, n): (Placement, Vec<String>) = base(&d, &w, &p, &v, &pk.free).unwrap();

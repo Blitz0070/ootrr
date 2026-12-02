@@ -1,5 +1,4 @@
 ﻿use std::collections::BTreeMap as Map;
-use std::fs;
 
 use crate::byml::{Byml, Node};
 use crate::error::Res;
@@ -62,13 +61,13 @@ pub fn scan(rf: &mut Romfs, names: &[String]) -> Res<Map<String, Vec<String>>> {
     let mut out: Map<String, Vec<String>> = Map::new();
     let mut files: Vec<String> = Vec::new();
     for t in TOPS {
-        if rf.root.join(t).is_dir() {
+        if rf.has_dir(t)? {
             files.extend(rf.list(t)?);
         }
     }
     files.sort();
     for p in files.iter().filter(|p| !p.ends_with(".webm") && !p.ends_with(".bwav")) {
-        let Ok(raw) = fs::read(rf.root.join(p)) else { continue };
+        let raw: Vec<u8> = rf.read(p)?;
         let d: Vec<u8> = if p.ends_with(".zs") {
             match rf.zs.decompress(&raw) {
                 Ok(x) => x,

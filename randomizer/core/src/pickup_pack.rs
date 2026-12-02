@@ -1,5 +1,6 @@
 pub mod actor;
 pub mod ammo;
+pub mod batch;
 pub mod build;
 pub mod catalog;
 pub mod closure;

@@ -21,7 +21,7 @@
             "ZD Behind King Zora": "True",
             "Jabu Jabus Belly Beginning": "is_child and (Fish or jabu_open)",
             "ZF Ice Ledge": "is_adult",
-            "ZF Great Fairy Fountain": "has_explosives",
+            "ZF Great Fairy Fountain": "Bombs",
             "ZF Underwater": "is_adult and Iron_Boots and (logic_fewer_tunic_requirements or Zora_Tunic)",
             "ZF Hidden Cave": "can_use(Silver_Gauntlets) and can_blast_or_smash"
         }

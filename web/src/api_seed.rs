@@ -1,3 +1,5 @@
+use ootrr_core::entr::text;
+use ootrr_core::entr::Layout;
 use ootrr_core::json::Json;
 use ootrr_core::settings::Loaded;
 use ootrr_core::race::RaceFile;
@@ -22,6 +24,13 @@ pub fn describe(sf: &SeedFile) -> Hr<Json> {
     out.put("placement_count", Json::Int(sf.placements.len() as i64));
     out.put("placements_ready", (!sf.placements.is_empty()).into());
     out.put("placements", Json::Arr(ps));
+    let doors: Vec<Json> = if sf.entrances.is_empty() {
+        Vec::new()
+    } else {
+        let l: Layout = Layout::from_map(&sf.entrances)?;
+        text::rows(&l).into_iter().map(|(a, b)| Json::Arr(vec![a.into(), b.into()])).collect()
+    };
+    out.put("entrances", Json::Arr(doors));
     Ok(out)
 }
 

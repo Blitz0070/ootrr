@@ -32,6 +32,7 @@ pub const BIG_FLOW: &str = "Event/EventFlow/Dm_SY_Treasurebox.bfevfl.zs";
 pub const SETTING_TABLE: &str = "RSDB/EventSetting.Product.111.rstbl.byml.zs";
 pub const ANALYZED_TABLE: &str = "RSDB/GameAnalyzedEventInfo.Product.111.rstbl.byml.zs";
 const QUERY: &str = "EventQueryCheckIsGet";
+const FLAG: &str = "EventQueryIsGameDataBool";
 const POUCH: &str = "PouchSystemActor";
 const EXISTS: &str = "EventQueryIsExistInPouch";
 const HOLDER: &str = "GameDataActor";
@@ -370,6 +371,32 @@ fn with_param(k: &Kind, param: &str, value: &str) -> Res<Kind> {
     Ok(out)
 }
 
+/// The parameters of one give that name the item it hands out. A shop call names both the sold
+/// actor and its display model (SimpleShop's ActorName and DisplayItemActor, as at GC Medigoron).
+const ITEM_PARAMS: [&str; 2] = ["ActorName", MODEL];
+const MODEL: &str = "DisplayItemActor";
+
+/// with_param for a tier's give: the other item parameter follows the tier too when it named the
+/// same item or any of `chain` (the family's tiers and their forms), so a sale wrapped on its
+/// display model also sells the tier it shows. At GC Medigoron the gated edit already set ActorName
+/// to the first tier while DisplayItemActor still held the vanilla model.
+fn with_item(k: &Kind, param: &str, value: &str, chain: &[&str]) -> Res<Kind> {
+    let was: Option<Val> = k.params().and_then(|c| c.get(param)).cloned();
+    let mut out: Kind = with_param(k, param, value)?;
+    if let (true, Some(c)) = (ITEM_PARAMS.contains(&param), out.params_mut()) {
+        for (n, v) in c.items.iter_mut() {
+            let follows: bool = match &*v {
+                Val::Str(s) => chain.contains(&s.as_str()) || matches!(&was, Some(Val::Str(o)) if o == s),
+                _ => false,
+            };
+            if n != param && ITEM_PARAMS.contains(&n.as_str()) && follows {
+                *v = Val::Str(value.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
 pub fn wrap_grant(f: &mut Flow, index: usize, event: &str, param: &str, family: &str) -> Res<()> {
     wrap_grant_as(f, index, event, param, family, &[])
 }
@@ -377,6 +404,17 @@ pub fn wrap_grant(f: &mut Flow, index: usize, event: &str, param: &str, family: 
 /// wrap_grant, with each tier's branch handing out `forms[i]` instead of the tier actor (the
 /// ownership questions still ask about the tier actors). Empty `forms` means the tiers.
 pub fn wrap_grant_as(f: &mut Flow, index: usize, event: &str, param: &str, family: &str, forms: &[String]) -> Res<()> {
+    wrap_with(f, index, event, param, family, forms, false)
+}
+
+/// wrap_grant_as for a sale: the chain picks the next tier the player lacks before the sale, and
+/// what a branch adds after its give (the Ocarina add and equip, the starting bag) runs only when
+/// the player owns that tier once the sale returns, so a refused sale adds nothing.
+pub fn wrap_sale_as(f: &mut Flow, index: usize, event: &str, param: &str, family: &str, forms: &[String]) -> Res<()> {
+    wrap_with(f, index, event, param, family, forms, true)
+}
+
+fn wrap_with(f: &mut Flow, index: usize, event: &str, param: &str, family: &str, forms: &[String], sale: bool) -> Res<()> {
     let tiers_of: &[&str] = tiers(family)?;
     if !forms.is_empty() && forms.len() != tiers_of.len() {
         return Err(Error::Msg(format!("progressive: {family} has {} tiers but {} forms", tiers_of.len(), forms.len())));
@@ -394,9 +432,15 @@ pub fn wrap_grant_as(f: &mut Flow, index: usize, event: &str, param: &str, famil
         e.kind.clone()
     };
     let (a, q) = ensure_query(f)?;
+    let named: Vec<&str> = tiers_of.iter().chain(t.iter()).copied().collect();
     let mut gives: Vec<u16> = Vec::new();
-    for (x, tier) in t.iter().zip(tiers_of) {
-        let mut give: Kind = with_param(&base, param, x)?;
+    for (k, (x, tier)) in t.iter().zip(tiers_of).enumerate() {
+        let mut give: Kind = with_item(&base, param, x, &named)?;
+        // Only the sold actor is the pickup form; the display model stays the tier item.
+        if x != tier && give.params().is_some_and(|c| c.get(MODEL).is_some()) {
+            give = with_param(&give, MODEL, tier)?;
+        }
+        let then: Option<u16> = next_of(&give);
         // A pickup actor handed out in place of a tier with no animation (crate::ocarina_hold) is
         // followed by the tier item added like Saria's gift.
         if x != tier && crate::ocarina_hold::no_anim(tier) {
@@ -409,6 +453,14 @@ pub fn wrap_grant_as(f: &mut Flow, index: usize, event: &str, param: &str, famil
             && let Some(bag) = crate::starter_bags::line(f, tier, then)?
         {
             set_next(&mut give, bag)?;
+        }
+        if sale
+            && let (Some(then), Some(added)) = (then, next_of(&give))
+            && added != then
+        {
+            let c: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(o[k].to_string()))] };
+            let bought: u16 = push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: added }, Case { val: 1, ev: then }], params: Some(c) })?;
+            set_next(&mut give, bought)?;
         }
         gives.push(push(f, give)?);
     }
@@ -482,6 +534,33 @@ pub fn guard_grant(f: &mut Flow, index: usize, event: &str, param: &str, family:
 /// bag, the give becomes a question: a player with a bag gets it, anyone else a green rupee given
 /// the same way. Other actors, and a give that is already a question, are left alone.
 pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Always)
+}
+
+/// ammo_guard for an event that pays no extra rupees after the Blue Rupee: one that only shows the
+/// item, or a call that can come back without having given it (the frogs' games).
+pub fn ammo_shown(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Never)
+}
+
+/// ammo_guard for a sale, which returns whether or not the player bought: the extra rupees of the
+/// no-bag give follow only when the sale set `bought`, or every refusal would pay them. The sale
+/// must write `bought` well before it returns, since a game data write cannot be read in the same
+/// frame.
+pub fn ammo_sale(f: &mut Flow, index: usize, event: &str, param: &str, bought: &str) -> Res<bool> {
+    ammo_swap(f, index, event, param, Extra::Bought(bought))
+}
+
+/// When the no-bag give pays its extra rupees (NO_BAG_EXTRA).
+#[derive(Clone, Copy)]
+enum Extra<'a> {
+    Never,
+    Always,
+    /// Only when this flag is set after the give.
+    Bought(&'a str),
+}
+
+fn ammo_swap(f: &mut Flow, index: usize, event: &str, param: &str, extra: Extra) -> Res<bool> {
     let kept: Kind = {
         let e: &Event = f.events.get(index).ok_or_else(|| Error::Msg(format!("event index {index} is out of range")))?;
         if e.name != event {
@@ -504,11 +583,19 @@ pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<b
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),
         _ => None,
     };
-    if let Some(t) = then {
-        let more: u16 = extra_rupees(f, t)?;
-        if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut rupee {
-            *next = more;
+    if let Some(t) = then.filter(|_| !matches!(extra, Extra::Never)) {
+        let mut more: u16 = extra_rupees(f, t)?;
+        if let Extra::Bought(flag) = extra {
+            let (a, q) = ensure(f, HOLDER, FLAG)?;
+            let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(flag.to_string()))] };
+            let mut cases: Vec<Case> = vec![Case { val: 0, ev: more }];
+            // A question with no case for its answer ends the flow, like the game's own sale rows.
+            if t != NONE {
+                cases.push(Case { val: 1, ev: t });
+            }
+            more = push(f, Kind::Switch { actor: a, query: q, cases, params: Some(c) })?;
         }
+        set_next(&mut rupee, more)?;
     }
     let (a, q) = ensure_query(f)?;
     let keep: u16 = push(f, kept)?;
@@ -536,6 +623,10 @@ pub fn ammo_guard(f: &mut Flow, index: usize, event: &str, param: &str) -> Res<b
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Wrap {
     Chain,
+    /// A [`Wrap::Chain`] around a sale (a scrub's one time sale, Medigoron), which returns whether
+    /// or not the player bought: what a tier's branch adds after its give runs only once the
+    /// player owns that tier ([`wrap_sale_as`]).
+    Sale,
     Base { plain: bool },
 }
 
@@ -556,6 +647,7 @@ impl Grant {
     pub fn apply(&self, f: &mut Flow) -> Res<()> {
         match self.wrap {
             Wrap::Chain => wrap_grant_as(f, self.index, &self.event, &self.param, self.family, &self.forms),
+            Wrap::Sale => wrap_sale_as(f, self.index, &self.event, &self.param, self.family, &self.forms),
             Wrap::Base { plain } => guard_grant(f, self.index, &self.event, &self.param, self.family, plain),
         }
     }
@@ -1151,6 +1243,22 @@ mod tests {
         assert!(!ammo_guard(&mut f, 0, "Event378", "ReveiveItem").unwrap());
         assert_eq!(f, before);
         assert!(ammo_guard(&mut f, 0, "Other", "ReveiveItem").is_err());
+    }
+
+    #[test]
+    fn an_event_that_only_shows_the_ammo_adds_no_rupees() {
+        let item: &str = "TBox_ArrowBundle_Medium";
+        let mut f: Flow = prize_flow(item, ("Dm_SY_GetInEvent", "GetInEvent_NotTurn"));
+        let n: usize = f.events.len();
+        assert!(ammo_shown(&mut f, 0, "Event378", "ReveiveItem").unwrap());
+        assert!(f.events[n..].iter().all(|e| !matches!(e.kind, Kind::Action { .. })));
+        let mut shown: Vec<Option<Val>> = Vec::new();
+        for e in &f.events[n..] {
+            if let Kind::Sub { next: 7, params, .. } = &e.kind {
+                shown.push(params.as_ref().and_then(|c| c.get("ReveiveItem").cloned()));
+            }
+        }
+        assert_eq!(shown, vec![Some(Val::Str(item.to_string())), Some(Val::Str(NO_BAG.to_string()))]);
     }
 
     #[test]

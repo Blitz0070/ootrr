@@ -51,6 +51,10 @@ function playthrough(res) {
   );
 }
 
+function entrances(res) {
+  return table(["Entrance", "Leads to"], res.entrances);
+}
+
 function used(res) {
   const schema = state.schema;
   const base = effective(schema, defaults(schema));
@@ -66,6 +70,7 @@ export function viewer(res) {
     ["Playthrough", () => playthrough(res)],
     ["Settings used", () => used(res)],
   ];
+  if (res.entrances && res.entrances.length) views.splice(1, 0, ["Entrances", () => entrances(res)]);
   const body = h("div");
   const tabs = h("div", { class: "tabs", role: "tablist" });
   let at = 0;

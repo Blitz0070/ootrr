@@ -1,6 +1,8 @@
+use std::collections::BTreeMap as BM;
+
 use crate::error::{Error as E, Res};
 use crate::flow_extra::data::{Extra, Spec};
-use crate::flow_extra::op::How;
+use crate::flow_extra::op::{How, Op};
 use crate::flow_locations::{Change, Loc};
 
 pub const SETTING: &str = "shuffle_cows";
@@ -36,6 +38,14 @@ pub fn flag_of(name: &str) -> Option<String> {
     })
 }
 
+pub fn once_of(name: &str) -> Option<(String, String)> {
+    let s: Spec = spec(name).ok()?;
+    s.ops.iter().find_map(|o| match &o.how {
+        How::Once(w) => Some((o.file.clone(), w.flag.clone())),
+        _ => None,
+    })
+}
+
 pub fn changes(l: &Loc, item: &str) -> Res<Vec<Change>> {
     let s: Spec = spec(&l.name)?;
     let mut out: Vec<Change> = Vec::new();
@@ -61,6 +71,28 @@ pub fn changes(l: &Loc, item: &str) -> Res<Vec<Change>> {
 
 pub fn plain(c: &Change) -> bool {
     c.role != ROLE
+}
+
+pub struct ProgressiveGrant {
+    pub op: Op,
+    pub family: &'static str,
+    pub forms: Vec<String>,
+}
+
+pub fn progressive_grants(d: &crate::slice::data::Data, placed: &BM<String, &'static str>) -> Res<Vec<ProgressiveGrant>> {
+    let mut out: Vec<ProgressiveGrant> = Vec::new();
+    for (loc, family) in placed.iter().filter(|(loc, _)| is(loc)) {
+        let s: Spec = spec(loc)?;
+        let [op] = s.ops.as_slice() else {
+            return Err(E::Msg(format!("{loc} must have exactly one once grant edit")));
+        };
+        if !matches!(op.how, How::Once(_)) {
+            return Err(E::Msg(format!("{loc} has no once grant edit")));
+        }
+        let tier: &str = crate::progressive::tiers(family)?[0];
+        out.push(ProgressiveGrant { op: op.bind(tier), family, forms: crate::ocarina_hold::forms(d, loc, family) });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -379,6 +411,71 @@ mod tests {
         }
     }
 
+    fn credit_of(loc: &str) -> crate::debug_names::LocCredit {
+        crate::debug_names::LocCredit { loc: loc.to_string(), item: crate::gift_keys::Item::Small, dungeon: "ShadowTemple" }
+    }
+
+    fn credited(r: &P, locs: &[&str], credit: &str, set: &[(&str, &str)]) -> Vec<Fin> {
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(r).unwrap();
+        let cs: Vec<crate::flow_locations::Choice> = locs.iter().map(|l| crate::flow_locations::Choice { location: l.to_string(), item: NEW.to_string() }).collect();
+        let mut fl: HM<String, Flow> = crate::flow_extra::sim::edited_many(&mut rf, &cs).unwrap();
+        let c: crate::debug_names::LocCredit = credit_of(credit);
+        for (stem, spot) in crate::debug_names::spots_of(&d, &c).unwrap() {
+            let f: &mut Flow = fl.get_mut(&stem).unwrap();
+            assert!(crate::debug_names::credit_flow(f, &spot, &c).unwrap(), "{credit} has no credit hook");
+        }
+        let entry: &str = if crate::cow_clone::by_location(credit).is_some() { crate::cow_clone::flow::PUSH } else if credit == "KF Links House Cow" { "PushToBottleMilk_LinkHouse" } else { "PushToBottleMilk_LinkHouse0" };
+        let mut s: Sim = sim(r, fl).unwrap();
+        run(&mut s, &scene_in(&flow_of(credit), entry, set)).unwrap()
+    }
+
+    fn keys(f: &Fin) -> i64 {
+        f.m.writes.get("DungeonInfo.ShadowTemple.SmallKeyNum").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0)
+    }
+
+    #[test]
+    fn a_dungeon_key_at_a_cow_is_credited_once_with_or_without_a_bottle_and_never_again() {
+        let Some(r) = root() else { return };
+        for loc in LOCS.iter().chain(OTHER.iter()) {
+            let flag: String = flag_of(loc).unwrap();
+            let age: Vec<(&str, &str)> = match *loc {
+                "GV Cow" => vec![(CHILD, "true")],
+                "GF Cow" => vec![(CHILD, "false")],
+                _ => Vec::new(),
+            };
+            let first: Vec<Fin> = credited(&r, &[loc], loc, &age);
+            let mut seen: (usize, usize) = (0, 0);
+            for f in &first {
+                assert_eq!(keys(f), if gave(f, &flag) { 1 } else { 0 }, "{loc} the key is credited exactly when the item is handed out");
+                if gave(f, &flag) {
+                    if called(f, BOTTLE) {
+                        seen.0 += 1;
+                    } else {
+                        seen.1 += 1;
+                    }
+                }
+            }
+            println!("{loc}: credited with a bottle path {}, credited without {}", seen.0, seen.1);
+            assert!(seen.0 > 0 && seen.1 > 0, "{loc} needs a credited path with and one without the milk");
+            let mut done: Vec<(&str, &str)> = age.clone();
+            done.push((flag.as_str(), "true"));
+            for f in &credited(&r, &[loc], loc, &done) {
+                assert_eq!(keys(f), 0, "{loc} the second milking credits nothing");
+            }
+        }
+    }
+
+    #[test]
+    fn a_valley_cow_key_is_not_credited_by_the_fortress_cow() {
+        let Some(r) = root() else { return };
+        for f in &credited(&r, &["GV Cow", "GF Cow"], "GV Cow", &[(CHILD, "false")]) {
+            assert_eq!(keys(f), 0);
+        }
+        let gf: Vec<Fin> = credited(&r, &["GV Cow", "GF Cow"], "GF Cow", &[(CHILD, "true")]);
+        assert!(gf.iter().all(|f| keys(f) == 0));
+    }
+
     #[test]
     fn the_fortress_cow_asks_for_an_adult_and_the_valley_child_keeps_vanilla() {
         let Some(r) = root() else { return };
@@ -566,5 +663,63 @@ mod tests {
         assert!(gf.get("SubFlowList").unwrap().as_arr().unwrap().iter().any(|x| x.as_str() == Some("Dm_SY_Get")));
         assert!(b.report.contains("actor classes of their own"), "{}", b.report);
         let _ = std::fs::remove_dir_all(&load);
+    }
+
+    const MILK: &str = "Item_Bottle_Milk";
+
+    #[test]
+    fn a_bottle_with_milk_at_each_cow_makes_a_choice() {
+        let d: Data = Data::load().unwrap();
+        for loc in LOCS.iter().chain(OTHER.iter()) {
+            let o: GenOpts = GenOpts { plando: vec![crate::slice::plando::parse(&format!("{loc}=Bottle with Milk")).unwrap()], ..GenOpts::default() };
+            let g: Generated = generate_data(&d, &with(true), &format!("cow milk {loc}"), &o).unwrap();
+            assert_eq!(g.seed_file.placements.get(*loc).map(|s| s.as_str()), Some("Bottle with Milk"), "{loc}");
+            let (_, _, flows): (Vec<crate::slice::chest_targets::Target>, usize, Vec<crate::flow_locations::Choice>) = crate::slice::chest_targets::targets(&d, &g.seed_file).unwrap();
+            println!("{loc}: choices {}", flows.iter().filter(|c| c.location == *loc).count());
+            assert!(flows.iter().any(|c| c.location == *loc && c.item == MILK), "{loc} has no once gate for its milk");
+            let own: Vec<crate::flow_locations::Choice> = flows.into_iter().filter(|c| c.location == *loc).collect();
+            let (ch, _, _): (Vec<Change>, usize, Vec<String>) = crate::flow_locations::plan(&d.flow, &own,&crate::flow_locations::Opts::default()).unwrap();
+            assert!(ch.iter().any(|c| c.location == *loc && c.role == ROLE && c.new == MILK), "{loc} loses its once gate in the plan");
+        }
+    }
+
+    fn milks(fins: &[Fin]) -> BS<i64> {
+        fins.iter().map(|f| granted(f, MILK)).collect()
+    }
+
+    #[test]
+    fn a_bottle_with_milk_at_a_cow_is_handed_out_once_by_the_gate_apart_from_the_vanilla_milk() {
+        let Some(r) = root() else { return };
+        for loc in LOCS.iter().chain(OTHER.iter()) {
+            let flag: String = flag_of(loc).unwrap();
+            let age: Vec<(&str, &str)> = match *loc {
+                "GV Cow" => vec![(CHILD, "true")],
+                "GF Cow" => vec![(CHILD, "false")],
+                _ => Vec::new(),
+            };
+            let entry: &str = if crate::cow_clone::by_location(loc).is_some() { crate::cow_clone::flow::PUSH } else if *loc == "KF Links House Cow" { "PushToBottleMilk_LinkHouse" } else { "PushToBottleMilk_LinkHouse0" };
+            let mut rf: Romfs = Romfs::open(&r).unwrap();
+            let cs: Vec<crate::flow_locations::Choice> = vec![crate::flow_locations::Choice { location: loc.to_string(), item: MILK.to_string() }];
+            let fl: HM<String, Flow> = crate::flow_extra::sim::edited_many(&mut rf, &cs).unwrap();
+            let mut vanilla_sim: Sim = sim(&r, plain_of(&mut rf, loc)).unwrap();
+            let mut edited_sim: Sim = sim(&r, fl).unwrap();
+            let first: Scene = scene_in(&flow_of(loc), entry, &age);
+            let a: Vec<Fin> = run(&mut vanilla_sim, &first).unwrap();
+            let b: Vec<Fin> = run(&mut edited_sim, &first).unwrap();
+            let with_bottle: usize = b.iter().filter(|f| gave(f, &flag) && called(f, BOTTLE) && granted(f, MILK) == 1).count();
+            let without: usize = b.iter().filter(|f| gave(f, &flag) && !called(f, BOTTLE) && granted(f, MILK) == 1).count();
+            println!("{loc}: gate milk with a bottle path {with_bottle}, without {without}, vanilla milk counts {:?}", milks(&a));
+            assert!(with_bottle > 0 && without > 0, "{loc}");
+            for f in &b {
+                assert_eq!(granted(f, MILK), if gave(f, &flag) { 1 } else { 0 }, "{loc} only the gate grants the milk, the vanilla milk is not counted");
+            }
+            let mut done: Vec<(&str, &str)> = age.clone();
+            done.push((flag.as_str(), "true"));
+            let second: Scene = scene_in(&flow_of(loc), entry, &done);
+            let c: Vec<Fin> = run(&mut vanilla_sim, &second).unwrap();
+            let e: Vec<Fin> = run(&mut edited_sim, &second).unwrap();
+            assert!(e.iter().all(|f| !gave(f, &flag)), "{loc}");
+            assert_eq!(milks(&c), milks(&e), "{loc} the second milking is vanilla");
+        }
     }
 }

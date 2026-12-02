@@ -83,11 +83,16 @@ fn give_and_wrap(d: &Data, placed: &BM<String, String>, loc: &str, item: &str, f
     let shelf: bool = crate::shops::is_loc(loc) && crate::shops::jobs::tiered_family(d, item).is_some();
     if shelf {
         if covered(d, placed, f) { (Give::Flow, true) } else { (Give::Open, false) }
-    } else if fixed_spot(d, loc) || (crate::slice::flow_rules::priced_sale(d, loc) && !crate::scrubs_a::home(d, loc, item)) {
+    } else if fixed_spot(d, loc) {
         (Give::Open, false)
+    } else if d.flow.by_name(loc).is_some_and(crate::scrubs_b::is_b) && !crate::scrubs_a::home(d, loc, item) {
+        // A menu scrub's sale entry asks the tier chain too (scrubs_b::flow::add).
+        if covered(d, placed, f) { (Give::Flow, true) } else { (Give::Open, false) }
     } else if is_sale(d, loc) {
         if crate::scrubs_a::home(d, loc, item) {
             (native(d, f, loc), false)
+        } else if crate::scrubs_b::shares_sale(d, placed, loc) {
+            (Give::Open, false)
         } else if d.flow_ok(loc) && covered(d, placed, f) {
             (Give::Flow, true)
         } else {
@@ -455,23 +460,25 @@ mod tests {
     }
 
     #[test]
-    fn a_priced_sale_gets_the_tier_of_the_reach_order_and_not_the_top_tier() {
+    fn a_priced_sale_sells_the_next_tier_at_run_time_and_fixes_none() {
         let d: Data = Data::load().unwrap();
         let s: Settings = with(&[("shuffle_chests", "overworld")]);
-        // A scrub sale stays one plain call (crate::slice::flow_rules::priced_sale), so an upgrade
-        // there sells the tier the copies reachable before it fix.
+        // A scrub sale is wrapped in the tier chain (flow_wrap, progressive::wrap_sale_as), so an
+        // upgrade there sells the next tier the player lacks, however early another copy is found.
         let sale: &str = "HF Deku Scrub Grotto";
         assert!(crate::slice::flow_rules::priced_sale(&d, sale));
         let (w, mut place): (World, Placement) = lone_slingshot(&d, &s, sale);
         let placed: BM<String, String> = map(&[(sale, "Slingshot"), ("Deku Tree Slingshot Chest", "Rupees (5)")]);
-        assert_eq!(give(&slots(&d, &placed), sale), Some(Give::Open));
+        assert_eq!(give(&slots(&d, &placed), sale), Some(Give::Flow));
         let v: Verdict = judge(&d, &w, &place, &placed).unwrap();
-        assert_eq!(v.assign.get(sale).map(|s| s.as_str()), Some("Item_Range_SlingShot"));
+        assert!(!v.assign.contains_key(sale), "{:?}", v.assign);
         assert!(!v.bad.iter().any(|b| b.starts_with(sale)), "{:?}", v.bad);
         place.put(w.loc("KF Midos Top Left Chest").unwrap(), w.item("Slingshot").unwrap());
         let early: BM<String, String> = map(&[(sale, "Slingshot"), ("KF Midos Top Left Chest", "Slingshot"), ("Deku Tree Slingshot Chest", "Rupees (5)")]);
+        assert_eq!(give(&slots(&d, &early), sale), Some(Give::Flow));
         let v: Verdict = judge(&d, &w, &place, &early).unwrap();
-        assert_eq!(v.assign.get(sale).map(|s| s.as_str()), Some("Item_BulletBag_Medium"));
+        assert!(!v.assign.contains_key(sale), "{:?}", v.assign);
+        assert!(crate::slice::flow_wrap::wraps(&d, &SeedFile::new("t", &s, &d.scan.game, early).unwrap()).contains_key(sale));
     }
 
     #[test]

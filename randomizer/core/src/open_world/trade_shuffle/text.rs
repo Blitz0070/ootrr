@@ -70,7 +70,7 @@ pub fn archive(raw: &[u8]) -> Res<Vec<u8>> {
     archive_of(raw, all())
 }
 
-/// The same for the child's three trade items only (the child switch without adult trade shuffle).
+/// The same for the child's three trade items only (the adult trade quest checks are off).
 pub fn archive_kid(raw: &[u8]) -> Res<Vec<u8>> {
     archive_of(raw, KID.iter().zip(KID_SHORT))
 }

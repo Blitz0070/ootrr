@@ -16,10 +16,10 @@
         "region_name": "Bottom of the Well Main Area",
         "dungeon": "Bottom of the Well",
         "locations": {
-            "Bottom of the Well Front Center Bombable Chest": "has_explosives",
+            "Bottom of the Well Front Center Bombable Chest": "Bombs",
             "Bottom of the Well Freestanding Key": "((Progressive_Scale, 2) or can_play(Zeldas_Lullaby)) and (Sticks or can_use(Dins_Fire))",
             "Bottom of the Well Map Chest": "
-                has_explosives or
+                Bombs or
                 (Progressive_Strength_Upgrade and
                     (at('Bottom of the Well Behind Locked Doors', True) or can_use(Dins_Fire)))",
             "Bottom of the Well Near Entrance Pot 1": "True",
@@ -57,7 +57,7 @@
             "Bottom of the Well Right Bottom Fake Wall Chest": "True",
             "Bottom of the Well Compass Chest": "True",
             "Bottom of the Well Center Skulltula Chest": "True",
-            "Bottom of the Well Back Left Bombable Chest": "has_explosives",
+            "Bottom of the Well Back Left Bombable Chest": "Bombs",
             # The east rooms past the fake walls are open in the remake: no key is spent
             # on the way to the Deku Shield chest or the Like Like cage.
             "Bottom of the Well Fire Keese Chest": "True",

@@ -14,9 +14,13 @@
 //! bag, a chest's own pre grant is not repeated (the bag is already owned), a bigger bag is never
 //! lowered, and a weapon that came some other way gets its bag at the next item get.
 //!
-//! In game (2026-11-19) the Slingshot from the lost dog lady still came with no bullet bag: right
-//! after the pouch add of a held up gift the game does not report the weapon as owned yet, so that
-//! question fails. So every give that hands out the Bow or Slingshot tier itself is also followed,
+//! What the game data holds after an add can only be read a few frames later. Asked in the same
+//! frame, a player who just got the weapon does not own it yet, so the first Bow or Slingshot from
+//! the ground came with no bag until the next item (seen in the game as a Bow at 0/0). So the
+//! questions wait a few frames first ([`settle`]).
+//!
+//! In game (2026-11-19) the Slingshot from the lost dog lady came with no bullet bag for the same
+//! reason. So every give that hands out the Bow or Slingshot tier itself is also followed,
 //! once its whole get event is over, by the bag adds ([`after`], [`follow`]): no bag of any size,
 //! then the small bag and its ammo, added like Saria's gift, the way crate::ocarina_hold adds an
 //! Ocarina after its gift. That question asks only about the bags, so it needs no ownership of
@@ -75,6 +79,12 @@ fn bags(f: &mut Flow, prefix: &str, b: &Bag, then: u16) -> Res<u16> {
         at = owns(f, prefix, t, then, at)?;
     }
     Ok(at)
+}
+
+/// Waits until the game data shows what the add before it did.
+fn settle(f: &mut Flow, next: u16) -> Res<u16> {
+    let (a, x): (u16, u16) = crate::debug_names::wait_slot(f)?;
+    push_as(f, PREFIX, Kind::Action { next, actor: a, act: x, params: Some(crate::debug_names::wait(crate::pickup_tiers::SETTLE)) })
 }
 
 /// The questions and adds of one kit, ending at `then`. Returns its first event.
@@ -175,6 +185,7 @@ pub fn patch(f: &mut Flow, i: usize, name: &str) -> Res<()> {
     for (weapon, b) in KITS.iter().rev() {
         at = kit(f, weapon, b, at)?;
     }
+    at = settle(f, at)?;
     if let Kind::Action { next, .. } = &mut f.events[i].kind {
         *next = at;
     }
@@ -237,6 +248,9 @@ mod tests {
             panic!("no add");
         };
         let mut at: u16 = *next;
+        // Like the game, the weapon the add before `from` gave only shows after a wait.
+        let gift: bool = !matches!(&f.events[from].kind, Kind::Action { .. });
+        let mut waited: bool = gift;
         for _ in 0..f.events.len() {
             if at == stop {
                 return out;
@@ -244,8 +258,12 @@ mod tests {
             match &f.events[at as usize].kind {
                 Kind::Switch { cases, params, .. } => {
                     let who: Option<&Val> = params.as_ref().and_then(|c| c.get("ActorName"));
-                    let has: bool = matches!(who, Some(Val::Str(s)) if owned.contains(&s.as_str()));
+                    let has: bool = matches!(who, Some(Val::Str(s)) if owned.contains(&s.as_str()) && (waited || !s.starts_with("Weapon_")));
                     at = cases.iter().find(|c| c.val == if has { 0 } else { 1 }).unwrap().ev;
+                }
+                Kind::Action { next, params, .. } if params.as_ref().is_some_and(|c| c.get("Frames").is_some()) => {
+                    waited = true;
+                    at = *next;
                 }
                 Kind::Action { next, params, .. } => {
                     let c: &Cont = params.as_ref().unwrap();

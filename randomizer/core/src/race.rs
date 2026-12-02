@@ -236,6 +236,7 @@ pub fn make(rf: &RaceFile) -> Res<SeedFile> {
     if let Some(s) = known(rf) {
         return Ok(s);
     }
+    crate::open_world::trade_shuffle::refuse_old(&rf.settings_string)?;
     let l: Loaded = Settings::decode(&rf.settings_string)?;
     let g: Generated = crate::slice::generate_with(&l.settings, &rf.seed, &opts())?;
     if g.seed_file.checksum() != rf.hash {

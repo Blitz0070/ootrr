@@ -11,6 +11,7 @@ ootrr-mem = { path = "../randomizer/mem" }
 ootrr-os = { path = "../randomizer/os" }
 
 [dev-dependencies]
+ootrr-core = { path = "../randomizer/core", features = ["fixtures"] }
 ootrr-game = { path = "../randomizer/game", features = ["fixtures"] }
 
 [lints]

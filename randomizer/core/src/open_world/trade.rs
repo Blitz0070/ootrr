@@ -49,6 +49,11 @@ pub const TALON: &str = "Npc_Hylia_Talon_Adult_Kakariko";
 pub const TALON_STEPS: [&str; 3] = ["Step01", "Step01_01", "Step02"];
 pub const TALON_AFTER: &str = "SubEvent_GetSwordBigGoron_IsAfter_Step02_Exp";
 pub const TALON_GUARD: &str = "OOTRRTradeTalon";
+/// Talon's requests also wait until Anju's first gift has started the quest. She only offers it at
+/// Ready, and a Pocket Cucco found elsewhere wakes Talon before it: his Step01 then took her gift
+/// away for good.
+pub const TALON_READY: &str = "OOTRRTradeReady";
+pub const STARTED: &str = super::trade_shuffle::STARTED;
 
 pub const UNREACT: &str = "GetSwordBigGoron_Oyakata_Adult_UnreactCojiro";
 
@@ -111,11 +116,13 @@ pub fn anju(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
-/// Talon's step requests run only while the quest is not past Step02.
+/// Talon's step requests run only once the quest has started, while it is not past Step02.
 pub fn talon(b: &mut Bf) -> Res<()> {
-    let g: Vec<String> = guard::guard_steps(b, TALON, QUEST, &TALON_STEPS, TALON_AFTER, Run::WhenFalse, TALON_GUARD)?;
-    if g.len() != TALON_STEPS.len() {
-        return Err(Error::Msg(format!("trade: expected {} step requests in {TALON}, guarded {}", TALON_STEPS.len(), g.len())));
+    for (exp, run, prefix) in [(TALON_AFTER, Run::WhenFalse, TALON_GUARD), (STARTED, Run::WhenTrue, TALON_READY)] {
+        let g: Vec<String> = guard::guard_steps(b, TALON, QUEST, &TALON_STEPS, exp, run, prefix)?;
+        if g.len() != TALON_STEPS.len() {
+            return Err(Error::Msg(format!("trade: expected {} step requests in {TALON}, guarded {}", TALON_STEPS.len(), g.len())));
+        }
     }
     Ok(())
 }
@@ -255,6 +262,49 @@ mod tests {
             let c: Vec<(u32, String)> = cases(f, w);
             assert!(c.len() == 2 && c[0].1 == c[1].1, "{w} {c:?}");
         }
+    }
+
+    /// A Pocket Cucco found before Anju's first gift wakes Talon, whose step requests must leave
+    /// the quest at Ready, where Anju offers it.
+    #[test]
+    fn waking_talon_before_anjus_first_gift_keeps_her_gift() {
+        let Some(r) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let scene = |flow: &str, entry: &str, step: &str, epona: &str, crowed: bool| Scene {
+            flow: flow.to_string(),
+            entry: entry.to_string(),
+            set: [("Sequence_IsChildhood", "false"), ("Step_SubEvent_GetSwordBigGoron", step), ("Step_Get_Epona", epona), (CROWED, if crowed { "true" } else { "false" })]
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            own: vec![("Item_PocketCucco".to_string(), 1)],
+        };
+        let mut fl: HM<String, Flow> = HM::new();
+        fl.insert(TALON.to_string(), edited(&mut rf, TALON).flows.remove(0));
+        let mut vanilla = sim(&r, HM::new()).unwrap();
+        let mut s = sim(&r, fl).unwrap();
+        let show: &str = "Npc_Hylia_Talon_Adult_ShowPocketCucco";
+        let talk: &str = "KakarikoVillage_CrowedCucco_Npc_Hylia_Talon_Adult_Talk";
+        let asks = |fins: &[Fin]| fins.iter().any(|f| f.m.reqs.iter().any(|q| q.starts_with(QUEST)));
+        assert!(asks(&run(&mut vanilla, &scene(TALON, show, "Ready", "Ready", false)).unwrap()), "the game's Talon starts the quest himself");
+        for (entry, crowed) in [(show, false), (talk, true)] {
+            for epona in ["Ready", "Complete"] {
+                let fins: Vec<Fin> = run(&mut s, &scene(TALON, entry, "Ready", epona, crowed)).unwrap();
+                assert!(!fins.is_empty() && !asks(&fins), "{entry} with Epona {epona} moves the quest past Ready");
+            }
+        }
+        let woken: Vec<Fin> = run(&mut s, &scene(TALON, show, "Ready", "Ready", false)).unwrap();
+        assert!(woken.iter().any(|f| f.m.writes.get(CROWED).map(|v| v.as_str()) == Some("true")), "Talon still wakes");
+        // Once Anju's gift has started the quest, he asks for his step as before.
+        assert!(asks(&run(&mut s, &scene(TALON, show, "EggHatched", "Ready", false)).unwrap()));
+        // Her gift talk is the one her schedule picks at Ready, and it gives with the Pocket Cucco held.
+        let gift = run(&mut s, &scene(ANJU, "Before_StartSubEvent_Talk", "Ready", "Ready", true)).unwrap();
+        assert!(gift.iter().any(|f| granted(f, "Item_PocketEgg") == 1), "Anju offers her first gift");
+        let raw: Vec<u8> = rf.read(&super::super::kokiri::schedule_path(ANJU)).unwrap();
+        let y = crate::byml::Byml::parse(&raw).unwrap();
+        let conds = y.root.get(super::super::kokiri::CONDS).and_then(|c| c.as_arr()).unwrap();
+        let ready = |c: &&crate::byml::Node| c.get(super::super::kokiri::FLAG).and_then(|f| f.as_str()) == Some(STARTED) && c.get(super::super::kokiri::REVERSE) == Some(&crate::byml::Node::Bool(true));
+        assert_eq!(conds.iter().filter(ready).count(), 1, "her schedule drops the gift talk once the quest has started");
     }
 
     #[test]

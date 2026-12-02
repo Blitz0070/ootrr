@@ -157,6 +157,24 @@ impl Schema {
         Ok(out)
     }
 
+    /// Whether `text` writes the setting numbers `nums`, in that order: which settings an older
+    /// build wrote, before decode moves them to today's. None for text that is no settings string.
+    pub fn writes(text: &str, nums: [u16; 2]) -> Option<[bool; 2]> {
+        let (_, rest) = split_prefix(text.trim()).ok()?;
+        let all: Vec<u8> = b32_decode(rest).ok()?;
+        let mut r: Rd = Rd::new(&all[..all.len().checked_sub(2)?]);
+        let mut out: [bool; 2] = [false; 2];
+        while !r.done() {
+            let num: u64 = r.varint().ok()?;
+            let len: u64 = r.varint().ok()?;
+            let p: &[u8] = r.take(usize::try_from(len).ok().filter(|l| *l <= r.left())?).ok()?;
+            for (o, n) in out.iter_mut().zip(nums) {
+                *o |= num == u64::from(n) && p == [1];
+            }
+        }
+        Some(out)
+    }
+
     pub fn decode(&self, text: &str) -> Res<(Vals, Vec<String>)> {
         let (ver, rest) = split_prefix(text.trim())?;
         if ver != STRING_VERSION {
@@ -177,6 +195,7 @@ impl Schema {
         let mut r: Rd = Rd::new(body);
         let mut last: Option<u64> = None;
         let mut chosen: bool = false;
+        let mut trade: Option<bool> = None;
         while !r.done() {
             let num: u64 = r.varint()?;
             let len: u64 = r.varint()?;
@@ -189,6 +208,7 @@ impl Schema {
             }
             last = Some(num);
             match self.by_num(num as u16) {
+                None if num as u16 == crate::open_world::trade_shuffle::OLD.0 => trade = Some(p == [1]),
                 None => match super::list::retired_num(num as u16) {
                     Some(id) => w.push(format!("setting number {num} ({id}) was removed, its value is ignored")),
                     None => w.push(format!("unknown setting number {num} ignored")),
@@ -202,6 +222,7 @@ impl Schema {
             }
         }
         crate::door_gate::legacy(&mut v, chosen);
+        crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut w);
         self.normalize(&mut v);
         self.validate(&v)?;
         Ok((v, w))
@@ -478,6 +499,57 @@ mod tests {
         let l: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
         assert_eq!(l.settings.get("shuffle_shops"), Some(&Value::s("deals_2")));
         assert_eq!(l.warnings, vec!["setting shop_deal_gear was removed, its value is ignored".to_string()]);
+    }
+
+    /// Setting 53 gave each trade hand in one extra item and left the trade items in their chain.
+    /// A string or file that turned it on now shuffles the trade items, as 171 always did.
+    #[test]
+    fn the_old_trade_checks_turn_the_trade_shuffle_on_and_old_seeds_are_refused() {
+        use crate::open_world::trade_shuffle::{refuse_old, MERGED, NUM, OLD, SETTING};
+        let real: &Schema = crate::settings::schema();
+        assert!(real.by_num(OLD.0).is_none() && real.get(OLD.1).is_none());
+        assert_eq!(real.by_num(NUM).map(|s| s.id.as_str()), Some(SETTING));
+        // A string with the NPC rewards on, which both settings need, plus `nums`.
+        let mut v: Vals = real.wire_defaults();
+        v.insert("shuffle_rewards".to_string(), Value::s("supported"));
+        let base: String = real.encode(&v).unwrap();
+        let string = |nums: &[u16]| -> String {
+            let (_, rest) = split_prefix(&base).unwrap();
+            let all: Vec<u8> = b32_decode(rest).unwrap();
+            let mut r: Rd = Rd::new(&all[..all.len() - 2]);
+            let mut es: Vec<(u64, Vec<u8>)> = nums.iter().map(|n| (u64::from(*n), vec![1])).collect();
+            while !r.done() {
+                let num: u64 = r.varint().unwrap();
+                let len: u64 = r.varint().unwrap();
+                es.push((num, r.take(len as usize).unwrap().to_vec()));
+            }
+            es.sort();
+            let mut body: Vec<u8> = Vec::new();
+            for (num, p) in &es {
+                entry(&mut body, *num, p);
+            }
+            wrap(body)
+        };
+        // The old checks alone, the old shuffle, today's setting, neither: the value and whether
+        // the import says it changed, then whether a seed made with the string still builds.
+        for (nums, on, said, builds) in [(&[OLD.0][..], true, true, false), (&[OLD.0, NUM], true, false, true), (&[NUM], true, false, true), (&[], false, false, true)] {
+            let t: String = string(nums);
+            let (v, w) = real.decode(&t).unwrap();
+            assert_eq!(v.get(SETTING), Some(&Value::Bool(on)), "{nums:?}");
+            assert_eq!(w.iter().any(|x| x == MERGED), said, "{nums:?}: {w:?}");
+            assert_eq!(w.len(), usize::from(said), "{nums:?}: {w:?}");
+            assert_eq!(refuse_old(&t).is_ok(), builds, "{nums:?}");
+            // Written again, the string only carries today's setting.
+            let again: String = real.encode(&v).unwrap();
+            assert_eq!(Schema::writes(&again, [OLD.0, NUM]), Some([false, on]), "{nums:?}");
+        }
+        assert!(refuse_old("pinned").is_ok(), "text that is no settings string is judged elsewhere");
+        for (old, new, on) in [("true", "false", true), ("true", "true", true), ("false", "true", false), ("false", "false", false)] {
+            let j: crate::json::Json = crate::json::parse(&format!("{{\"shuffle_rewards\": \"supported\", \"{}\": {old}, \"{SETTING}\": {new}}}", OLD.1)).unwrap();
+            let l: crate::settings::Loaded = crate::settings::Settings::from_json(&j).unwrap();
+            assert_eq!(l.settings.get(SETTING), Some(&Value::Bool(on)), "{old} {new}");
+            assert_eq!(l.warnings, if old == "true" && new == "false" { vec![MERGED.to_string()] } else { vec![] }, "{old} {new}");
+        }
     }
 
     #[test]

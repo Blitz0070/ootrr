@@ -65,6 +65,10 @@ pub struct Opts {
 pub type Have<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
 
 impl Opts {
+    pub fn cuts(&self) -> bool {
+        self.skip == Skip::All
+    }
+
     pub fn any(&self) -> bool {
         self.skip != Skip::Off || self.anju || self.poe || self.navi != navi_return::Mode::Off || self.bunny != bunny::Mode::Off || self.big_chests || self.blocks || self.owls || self.low_health
     }
@@ -223,13 +227,13 @@ pub fn settings() -> Vec<crate::settings::Setting> {
     use crate::settings::Setting;
     vec![
         Setting::toggle(night_skulls::SUNS_NUM, night_skulls::SUNS, "world", "Night Gold Skulltulas expect Sun's Song", false)
-            .tip("The logic only expects you to get a night Gold Skulltula once you can play Sun's Song, so no check is placed behind one before that. Like the OoTR trick option of the same name. Has no effect with Skulltulas by day."),
+            .tip("The logic won't expect night-only Gold Skulltulas until you have the Sun's Song."),
         Setting::toggle(scarecrow::NUM, scarecrow::SETTING, "world", "Free Scarecrow's Song", false)
-            .tip("Start with Scarecrow's Song and an instant scarecrow: take out the Ocarina at one of Pierre's spots and he appears there, with no song to record or play. The logic counts the song as known, like the OoTR option of the same name. Tested in the game."),
+            .tip("Start with Scarecrow's Song. Take out the Ocarina at a scarecrow spot and Pierre appears."),
         Setting::toggle(tower_escape::NUM, tower_escape::SETTING, "goal", "Skip the tower escape", false)
-            .tip("After Ganondorf falls, Link goes straight to the field below the collapsing tower and the Ganon fight, with no escape run down the tower, so the logic no longer needs the Longshot to finish. Without this, the logic needs the Longshot for the escape. Tested in the game."),
+            .tip("Skip the escape down Ganon's Tower and go straight to the Ganon fight. The Longshot isn't needed to finish."),
         Setting::toggle(low_health::NUM, low_health::SETTING, "world", "Disable low-health warnings", false)
-            .tip("Suppress the low-health beep, Link's critical-health pose and expression, flashing hearts, and the red pulse on Link. Health and damage are unchanged. The red pulse change still needs playtesting."),
+            .tip("Turn off the low-health beep, the flashing hearts and Link's tired look."),
     ]
 }
 

@@ -35,8 +35,8 @@ fn spec(kit: &str) -> Res<Spec> {
 
 pub fn build(rf: &mut Romfs, token: &[Entry], kit: &str) -> Res<Plan> {
     let s: Spec = spec(kit)?;
-    if !rf.root.join(pack_of(&s.item)).is_file() {
-        return Err(E::Msg(format!("the game folder has no pickup actor {}, so the kit pickup {kit} cannot be made and a skulltula cannot drop it", s.item)));
+    if !rf.has(&pack_of(&s.item))? {
+        return Err(E::Msg(format!("the game has no pickup actor {}, so the kit pickup {kit} cannot be made and a skulltula cannot drop it", s.item)));
     }
     plan(&sources(rf, &s.item, token)?, &s)
 }

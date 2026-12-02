@@ -15,7 +15,7 @@ use crate::pickup_pack::meter;
 use crate::pickup_pack::place;
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO};
 use crate::pickup_pack::sizes;
-use crate::pickup_pack::write::{audit, base_dir, earlier, kept, size_table, sized, start, table, tables, Done, File, Opts, Scope};
+use crate::pickup_pack::write::{audit, base_dir, earlier, kept, size_table, sized, start, table_files, tables, Done, File, Opts, Scope};
 use crate::pickup_pack::{is_actor_name, pack_of, Layers, Spec, Style, BASE, DONOR, PACK_DICT};
 use crate::pickup_persist::{cell_of, chain as death_chain, Cell};
 use crate::placement::banc_files;
@@ -565,15 +565,7 @@ fn shipped_tables(rf: &mut Romfs, o: &Opts, modded: bool, pl: &Plan) -> Res<(Vec
         Some(Node::U32(v)) => i32::try_from(*v).unwrap_or(i32::MAX),
         _ => 0,
     };
-    let mut out: Vec<File> = Vec::new();
-    for (i, t) in [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO].iter().enumerate() {
-        let done: &Byml = &three[i];
-        out.push(table(rf, o, modded, t, |y: &mut Byml| {
-            *y = done.clone();
-            Ok(())
-        })?);
-    }
-    Ok((out, heap))
+    Ok((table_files(rf, o, modded, three)?, heap))
 }
 
 fn drop_files(rf: &mut Romfs, o: &Opts, modded: bool, name: &str, drops: &[u64], note: &mut String) -> Res<Vec<File>> {
@@ -631,10 +623,10 @@ pub fn run_with(romfs: &P, load: &P, mod_name: &str, s: &Spec, o: &Opts, drops: 
     let o: &Opts = &Opts { base: base_dir(o)?, ..o.clone() };
     let mut rf: Romfs = Romfs::open(romfs)?;
     let plain: Layers = crate::pickup_pack::model::layers(&mut rf, l)?;
-    if rf.root.join(pack_of(&s.name)).is_file() {
+    if rf.has(&pack_of(&s.name))? {
         return Err(E::Msg(format!("the game already ships {}, use that actor", s.name)));
     }
-    if !rf.root.join(pack_of(&s.item)).is_file() {
+    if !rf.has(&pack_of(&s.item))? {
         return Err(E::Msg(format!("the game has no actor pack for {}", s.item)));
     }
     clean_base(&rf, o.base.as_ref())?;
@@ -645,7 +637,9 @@ pub fn run_with(romfs: &P, load: &P, mod_name: &str, s: &Spec, o: &Opts, drops: 
         if from_pickup {
             return Err(E::Format("pickup kit: a shipped pickup keeps its own model, the model layer is only for an item"));
         }
-        packs.push(sarc::parse(&rf.read_zs(&pack_of(m))?)?);
+        // Another player's item has its look in the mod only (crate::ap::item).
+        let made: Option<&PB> = if rf.has(&pack_of(m))? { None } else { o.base.as_ref() };
+        packs.push(sarc::parse(&start(&mut rf, made, &pack_of(m))?)?);
     }
     let lifted: Layers = crate::pickup_pack::lift::layers(&mut rf, &s.item, &plain)?;
     let l: &Layers = &lifted;

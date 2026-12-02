@@ -23,6 +23,7 @@ function pick_input(dir, accept) {
 }
 
 function kind_of(title) {
+  if (/merge/i.test(title)) return "merge";
   if (/mod folder/i.test(title)) return "mod";
   if (/update/i.test(title)) return "update";
   return "game";

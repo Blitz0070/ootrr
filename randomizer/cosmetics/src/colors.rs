@@ -109,7 +109,7 @@ pub enum Look {
     Cloth,
     Whole,
     Metal,
-    /// The soft cloth ramp in one flat colour, the part's own hues dropped (the mirror face,
+    /// All but the greyest pixels in one flat colour, the part's own hues dropped (the mirror face,
     /// whose pastel rainbow would otherwise turn into another rainbow).
     Sheen,
     /// Only strongly coloured pixels: the gold of a hilt, not the pale grip wrap beside it.
@@ -138,6 +138,7 @@ const C1: &str = "ns_param_color1";
 const C2: &str = "ns_param_color2";
 const C3: &str = "ns_param_color3";
 const SOFT: (f32, f32) = (3.0, 12.0);
+const SHEEN: (f32, f32) = (3.5, 5.0);
 const ALL: (f32, f32) = (-1.0, 0.0);
 const METAL: (f32, f32) = (14.0, 30.0);
 const VIVID: (f32, f32) = (55.0, 80.0);
@@ -253,8 +254,10 @@ pub const ITEMS: [Item; 43] = [
     part("hylian_shield", "Hylian Shield", GEAR, &[HYLIAN], Some((231.0, 35.0)), Look::Plain),
     metal("hylian_trim", "Hylian Shield trim", GEAR, &[HYLIAN], (0.42, 1.0)),
     part("mirror_shield", "Mirror Shield", GEAR, &[MIRROR], Some((2.0, 14.0)), Look::Plain),
-    // The mirror face is pale violet and white on the albedo; its shine is a sphere map.
-    Item { whole: &["Mt_Weapon_Shield_Mirror_Sphere_Emc"], ..part("mirror_face", "Mirror Shield mirror", GEAR, &[MIRROR], Some((240.0, 45.0)), Look::Sheen) },
+    // The mirror face is a pale rainbow from green over blue to pink on the albedo, so it
+    // takes every hue but the warm ones of the steel, and the lightness floor keeps it off the
+    // red frame and the leather. Its shine is a sphere map.
+    Item { whole: &["Mt_Weapon_Shield_Mirror_Sphere_Emc"], light: (0.58, 1.0), ..part("mirror_face", "Mirror Shield mirror", GEAR, &[MIRROR], Some((225.0, 100.0)), Look::Sheen) },
     vals("boomerang", "Boomerang gem", GEAR, &[("Item_Boomerang.Item_Boomerang", "Mt_Item_Boomerang_Gem", C0), ("Item_Boomerang.Item_Boomerang", "Mt_Item_Boomerang_Gem", C1), ("Item_Boomerang.Item_Boomerang", "Mt_Item_Boomerang_Gem", C2)]),
     vals(
         "gauntlets",
@@ -315,7 +318,7 @@ impl Item {
             Look::Cloth => t.chroma(SOFT.0, SOFT.1),
             Look::Whole => t.chroma(ALL.0, ALL.1),
             Look::Metal => t.grey(METAL.0, METAL.1),
-            Look::Sheen => t.chroma(SOFT.0, SOFT.1).flat(),
+            Look::Sheen => t.chroma(SHEEN.0, SHEEN.1).flat(),
             Look::Vivid => t.chroma(VIVID.0, VIVID.1),
         };
         t.light(self.light.0, self.light.1)
@@ -470,20 +473,6 @@ fn fitted(raw: &[u8], t: Tint) -> Res<Option<Tint>> {
     Ok(t.fit(&all))
 }
 
-/// Every game file the colour shuffle may read. A missing one is skipped, not reported,
-/// so a partial copy of the game (an unpacked .nup or .nx) must hold all of them.
-pub fn files() -> Vec<String> {
-    let mut out: Vec<String> = vec![NAMES.to_string(), rsizetable::TABLE_PATH.to_string()];
-    for it in &ITEMS {
-        out.extend(it.textures().map(|t| tex_path(source_of(t.0))));
-        out.extend(it.vals.iter().map(|v| model_path(v.0)));
-    }
-    out.extend(COPIES.iter().flat_map(|c| c.2.iter()).map(|m| model_path(m)));
-    out.sort();
-    out.dedup();
-    out
-}
-
 fn tex_path(name: &str) -> String {
     format!("Tex/{name}.bntx.zs")
 }
@@ -605,7 +594,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
     let (mut files, mut bytes): (usize, u64) = (0, 0);
     for (name, parts) in by_texture(&todo) {
         let src: &str = source_of(name);
-        let Ok(z) = rf.read(&tex_path(src)) else {
+        let Some(z) = rf.read_opt(&tex_path(src))? else {
             continue;
         };
         let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
@@ -651,7 +640,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
     models.dedup();
     for m in models {
         let r: String = model_path(m);
-        let Ok(z) = rf.read(&r) else {
+        let Some(z) = rf.read_opt(&r)? else {
             continue;
         };
         let mut raw: Vec<u8> = rf.zs.decompress(&z)?;
@@ -700,10 +689,11 @@ pub fn preview(romfs: &P, out: &P, c: Colors, picks: &Picks, seed: &str) -> Res<
     fs::create_dir_all(out)?;
     let todo: Vec<Planned> = plan(c, seed, picks);
     for (t, parts) in by_texture(&todo) {
-        let Ok(old) = rf.read_zs(&tex_path(source_of(t))) else {
+        let Some(z) = rf.read_opt(&tex_path(source_of(t)))? else {
             lines.push(format!("{t}: missing"));
             continue;
         };
+        let old: Vec<u8> = rf.zs.decompress(&z)?;
         let mut fits: Vec<Tint> = Vec::new();
         for ((it, _), tn) in &parts {
             match fitted(&old, *tn)? {
@@ -737,6 +727,11 @@ pub fn preview(romfs: &P, out: &P, c: Colors, picks: &Picks, seed: &str) -> Res<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn files() -> std::collections::BTreeSet<String> {
+        let items = ITEMS.iter().flat_map(|it| it.textures().map(|t| tex_path(source_of(t.0))).chain(it.vals.iter().map(|v| model_path(v.0))));
+        items.chain(COPIES.iter().flat_map(|c| c.2.iter()).map(|m| model_path(m))).collect()
+    }
     use crate::bfres::fixture;
 
     fn none() -> Picks {
@@ -1158,6 +1153,70 @@ mod tests {
                 assert_eq!(repaint::repaint(&mut same, &|c| c).unwrap().changed, 0, "{t}");
                 assert_eq!(same, old, "{t}");
             }
+        }
+    }
+
+    /// The share of a texture's blocks whose texels are far from the colours they should show.
+    fn broken(old: &[u8], new: &[u8], fits: &[Tint]) -> f64 {
+        const FAR: u64 = 24;
+        let t: Tex = bntx::parse(old).unwrap().remove(0);
+        let (cw, ch): (usize, usize) = surface::kind(t.fmt).unwrap().cell();
+        let (was, now): (Img, Img) = (surface::decode(old, &t).unwrap(), surface::decode(new, &t).unwrap());
+        let (mut all, mut bad): (usize, usize) = (0, 0);
+        for by in 0..t.h / ch {
+            for bx in 0..t.w / cw {
+                let mut off: u64 = 0;
+                for i in 0..cw * ch {
+                    let (x, y): (usize, usize) = (bx * cw + i % cw, by * ch + i / cw);
+                    let (p, q): ([u8; 4], [u8; 4]) = (was.at(x, y), now.at(x, y));
+                    let w: [u8; 3] = combined(fits, [p[0], p[1], p[2]]);
+                    off += (0..3).map(|c| (w[c].abs_diff(q[c]) as u64).pow(2)).sum::<u64>();
+                }
+                all += 1;
+                bad += (off > FAR * FAR * 3 * (cw * ch) as u64) as usize;
+            }
+        }
+        bad as f64 / all as f64
+    }
+
+    #[test]
+    fn no_real_texture_breaks_up_into_blocks() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        // The steel of the Hylian Shield once broke up in a quarter of its blocks, the mirror,
+        // the ropes and the belts in up to one in twenty.
+        let names: [&str; 6] = [HYLIAN, MIRROR, CHILD_LEATHER, "Mt_Cloth_Parts_Player_Child_Alb", "Mt_Angin_Acs_Player_Adult_Alb", LINK_TILE];
+        for seed in ["first seed", "second seed"] {
+            for (name, parts) in by_texture(&plan(Colors::Random, seed, &none())).into_iter().filter(|x| names.contains(&x.0)) {
+                let old: Vec<u8> = rf.read_zs(&tex_path(source_of(name))).unwrap();
+                let fits: Vec<Tint> = parts.iter().filter_map(|p| fitted(&old, p.1).unwrap()).collect();
+                let mut new: Vec<u8> = old.clone();
+                repaint::repaint(&mut new, &|px| combined(&fits, px)).unwrap();
+                let share: f64 = broken(&old, &new, &fits);
+                assert!(share < 0.002, "{seed} {name}: {:.2}% of the blocks are broken", share * 100.0);
+            }
+        }
+    }
+
+    #[test]
+    fn the_real_mirror_face_is_painted_and_the_rest_of_the_shield_is_not() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&tex_path(MIRROR)).unwrap();
+        let img: Img = surface::decode(&raw, &bntx::parse(&raw).unwrap()[0]).unwrap();
+        let t: Tint = item("mirror_face").tint([0, 0, 0]);
+        let share = |x0: usize, x1: usize, y0: usize, y1: usize| {
+            let hits: usize = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|(x, y)| t.weight(img.at(*x, *y)[..3].try_into().unwrap()) > 0.5).count();
+            hits as f64 / ((x1 - x0) * (y1 - y0)) as f64
+        };
+        let face: f64 = share(40, 270, 60, 390);
+        assert!(face > 0.98, "the face: {face}");
+        for (what, got) in [("steel", share(260, 440, 400, 480)), ("leather", share(300, 640, 20, 480)), ("strap", share(640, 768, 20, 480)), ("frame", share(0, 768, 520, 768))] {
+            assert!(got < 0.005, "{what}: {got}");
         }
     }
 

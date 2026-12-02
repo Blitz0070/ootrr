@@ -25,6 +25,12 @@ pub const ANALYZED_TEMPLATE: &str = "NaviLockOnHint";
 /// keep the shorter limit of [`crate::ap::item::MAX_ACTOR`].
 pub const MAX_ACTOR: usize = 29;
 pub const PENDING: &str = "OOTRR.AP.Pending";
+/// On from the start of an item get until its item is added. See [`add_one`].
+pub const BUSY: &str = "OOTRR.AP.Busy";
+/// The pouch add of every item get, in [`WINDOW_FLOW`]. An autosave can follow it.
+pub const POUCH_ADD: (usize, &str) = (0, "Event0");
+/// The rupee actors and what they are worth.
+pub const RUPEES: [(&str, i32); 5] = [("TBox_Rupee_Green", 1), ("TBox_Rupee_Blue", 5), ("TBox_Rupee_Red", 20), ("TBox_Rupee_Purple", 50), ("TBox_Rupee_Gold", 200)];
 pub const DISPATCH: &str = "OOTRR_AP_Dispatch";
 const ASK_BOOL: &str = "EventQueryIsGameDataBool";
 const YES: u32 = 0;
@@ -36,6 +42,8 @@ pub enum Style {
     Get(String),
     Tiers(String, String),
     Window(String),
+    /// Rupees, added with no item get, so a long queue stays short.
+    Rupees(i32),
     Dungeon(String, crate::gift_keys::Item, &'static str),
 }
 
@@ -94,7 +102,13 @@ impl Record {
             None => {
                 let actor: String = i.actor.clone().ok_or_else(|| Error::Msg(format!("mailbox: {item} has no actor the game can hand out")))?;
                 actor_ok(&actor)?;
-                if crate::ocarina_hold::no_anim(&actor) { Style::Window(actor) } else { Style::Get(actor) }
+                if let Some((_, n)) = RUPEES.iter().find(|r| r.0 == actor) {
+                    Style::Rupees(*n)
+                } else if crate::ocarina_hold::no_anim(&actor) {
+                    Style::Window(actor)
+                } else {
+                    Style::Get(actor)
+                }
             }
         };
         Ok(Record { key: key.to_string(), item: item.to_string(), style })
@@ -104,8 +118,17 @@ impl Record {
         match &self.style {
             Style::Window(_) | Style::Dungeon(..) => true,
             Style::Tiers(fam, _) => crate::progressive::tiers(fam).is_ok_and(|t| t.iter().any(|a| crate::ocarina_hold::no_anim(a))),
-            Style::Get(_) => false,
+            Style::Get(_) | Style::Rupees(_) => false,
         }
+    }
+
+    /// Handed over with no item get. The dispatch gives every one it is asked for at once.
+    pub fn quiet(&self) -> bool {
+        matches!(self.style, Style::Rupees(_))
+    }
+
+    pub fn open(&self) -> String {
+        format!("OOTRR.AP.Open.{}", self.key)
     }
 
     pub fn recv(&self) -> String {
@@ -122,9 +145,15 @@ impl Record {
 }
 
 pub fn flags(recs: &[Record]) -> Vec<String> {
-    let mut v: Vec<String> = recs.iter().flat_map(|r| [r.recv(), r.got()]).collect();
+    let mut v: Vec<String> = Vec::with_capacity(recs.len() * 3 + 2);
+    for r in recs {
+        v.extend([r.recv(), r.got()]);
+        if !r.quiet() {
+            v.push(r.open());
+        }
+    }
     if !recs.is_empty() {
-        v.push(PENDING.to_string());
+        v.extend([PENDING.to_string(), BUSY.to_string()]);
     }
     v
 }
@@ -157,70 +186,139 @@ fn give_params(actor: &str) -> Cont {
     Cont { items: vec![("ActorName".to_string(), Val::Str(actor.to_string())), ("IsNpcEventStarter".to_string(), Val::Bool(0))] }
 }
 
+fn set_to(f: &mut Flow, name: String, flag: String, on: bool, next: u16) -> Res<u16> {
+    let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
+    let params: Cont = if on { set_bool(flag) } else { clear_bool(flag) };
+    push(f, name, Kind::Action { next, actor: a, act: set, params: Some(params) })
+}
+
+fn show(f: &mut Flow, name: String, actor: &str, next: u16) -> Res<u16> {
+    let p: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(actor.to_string()))] };
+    push(f, name, Kind::Sub { next, params: Some(p), flow: WINDOW_FLOW.to_string(), entry: WINDOW_ENTRY.to_string() })
+}
+
+/// The entry that hands over one record.
+///
+/// A save must hold an item and its Got flag, or neither. For key items the item get asks for an
+/// autosave right after its pouch add, long before the get ends. A Got set at the end could be
+/// missing from that save, and the item came again from it. So:
+///
+/// - The entry sets Open (which item it is), Busy and Got before the item get.
+/// - The pouch add clears Busy in the same step ([`clear_busy`]).
+/// - The end sets Got again and clears Busy and Open.
+///
+/// A save made before the add holds Got with Busy still on. The client then knows that the get
+/// was cut off and which item it was, and offers it again. The window gives add the item and set
+/// Got side by side, so they set Got only there.
 fn add_one(f: &mut Flow, r: &Record) -> Res<()> {
     let name: String = r.event();
     if f.entries.iter().any(|e| e.name == name) {
         return Err(Error::Msg(format!("mailbox: {GIVE_FLOW} already has an entry {name}")));
     }
-    let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
-    let got: u16 = push(f, format!("{name}_Got"), Kind::Action { next: NONE, actor: a, act: set, params: Some(set_bool(r.got())) })?;
-    let (main, subs): (u16, Vec<u16>) = match &r.style {
+    let give_name: String = format!("{name}_Give");
+    let closed: u16 = set_to(f, format!("{name}_Closed"), r.open(), false, NONE)?;
+    let free: u16 = set_to(f, format!("{name}_Free"), BUSY.to_string(), false, closed)?;
+    let got: u16 = set_to(f, format!("{name}_Got"), r.got(), true, free)?;
+    let early: bool = !r.windowed();
+    let (give, subs): (u16, Vec<u16>) = match &r.style {
         Style::Get(actor) => {
-            let give: u16 = push(f, format!("{name}_Give"), Kind::Sub { next: got, params: Some(give_params(actor)), flow: String::new(), entry: GIVE_ENTRY.to_string() })?;
+            let give: u16 = push(f, give_name.clone(), Kind::Sub { next: got, params: Some(give_params(actor)), flow: String::new(), entry: GIVE_ENTRY.to_string() })?;
             (give, vec![give])
         }
-        Style::Tiers(fam, _) if r.windowed() => {
+        Style::Tiers(_, first) if early => {
+            let give: u16 = push(f, give_name.clone(), Kind::Sub { next: got, params: Some(give_params(first)), flow: String::new(), entry: GIVE_ENTRY.to_string() })?;
+            (give, vec![give])
+        }
+        Style::Tiers(fam, _) => {
             let mut gives: Vec<u16> = Vec::new();
             let mut subs: Vec<u16> = Vec::new();
             for (i, t) in crate::progressive::tiers(fam)?.iter().enumerate() {
-                let p: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(t.to_string()))] };
-                let window: u16 = push(f, format!("{name}_Show{i}"), Kind::Sub { next: got, params: Some(p), flow: WINDOW_FLOW.to_string(), entry: WINDOW_ENTRY.to_string() })?;
+                let window: u16 = show(f, format!("{name}_Show{i}"), t, got)?;
                 gives.push(crate::ocarina_hold::after(f, t, window)?);
                 subs.push(window);
             }
             let k: Kind = crate::progressive::chain_to(f, fam, &gives)?;
-            let main: u16 = push(f, format!("{name}_Tier"), k)?;
-            (main, subs)
-        }
-        Style::Tiers(fam, first) => {
-            let give: u16 = push(f, format!("{name}_Give"), Kind::Sub { next: got, params: Some(give_params(first)), flow: String::new(), entry: GIVE_ENTRY.to_string() })?;
-            f.entries.push(Entry { name: name.clone(), subs: vec![give], vars: Vec::new(), main: give, pad: 0 });
-            crate::progressive::wrap_grant(f, give as usize, &format!("{name}_Give"), "ActorName", fam)?;
-            return Ok(());
+            (push(f, format!("{name}_Tier"), k)?, subs)
         }
         Style::Dungeon(actor, k, dg) => {
             let first: u16 = crate::gift_keys::credit(f, *k, dg, got)?;
-            let p: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(actor.clone()))] };
-            let window: u16 = push(f, format!("{name}_Show"), Kind::Sub { next: first, params: Some(p), flow: WINDOW_FLOW.to_string(), entry: WINDOW_ENTRY.to_string() })?;
+            let window: u16 = show(f, format!("{name}_Show"), actor, first)?;
             (window, vec![window])
         }
         Style::Window(actor) => {
-            let p: Cont = Cont { items: vec![("ActorName".to_string(), Val::Str(actor.clone()))] };
-            let window: u16 = push(f, format!("{name}_Show"), Kind::Sub { next: got, params: Some(p), flow: WINDOW_FLOW.to_string(), entry: WINDOW_ENTRY.to_string() })?;
-            let add: u16 = crate::ocarina_hold::after(f, actor, window)?;
-            (add, vec![window])
+            let window: u16 = show(f, format!("{name}_Show"), actor, got)?;
+            (crate::ocarina_hold::after(f, actor, window)?, vec![window])
         }
+        Style::Rupees(_) => return Err(Error::Msg(format!("mailbox: {} has no item get", r.item))),
     };
+    let first: u16 = if early { set_to(f, format!("{name}_Early"), r.got(), true, give)? } else { give };
+    let busy: u16 = set_to(f, format!("{name}_Busy"), BUSY.to_string(), true, first)?;
+    let main: u16 = set_to(f, format!("{name}_Open"), r.open(), true, busy)?;
     f.entries.push(Entry { name, subs, vars: Vec::new(), main, pad: 0 });
+    match &r.style {
+        Style::Tiers(fam, _) if early => crate::progressive::wrap_grant(f, usize::from(give), &give_name, "ActorName", fam)?,
+        // Ammo without its bag would set up a bag the player never found (crate::progressive).
+        Style::Get(_) => {
+            crate::progressive::ammo_guard(f, usize::from(give), &give_name, "ActorName")?;
+        }
+        _ => {}
+    }
     Ok(())
 }
 
+/// Every pouch add clears Busy: the item get that set it has its item now.
+pub fn clear_busy(f: &mut Flow) -> Res<()> {
+    let (i, name): (usize, &str) = POUCH_ADD;
+    let adds = |e: &Event| -> Option<u16> {
+        let Kind::Action { next, actor, act, .. } = &e.kind else { return None };
+        let a = f.actors.get(usize::from(*actor))?;
+        (e.name == name && a.actions.get(usize::from(*act))? == "EventTriggerAddOrRemovePouchContent").then_some(*next)
+    };
+    let then: u16 = f.events.get(i).and_then(adds).ok_or_else(|| Error::Msg(format!("mailbox: event {i} of {} is not the pouch add {name}, the game files differ", f.name)))?;
+    let off: u16 = set_to(f, "OOTRR_AP_Added".to_string(), BUSY.to_string(), false, then)?;
+    if let Kind::Action { next, .. } = &mut f.events[i].kind {
+        *next = off;
+    }
+    Ok(())
+}
+
+pub fn patch_window(b: &mut Bf) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == WINDOW_FLOW).ok_or(Error::Format("mailbox: GetPouchContent has no flow of that name"))?;
+    clear_busy(f)
+}
+
+/// Asked for: clears Recv, then runs `give`, or `held` when the save has the item. Else `next`.
+fn add_asked(f: &mut Flow, r: &Record, give: u16, held: u16, next: u16) -> Res<u16> {
+    let name: String = r.event();
+    let k: Kind = ask(f, &r.got(), held, give)?;
+    let has: u16 = push(f, format!("{name}_Held"), k)?;
+    let clear: u16 = set_to(f, format!("{name}_Clear"), r.recv(), false, has)?;
+    let k: Kind = ask(f, &r.recv(), clear, next)?;
+    push(f, format!("{name}_Asked"), k)
+}
+
+/// The entry the watcher starts. It gives every quiet record it is asked for, then the first of
+/// the others.
 fn add_dispatch(f: &mut Flow, recs: &[Record]) -> Res<()> {
     if f.entries.iter().any(|e| e.name == DISPATCH) {
         return Err(Error::Msg(format!("mailbox: {GIVE_FLOW} already has an entry {DISPATCH}")));
     }
-    let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
     let mut first: u16 = NONE;
     let mut calls: Vec<u16> = Vec::with_capacity(recs.len());
-    for r in recs.iter().rev() {
+    for r in recs.iter().rev().filter(|r| !r.quiet()) {
         let name: String = r.event();
-        let call: u16 = push(f, format!("{name}_Call"), Kind::Sub { next: NONE, params: None, flow: String::new(), entry: name.clone() })?;
+        let call: u16 = push(f, format!("{name}_Call"), Kind::Sub { next: NONE, params: None, flow: String::new(), entry: name })?;
         calls.push(call);
-        let k: Kind = ask(f, &r.got(), NONE, call)?;
-        let held: u16 = push(f, format!("{name}_Held"), k)?;
-        let clear: u16 = push(f, format!("{name}_Clear"), Kind::Action { next: held, actor: a, act: set, params: Some(clear_bool(r.recv())) })?;
-        let k: Kind = ask(f, &r.recv(), clear, first)?;
-        first = push(f, format!("{name}_Asked"), k)?;
+        first = add_asked(f, r, call, NONE, first)?;
+    }
+    for r in recs.iter().rev() {
+        let Style::Rupees(n) = r.style else { continue };
+        let name: String = r.event();
+        let got: u16 = set_to(f, format!("{name}_Got"), r.got(), true, first)?;
+        let (a, x): (u16, u16) = action_slot(f, "PouchSystemActor", "EventTriggerIncreaseRupee")?;
+        let c: Cont = Cont { items: vec![("Value".to_string(), Val::Int(n))] };
+        let add: u16 = push(f, format!("{name}_Add"), Kind::Action { next: got, actor: a, act: x, params: Some(c) })?;
+        first = add_asked(f, r, add, first, first)?;
     }
     calls.reverse();
     f.entries.push(Entry { name: DISPATCH.to_string(), subs: calls, vars: Vec::new(), main: first, pad: 0 });
@@ -232,7 +330,7 @@ pub fn add_entries(b: &mut Bf, recs: &[Record]) -> Res<usize> {
     if !f.entries.iter().any(|e| e.name == GIVE_ENTRY) {
         return Err(Error::Msg(format!("mailbox: {GIVE_FLOW} has no {GIVE_ENTRY} entry")));
     }
-    for r in recs {
+    for r in recs.iter().filter(|r| !r.quiet()) {
         add_one(f, r)?;
     }
     if !recs.is_empty() {
@@ -312,7 +410,7 @@ mod tests {
     fn records_name_their_flags_and_event_and_refuse_bad_input() {
         let r: Record = Record::new("0123456789ab", "Item_Arrow_Fire").unwrap();
         assert_eq!((r.recv(), r.got(), r.event()), ("OOTRR.AP.Recv.0123456789ab".to_string(), "OOTRR.AP.Got.0123456789ab".to_string(), "OOTRR_AP_0123456789ab".to_string()));
-        assert_eq!(flags(std::slice::from_ref(&r)), vec!["OOTRR.AP.Recv.0123456789ab".to_string(), "OOTRR.AP.Got.0123456789ab".to_string(), PENDING.to_string()]);
+        assert_eq!(flags(std::slice::from_ref(&r)), ["OOTRR.AP.Recv.0123456789ab", "OOTRR.AP.Got.0123456789ab", "OOTRR.AP.Open.0123456789ab", PENDING, BUSY]);
         assert!(Record::new("0123456789AB", "Item_X").is_err());
         assert!(Record::new("0123", "Item_X").is_err());
         assert!(Record::new("0123456789ab", "Item_KeyRing_GerudoTrainingGround").is_err());
@@ -379,7 +477,7 @@ mod tests {
         add_one(&mut f, &r).unwrap();
         assert!(!f.events.iter().any(|e| matches!(&e.kind, Kind::Sub { entry, .. } if entry == GIVE_ENTRY)));
         let e: &Entry = f.entries.iter().find(|e| e.name == r.event()).unwrap();
-        assert!(matches!(f.events[e.main as usize].kind, Kind::Switch { .. }));
+        assert!(f.events.iter().any(|x| x.name.ends_with("_Tier") && matches!(x.kind, Kind::Switch { .. })));
         let shown: Vec<Option<&Val>> = e.subs.iter().map(|s| match &f.events[*s as usize].kind {
             Kind::Sub { params: Some(c), flow, entry, .. } if flow == WINDOW_FLOW && entry == WINDOW_ENTRY => c.get("ActorName"),
             _ => None,
@@ -391,5 +489,224 @@ mod tests {
             let equipped: bool = f.events.iter().any(|e| matches!(&e.kind, Kind::Action { params: Some(c), .. } if c.get("GameDataName") == Some(&Val::Str(crate::ocarina_hold::EQUIP.to_string())) && c.get("Value") == Some(&t)));
             assert!(added && equipped, "{t:?}");
         }
+    }
+
+    fn blank(name: &str, actors: &[(&str, &[&str])]) -> Flow {
+        use crate::bfevfl::Actor;
+        let actors: Vec<Actor> = actors
+            .iter()
+            .map(|(n, acts)| Actor { name: n.to_string(), sub: String::new(), arg: String::new(), actions: acts.iter().map(|x| x.to_string()).collect(), queries: Vec::new(), params: None, ep: 0, cut: 0 })
+            .collect();
+        Flow { name: name.to_string(), actors, events: Vec::new(), entries: Vec::new() }
+    }
+
+    fn give_flow(recs: &[Record]) -> Flow {
+        let mut f: Flow = blank(GIVE_FLOW, &[("EventSystemActor", &[]), (HOLDER, &[]), ("PouchSystemActor", &[])]);
+        for r in recs.iter().filter(|r| !r.quiet()) {
+            add_one(&mut f, r).unwrap();
+        }
+        add_dispatch(&mut f, recs).unwrap();
+        f
+    }
+
+    fn find_entry(f: &Flow, name: &str) -> u16 {
+        f.entries.iter().find(|e| e.name == name).unwrap().main
+    }
+
+    /// A save the game could hold: the flags that are on, and the items in the pouch.
+    #[derive(Default, Clone, Debug)]
+    struct Save {
+        on: BS<String>,
+        pouch: Vec<String>,
+        rupees: i64,
+    }
+
+    /// Runs flow events from `at` on `s`, keeping a save after every step. `cut` stops the next
+    /// item get before its pouch add.
+    fn run(f: &Flow, mut at: u16, s: &mut Save, saves: &mut Vec<Save>, cut: bool) -> bool {
+        let str_of = |c: &Option<Cont>, k: &str| match c.as_ref().and_then(|c| c.get(k)) {
+            Some(Val::Str(x)) => x.clone(),
+            _ => String::new(),
+        };
+        while at != NONE {
+            match &f.events[usize::from(at)].kind {
+                Kind::Action { next, actor, act, params } => {
+                    match f.actors[usize::from(*actor)].actions[usize::from(*act)].as_str() {
+                        SET => {
+                            let n: String = str_of(params, "GameDataName");
+                            match params.as_ref().unwrap().get("Value") {
+                                Some(Val::Bool(0)) => s.on.remove(&n),
+                                Some(Val::Bool(_)) => s.on.insert(n),
+                                x => panic!("{x:?}"),
+                            };
+                        }
+                        "EventTriggerIncreaseRupee" => match params.as_ref().unwrap().get("Value") {
+                            Some(Val::Int(n)) => s.rupees += i64::from(*n),
+                            x => panic!("{x:?}"),
+                        },
+                        "EventTriggerAddOrRemovePouchContent" => s.pouch.push(str_of(params, "Actor")),
+                        _ => {}
+                    }
+                    at = *next;
+                }
+                Kind::Sub { next, params, flow, entry } => {
+                    if flow.is_empty() && entry == GIVE_ENTRY {
+                        if cut {
+                            return false;
+                        }
+                        // The add and the Busy write are one step (clear_busy), and an autosave
+                        // can follow them.
+                        s.pouch.push(str_of(params, "ActorName"));
+                        s.on.remove(BUSY);
+                    } else if flow.is_empty() && !run(f, find_entry(f, entry), s, saves, cut) {
+                        return false;
+                    }
+                    at = *next;
+                }
+                Kind::Switch { actor, query, cases, params } => {
+                    let yes: bool = match f.actors[usize::from(*actor)].queries[usize::from(*query)].as_str() {
+                        "EventQueryCheckIsGet" | "EventQueryIsExistInPouch" => s.pouch.contains(&str_of(params, "ActorName")),
+                        ASK_BOOL => s.on.contains(&str_of(params, "GameDataName")),
+                        x => panic!("{x}"),
+                    };
+                    at = cases.iter().find(|c| c.val == u32::from(!yes)).unwrap().ev;
+                }
+                x => panic!("{x:?}"),
+            }
+            saves.push(s.clone());
+        }
+        true
+    }
+
+    fn rec(n: u8, item: &str) -> Record {
+        Record::of(&Data::load().unwrap(), &format!("{n:012x}"), item).unwrap()
+    }
+
+    fn ask_for(s: &mut Save, r: &Record) {
+        s.on.insert(r.recv());
+    }
+
+    /// For key items the item get asks for an autosave right after the pouch add. Got was set
+    /// only at the end of the get, so that save had the item without it, and the item came again.
+    #[test]
+    fn no_save_holds_an_item_without_its_got_flag() {
+        for item in ["Boomerang", "Progressive Hookshot"] {
+            let r: Record = rec(1, item);
+            let f: Flow = give_flow(std::slice::from_ref(&r));
+            let mut s: Save = Save::default();
+            let mut saves: Vec<Save> = Vec::new();
+            ask_for(&mut s, &r);
+            assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut saves, false));
+            assert!(saves.iter().any(|x| x.pouch.len() == 1 && !x.on.contains(BUSY)));
+            for x in &saves {
+                // What the client makes of a loaded save: Got counts unless Busy says the get was cut off.
+                let has: bool = x.on.contains(&r.got()) && !(x.on.contains(BUSY) && x.on.contains(&r.open()));
+                assert_eq!(has, !x.pouch.is_empty(), "{item}: {x:?}");
+            }
+            assert_eq!(s.on, BS::from([r.got()]), "{item}: only Got is left on");
+            assert_eq!(s.pouch.len(), 1);
+            // Asked for again, it gives nothing.
+            ask_for(&mut s, &r);
+            assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut saves, false));
+            assert_eq!((s.pouch.len(), s.on), (1, BS::from([r.got()])));
+        }
+    }
+
+    #[test]
+    fn a_get_that_is_cut_off_leaves_its_item_marked() {
+        let (a, b): (Record, Record) = (rec(1, "Boomerang"), rec(2, "Megaton Hammer"));
+        let f: Flow = give_flow(&[a.clone(), b.clone()]);
+        let mut s: Save = Save::default();
+        ask_for(&mut s, &b);
+        assert!(!run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), true));
+        assert!(s.pouch.is_empty());
+        assert_eq!(s.on, BS::from([BUSY.to_string(), b.open(), b.got()]));
+        // What the client then does (client.py, in_give).
+        for x in [b.got(), b.open(), BUSY.to_string()] {
+            s.on.remove(&x);
+        }
+        ask_for(&mut s, &b);
+        assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
+        assert_eq!((s.pouch.as_slice(), s.on), (["Item_Hammer".to_string()].as_slice(), BS::from([b.got()])));
+    }
+
+    /// Bombs from another world gave a player without a Bomb Bag a working one.
+    #[test]
+    fn ammo_without_its_bag_gives_rupees_and_with_it_gives_ammo() {
+        for (item, bag) in [("Bombs (5)", "Item_BombBag_Small"), ("Arrows (10)", "Item_Quiver_Small"), ("Deku Seeds (30)", "Item_BulletBag_Small"), ("Bombchus (10)", crate::bombchu_bag::CHU)] {
+            let r: Record = rec(1, item);
+            let Style::Get(actor) = r.style.clone() else { panic!("{item}: {:?}", r.style) };
+            assert!(crate::progressive::bags_of(&actor).is_some(), "{item}");
+            let f: Flow = give_flow(std::slice::from_ref(&r));
+            for owned in [false, true] {
+                let mut s: Save = Save::default();
+                if owned {
+                    s.pouch.push(bag.to_string());
+                }
+                ask_for(&mut s, &r);
+                assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
+                let got: &str = s.pouch.last().unwrap();
+                assert_eq!(got, if owned { actor.as_str() } else { crate::progressive::NO_BAG }, "{item}, bag {owned}");
+                assert_eq!(s.on, BS::from([r.got()]), "{item}, bag {owned}");
+            }
+            let e: &Entry = f.entries.iter().find(|e| e.name == r.event()).unwrap();
+            assert_eq!(e.subs.len(), 2, "{item}: both gives are loaded ahead");
+        }
+    }
+
+    #[test]
+    fn rupees_are_all_added_at_once_before_one_item_get() {
+        let recs: Vec<Record> = vec![rec(1, "Rupee (1)"), rec(2, "Boomerang"), rec(3, "Rupees (200)"), rec(4, "Megaton Hammer"), rec(5, "Rupees (50)")];
+        assert_eq!(recs.iter().map(|r| r.quiet()).collect::<Vec<_>>(), [true, false, true, false, true]);
+        let f: Flow = give_flow(&recs);
+        let mut s: Save = Save::default();
+        for r in &recs {
+            ask_for(&mut s, r);
+        }
+        s.on.insert(recs[4].got());
+        assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
+        assert_eq!(s.rupees, 201, "the one this save has is not added again");
+        assert_eq!(s.pouch, ["Item_Boomerang"]);
+        assert!(s.on.contains(&recs[3].recv()), "the next item get waits for its own event");
+        assert!([0, 2, 4].iter().all(|i| !s.on.contains(&recs[*i].recv()) && s.on.contains(&recs[*i].got())));
+        assert!(run(&f, find_entry(&f, DISPATCH), &mut s, &mut Vec::new(), false));
+        assert_eq!((s.rupees, s.pouch.len()), (201, 2));
+    }
+
+    #[test]
+    fn rupee_records_are_worth_what_the_item_says() {
+        let d: Data = Data::load().unwrap();
+        let mut seen: usize = 0;
+        for i in &d.items {
+            let Some((_, n)) = RUPEES.iter().find(|r| Some(r.0) == i.actor.as_deref()) else { continue };
+            assert!(i.name.ends_with(&format!("({n})")), "{} is not worth {n}", i.name);
+            assert_eq!(Record::of(&d, "00000000a11e", &i.name).unwrap().style, Style::Rupees(*n));
+            seen += 1;
+        }
+        assert!(seen >= RUPEES.len());
+    }
+
+    #[test]
+    fn the_real_pouch_add_clears_busy_before_the_autosave() {
+        let p = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let mut rf = crate::romfs::Romfs::open(&p).unwrap();
+        let mut b: Bf = Bf::parse(&rf.read_zs(super::super::WINDOW_FILE).unwrap()).unwrap();
+        let before: Flow = b.flows.iter().find(|f| f.name == WINDOW_FLOW).unwrap().clone();
+        patch_window(&mut b).unwrap();
+        let f: &Flow = b.flows.iter().find(|f| f.name == WINDOW_FLOW).unwrap();
+        let next = |f: &Flow, i: usize| match &f.events[i].kind {
+            Kind::Action { next, .. } => *next,
+            x => panic!("{x:?}"),
+        };
+        let off: usize = usize::from(next(f, POUCH_ADD.0));
+        assert_eq!(off, before.events.len(), "nothing comes between the add and the Busy write");
+        assert_eq!(next(f, off), next(&before, POUCH_ADD.0));
+        let Kind::Action { params: Some(c), .. } = &f.events[off].kind else { panic!() };
+        assert_eq!((c.get("GameDataName"), c.get("Value")), (Some(&Val::Str(BUSY.to_string())), Some(&Val::Bool(0))));
+        assert!(clear_busy(&mut blank(WINDOW_FLOW, &[])).is_err());
     }
 }

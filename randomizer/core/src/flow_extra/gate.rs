@@ -6,6 +6,14 @@ pub const POUCH_ONLY: [&str; 1] = ["GC Medigoron"];
 
 pub const MEDIGORON: &str = "GC Medigoron";
 
+/// The flag Medigoron's sale sets once the player has bought (his insert_set edit in
+/// data/flow_extra.json). His offer closes on it, so it is clear whenever a sale starts.
+pub const MEDIGORON_SOLD: &str = "HaveTalked_Special.Npc_Goron_Medigoron_Adult_Talk_Event26";
+
+/// The parameter of Medigoron's sale call that names the actor he sells. His edit (role offer)
+/// names the display model instead.
+pub const MEDIGORON_SELLS: &str = "ActorName";
+
 pub fn open(l: &Loc, p: &Plan) -> bool {
     if crate::scrubs_a::is_a(l) {
         return p.rewards.scrubs;
@@ -67,6 +75,17 @@ mod tests {
     use crate::slice::data::Data;
     use crate::slice::generate::{generate_data, GenOpts, Generated};
     use crate::slice::support::plan;
+
+    #[test]
+    fn medigorons_sale_names_its_item_and_its_sold_flag_as_the_edit_does() {
+        use crate::flow_extra::How;
+        let x: crate::flow_extra::Extra = crate::flow_extra::Extra::load().unwrap();
+        let s = x.specs.iter().find(|s| s.name == super::MEDIGORON).unwrap();
+        let d: Data = Data::load().unwrap();
+        let sale = &d.flow.by_name(super::MEDIGORON).unwrap().edits[0];
+        assert!(s.ops.iter().any(|o| matches!(&o.how, How::Insert { flag } if flag == super::MEDIGORON_SOLD)));
+        assert!(s.ops.iter().any(|o| o.event == sale.event && o.index == sale.index && matches!(&o.how, How::Set { param, .. } if param == super::MEDIGORON_SELLS)));
+    }
 
     const SHUFFLED: [&str; 3] = ["Kak 20 Gold Skulltula Reward", "DMT Biggoron", "GC Medigoron"];
 

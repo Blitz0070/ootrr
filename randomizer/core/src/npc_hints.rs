@@ -198,6 +198,9 @@ pub fn read(s: &crate::settings::Settings, kakariko_open: bool, bad: &mut Vec<St
 /// Item name as a phrase: "a Progressive Hookshot", "the Lens of Truth",
 /// "20 rupees", "a Piece of Heart".
 pub fn item_phrase(name: &str) -> String {
+    if let Some(t) = crate::slice::data::away().shown.get(name) {
+        return t.clone();
+    }
     let pretty: String = pretty(&crate::spoiler::hinted(name).replace(" (Treasure Chest Game)", ""));
     let name: &str = pretty.as_str();
     if NO_ARTICLE.contains(&name) {
@@ -322,7 +325,15 @@ fn hi(s: &str) -> String {
 }
 
 fn place_of(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
-    where_is(d, seed, item).and_then(|l| place(d, &l))
+    where_is(d, seed, item).and_then(|l| place(d, &l)).or_else(|| world_of(seed, item))
+}
+
+/// The other world an item lies in, for an Archipelago slot that does not place it itself.
+fn world_of(seed: &SeedFile, item: &str) -> Option<String> {
+    if seed.placements.values().any(|i| i == item) {
+        return None;
+    }
+    crate::slice::data::away().items.into_iter().find(|(i, _)| i == item).map(|(_, w)| w)
 }
 
 /// All edits for the ticked hints of one seed. A hint whose item or place
@@ -335,8 +346,8 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     if o.has(Kind::Altar) {
         let mut lines: Vec<String> = Vec::new();
         for (m, boss) in MEDALLIONS {
-            let at: Option<String> = where_is(d, seed, m).or_else(|| Some(boss.to_string()));
-            if let Some(p) = at.and_then(|l| place(d, &l)) {
+            let here = || where_is(d, seed, m).or_else(|| Some(boss.to_string())).and_then(|l| place(d, &l));
+            if let Some(p) = world_of(seed, m).or_else(here) {
                 lines.push(format!("The {} rests in {}.", hi(m), hi(&p)));
             }
         }
@@ -667,6 +678,7 @@ mod tests {
             tiers: BTreeMap::new(),
             drops: BTreeMap::new(),
             kits: BTreeMap::new(),
+            giver_test: None,
             cold: Default::default(),
         }
     }

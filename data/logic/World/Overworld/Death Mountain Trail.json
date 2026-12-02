@@ -6,15 +6,15 @@
         "locations": {
             "DMT Chest": "can_blast_or_smash",
             "DMT Freestanding PoH": "
-                is_adult and here(can_plant_bean and (plant_beans or has_explosives or Progressive_Strength_Upgrade))",
+                is_adult and here(can_plant_bean and (plant_beans or Bombs or Progressive_Strength_Upgrade))",
             "DMT GS Bean Patch": "
                 can_plant_bugs and can_child_attack and
-                (has_explosives or Progressive_Strength_Upgrade or (logic_dmt_soil_gs and can_use(Boomerang)))",
+                (Bombs or Progressive_Strength_Upgrade or (logic_dmt_soil_gs and can_use(Boomerang)))",
             "DMT GS Near Kak": "can_blast_or_smash",
             "DMT GS Above Dodongos Cavern": "is_adult and (Megaton_Hammer or logic_trail_gs_lower)",
             "Bean Plant Fairy": "
                 is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle and
-                (has_explosives or Progressive_Strength_Upgrade)"
+                (Bombs or Progressive_Strength_Upgrade)"
         },
         "exits": {
             "Kak Behind Gate": "True",

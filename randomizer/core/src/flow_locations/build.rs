@@ -25,9 +25,7 @@ pub struct Choice {
 pub struct Opts {
     pub untested: bool,
     pub songs: bool,
-    /// Adult trade shuffle: a trade spot replaces its chain gifts like any NPC gift, and chain
-    /// items may go anywhere (crate::open_world::trade_shuffle).
-    pub trades: bool,
+    pub cuts: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,7 +103,7 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
         let l: &Loc = pick(d, c, o)?;
         // Saria's gift and the other gift scenes hand out any pouch item through the generic
         // pouch add and get window (crate::slice::flow_rules::gift_scene), so they skip the accept list.
-        let saria: bool = l.name == crate::slice::flow_rules::SARIA || crate::slice::flow_rules::any_item(l);
+        let saria: bool = l.name == crate::slice::flow_rules::SARIA || crate::slice::flow_rules::any_item(l) || (crate::flow_extra::cows::is(&l.name) && l.item.as_deref() == Some(c.item.as_str()));
         // The pickup actor a hold up hands out in place of a song or an Ocarina (crate::ocarina_hold)
         // is a pack the seed build writes itself.
         let held: bool = crate::ocarina_hold::is_form(&c.item);
@@ -120,23 +118,11 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
                 untested.push(c.item.clone());
             }
         }
-        if crate::flow_extra::trade::is(&l.name) && !o.trades {
-            if l.item.as_deref() == Some(c.item.as_str()) {
-                same += 1;
-            } else {
-                out.extend(crate::flow_extra::trade::changes(l, &c.item)?);
-            }
-            continue;
-        }
         if crate::flow_extra::cows::is(&l.name) {
-            if l.item.as_deref() == Some(c.item.as_str()) {
-                same += 1;
-            } else {
-                out.extend(crate::flow_extra::cows::changes(l, &c.item)?);
-            }
+            out.extend(crate::flow_extra::cows::changes(l, &c.item)?);
             continue;
         }
-        if !o.untested && !(o.trades && crate::open_world::trade_shuffle::item(&c.item)) && crate::flow_extra::trade::chain(&c.item) && l.item.as_deref() != Some(c.item.as_str()) {
+        if !o.untested && !crate::open_world::trade_shuffle::item(&c.item) && crate::flow_extra::trade::chain(&c.item) && l.item.as_deref() != Some(c.item.as_str()) {
             return Err(E::Msg(format!(
                 "{} is a trade quest item, it shares one menu slot with the chain and may only stay at its own location, so {} refuses it. Pass the untested option to try it anyway",
                 c.item, l.name
@@ -150,8 +136,12 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
             }
             continue;
         }
+        // An offer's edit names the display model, which its event creates, so it keeps the item
+        // when the sale itself hands out the item's pickup actor (flow_extra::op::SOLD).
+        let model: Option<&str> = crate::ocarina_hold::tier_of(&c.item);
         for e in &l.edits {
-            if e.item == c.item {
+            let new: &str = model.filter(|_| e.role == "offer").unwrap_or(&c.item);
+            if e.item == new {
                 same += 1;
                 continue;
             }
@@ -164,7 +154,7 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
                     param: e.param.clone(),
                     role: e.role.clone(),
                     old: e.item.clone(),
-                    new: c.item.clone(),
+                    new: new.to_string(),
                 });
             }
         }
@@ -181,7 +171,7 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
 
 fn reqs(changes: &[Change]) -> BM<String, Vec<Req>> {
     let mut by: BM<String, Vec<Req>> = BM::new();
-    for c in changes.iter().filter(|c| crate::flow_extra::trade::plain(c)) {
+    for c in changes.iter().filter(|c| crate::flow_extra::plain(c)) {
         by.entry(c.file.clone()).or_default().push(Req {
             index: c.index,
             event: c.event.clone(),
@@ -228,7 +218,7 @@ fn describe(a: &Applied, extra: &[String]) -> String {
 pub fn stage(rf: &mut Romfs, d: &Data, cs: &[Choice], o: &Opts) -> Res<Stage> {
     let (changes, same, untested): (Vec<Change>, usize, Vec<String>) = plan(d, cs, o)?;
     let by: BM<String, Vec<Req>> = reqs(&changes);
-    let extra: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_for(&changes)?;
+    let extra: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_with(&changes, o.cuts)?;
     let mut names: Vec<&String> = by.keys().chain(extra.keys()).collect();
     names.sort();
     names.dedup();
@@ -369,11 +359,11 @@ mod tests {
         // plausible pouch item through the generic pouch get (slice::flow_rules::any_item, #24).
         let keep: &str = "HF Deku Scrub Grotto";
         assert!(plan(&d, &[ch(keep, "Item_Hookshot")], &Opts::default()).is_err());
-        let (c, _, u): (Vec<Change>, usize, Vec<String>) = plan(&d, &[ch(keep, "Item_Hookshot")], &Opts { untested: true, songs: false, trades: false }).unwrap();
+        let (c, _, u): (Vec<Change>, usize, Vec<String>) = plan(&d, &[ch(keep, "Item_Hookshot")], &Opts { untested: true, ..Opts::default() }).unwrap();
         assert!(!c.is_empty());
         assert_eq!(u, vec!["Item_Hookshot".to_string()]);
         assert!(plan(&d, &[ch("Volvagia", "Item_Hookshot")], &Opts::default()).is_ok());
-        assert!(plan(&d, &[ch("Volvagia", "bad name")], &Opts { untested: true, songs: false, trades: false }).is_err());
+        assert!(plan(&d, &[ch("Volvagia", "bad name")], &Opts { untested: true, ..Opts::default() }).is_err());
     }
 
     #[test]

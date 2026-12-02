@@ -16,7 +16,7 @@
         "dungeon": "Dodongos Cavern",
         "locations": {
             "Dodongos Cavern Map Chest": "can_blast_or_smash or Progressive_Strength_Upgrade",
-            "Dodongos Cavern Lobby Bombable Chest": "has_explosives",
+            "Dodongos Cavern Lobby Bombable Chest": "Bombs",
             "Dodongos Cavern Deku Scrub Lobby": "can_stun_deku or Progressive_Strength_Upgrade",
             "Dodongos Cavern Gossip Stone": "here(can_blast_or_smash or Progressive_Strength_Upgrade)",
             "Gossip Stone Fairy": "
@@ -24,7 +24,7 @@
                 can_summon_gossip_fairy and has_bottle"
         },
         "exits": {
-            "Dodongos Cavern Lower Right Side": "has_explosives or Progressive_Strength_Upgrade",
+            "Dodongos Cavern Lower Right Side": "Bombs or Progressive_Strength_Upgrade",
             "Dodongos Cavern Torch Room": "can_use(Sticks) or (is_adult and (can_use(Fire_Arrows) or can_use(Bow) or can_use(Dins_Fire)))",
             "Dodongos Cavern Staircase Room": "
                 at('Dodongos Cavern Torch Room', can_use(Sticks) or can_use(Dins_Fire) or can_use(Bow))",
@@ -51,7 +51,7 @@
             "Dodongos Cavern Last Block Pot 4": "True",
             "Fairy Pot": "has_bottle",
             "Dodongos Cavern GS Side Room Near Lower Lizalfos": "
-                is_adult or has_explosives or Sticks or Slingshot or Boomerang or Kokiri_Sword",
+                is_adult or Bombs or Sticks or Slingshot or Boomerang or Kokiri_Sword",
             "Dodongos Cavern GS Scarecrow": "can_use(Scarecrow)"
         },
         "exits": {
@@ -86,7 +86,7 @@
         },
         "exits": {
             "Dodongos Cavern Climb": "
-                has_explosives or Progressive_Strength_Upgrade or
+                Bombs or Progressive_Strength_Upgrade or
                 can_use(Dins_Fire) or (logic_dc_staircase and can_use(Bow))"
         }
     },
@@ -95,7 +95,7 @@
         "dungeon": "Dodongos Cavern",
         "locations": {
             "Dodongos Cavern Bomb Flower Platform Chest": "True",
-            "Dodongos Cavern Staircase Top Bombable Chest": "has_explosives",
+            "Dodongos Cavern Staircase Top Bombable Chest": "Bombs",
             "Dodongos Cavern Deku Scrub Near Bomb Bag Right": "
                 can_blast_or_smash or
                 (logic_dc_scrub_room and is_adult and Progressive_Strength_Upgrade)",
@@ -153,7 +153,7 @@
             "Dodongos Cavern GS Alcove Above Stairs": "can_blast_or_smash"
         },
         "exits": {
-            "Dodongos Cavern Mouth": "has_explosives or can_use(Megaton_Hammer)",
+            "Dodongos Cavern Mouth": "Bombs or can_use(Megaton_Hammer)",
             "Dodongos Cavern Upper Lizalfos": "False"
         }
     },

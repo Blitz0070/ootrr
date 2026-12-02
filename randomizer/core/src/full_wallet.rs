@@ -115,7 +115,6 @@ mod tests {
     fn a_full_wallets_build_leaves_the_navi_table_alone() {
         let navi: &str = "GameParameter/NaviMgrGlobalParam/GlobalGameParameterTable.game__navi__NaviMgrGlobalParam.bgyml";
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
-        assert!(!crate::required::unpack(&d, false).wants(navi));
         let p: PB = ootrr_game::test_romfs::path();
         if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());

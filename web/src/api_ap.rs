@@ -7,8 +7,7 @@ use std::sync::{Arc, Mutex};
 use ootrr_core::ap::build::{self as ap_build, Summary};
 use ootrr_core::ap::patch::Patch;
 use ootrr_core::ap::{export, world};
-use ootrr_core::cosmetic::{self, Cosmetics, Music};
-use ootrr_core::sfx::Sfx;
+use ootrr_core::cosmetic::{self, Cosmetics};
 use ootrr_core::json::Json;
 use ootrr_core::settings::Settings;
 use ootrr_core::slice::data::Data;
@@ -27,8 +26,43 @@ fn refuse(m: &str) -> Fail {
     Fail::new(422, m)
 }
 
+/// The patch, as the text of an older `.apootrr` file or as the base64 of any one.
 fn patch_of(b: &Json) -> Hr<Patch> {
-    ap_build::read(body::text(b, "patch_text")?).map_err(|e| refuse(&format!("Patch file: {e}")))
+    let p = match body::opt_text(b, "patch_b64")? {
+        Some(t) => ap_build::read_file(&unbase64(t).ok_or_else(|| Fail::bad("field patch_b64 is not base64"))?),
+        None => ap_build::read(body::text(b, "patch_text")?),
+    };
+    p.map_err(|e| refuse(&format!("Patch file: {e}")))
+}
+
+/// Standard base64 with padding, as the browser's btoa writes it.
+fn unbase64(t: &str) -> Option<Vec<u8>> {
+    let value = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => u32::from(c - b'A'),
+            b'a'..=b'z' => u32::from(c - b'a') + 26,
+            b'0'..=b'9' => u32::from(c - b'0') + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        })
+    };
+    let b: &[u8] = t.as_bytes();
+    if b.len() % 4 != 0 {
+        return None;
+    }
+    let pad: usize = b.iter().rev().take(2).take_while(|c| **c == b'=').count();
+    let body: &[u8] = &b[..b.len() - pad];
+    let mut out: Vec<u8> = Vec::with_capacity(b.len() / 4 * 3);
+    for four in body.chunks(4) {
+        let mut v: u32 = 0;
+        for c in four {
+            v = v << 6 | value(*c)?;
+        }
+        v <<= 6 * (4 - four.len());
+        out.extend(&v.to_be_bytes()[1..four.len()]);
+    }
+    Some(out)
 }
 
 fn summary_json(s: &Summary) -> Json {
@@ -44,7 +78,7 @@ fn summary_json(s: &Summary) -> Json {
         .with("mod_name", s.mod_name.as_str().into())
 }
 
-/// `POST /api/ap/read {patch_text}`: what the patch holds, without building.
+/// `POST /api/ap/read {patch_b64 | patch_text}`: what the patch holds, without building.
 pub fn read(b: &Json) -> Hr<Json> {
     let p: Patch = patch_of(b)?;
     Ok(summary_json(&ap_build::summary(&p)))
@@ -59,7 +93,7 @@ fn note(s: &Summary) -> String {
     )
 }
 
-/// `POST /api/ap/build {patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, music, sfx, colors, color_parts, cosmetic_seed}`.
+/// `POST /api/ap/build {patch_b64 | patch_text, game_dir, update_dir, include_update, mod_dir, mod_name, host, delete_others, title_logo, music, sfx, colors, color_parts, cosmetic_seed}`.
 pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     let p: Patch = patch_of(b)?;
     let pl: Place = api_build::place(b)?;
@@ -76,7 +110,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         if let Some(s) = pl.source.step() {
             c.begin(s);
         }
-        let game: Prepared = match game_source::prepare(&pl.source, cos.music != Music::Off || cos.sfx != Sfx::Off) {
+        let game: Prepared = match game_source::prepare(&pl.source) {
             Ok(g) => g,
             Err(e) => return fail(c, &e),
         };
@@ -138,6 +172,11 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.ok(95);
+        if !cfg!(target_os = "wasi") {
+            c.begin("Pack the mod as a zip");
+            let line: String = api_build::pack_zip(&built.root, &pl.load, &pl.name, pl.zip_only);
+            built.report.push_str(&line);
+        }
         c.begin("Mod files written");
         c.ok(100);
         c.finish("done", &built.report);
@@ -421,6 +460,17 @@ pub fn client(lan: bool, b: &Json) -> Hr<Json> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn base64_reads_back_what_the_browser_writes() {
+        for (t, want) in [("", ""), ("Zg==", "f"), ("Zm8=", "fo"), ("Zm9v", "foo"), ("Zm9vYg==", "foob"), ("Zm9vYmE=", "fooba"), ("Zm9vYmFy", "foobar")] {
+            assert_eq!(unbase64(t).unwrap(), want.as_bytes(), "{t}");
+        }
+        assert_eq!(unbase64("UEsDBP/+").unwrap(), [0x50, 0x4b, 3, 4, 0xff, 0xfe]);
+        for bad in ["Zg", "Zg=", "Z===", "Zm9v\n", "====", "Zm=v"] {
+            assert_eq!(unbase64(bad), None, "{bad:?}");
+        }
+    }
+
     const SMALL: &str = r#"{"format":"ootrr-ap-patch","version":1,"game":"OOTRR","preset":"default","settings":"x","seed":"archipelago","seed_name":"1","player":1,"slot":"Link","seed_key":"0123456789ab",
         "placements":{"KF Midos Top Left Chest":"AP: 0123456789ab","KF Midos Top Right Chest":"Slingshot"},
         "foreign":{"KF Midos Top Left Chest":{"item":"Key","player":"Quester","game":"APQuest","progression":true}},
@@ -438,6 +488,9 @@ mod tests {
     #[test]
     fn a_bad_patch_or_bad_folders_are_refused_before_a_job_starts() {
         assert_eq!(read(&Json::obj().with("patch_text", "{}".into())).unwrap_err().status, 422);
+        let b64 = |t: &str| read(&Json::obj().with("patch_b64", t.into()));
+        assert_eq!(b64("e30=").unwrap_err().status, 422, "an empty object is no patch");
+        assert_eq!(b64("not base64!").unwrap_err().status, 400);
         assert!(read(&Json::obj()).is_err());
         let jobs: Arc<Jobs> = Jobs::new();
         let nowhere: String = std::env::temp_dir().join("ootrr_ap_no_such_game").display().to_string();

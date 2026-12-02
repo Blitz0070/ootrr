@@ -4,16 +4,19 @@
         "scene": "Lost Woods",
         "hint": "LOST_WOODS",
         "events": {
-            "Odd Mushroom Access": "is_adult and (('Cojiro Access' and not adult_trade_shuffle) or (Cojiro and 'Adult Trade Takers'))",
-            "Poachers Saw Access": "is_adult and (('Odd Potion Access' and not adult_trade_shuffle) or (Odd_Potion and 'Adult Trade Takers'))"
+            # Adult trade shuffle: Grog stands while Cojiro is the trade item picked, Fado while
+            # the Odd Potion is, whatever else is held.
+            "Odd Mushroom Access": "is_adult and (('Cojiro Access' and not adult_trade_shuffle) or Cojiro)",
+            "Poachers Saw Access": "is_adult and (('Odd Potion Access' and not adult_trade_shuffle) or Odd_Potion)"
         },
         "locations": {
             "LW Skull Kid": "is_child and can_play(Sarias_Song)",
             "LW Trade Cojiro": "'Odd Mushroom Access'",
             "LW Trade Odd Potion": "'Poachers Saw Access'",
             "LW Ocarina Memory Game": "
-                is_child and Ocarina and Ocarina_A_Button and Ocarina_C_down_Button and
-                Ocarina_C_right_Button and Ocarina_C_left_Button and Ocarina_C_up_Button",
+                is_child and Ocarina and (not shuffle_individual_ocarina_notes or
+                (Ocarina_A_Button and Ocarina_C_down_Button and Ocarina_C_right_Button and
+                Ocarina_C_left_Button and Ocarina_C_up_Button))",
             "LW Target in Woods": "can_use(Slingshot)",
             "LW Deku Scrub Near Bridge": "is_child and can_stun_deku",
             "LW Near Ocarina Game Wonderitem 1": "is_child",

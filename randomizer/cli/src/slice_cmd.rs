@@ -70,6 +70,8 @@ pub fn generate(a: &[String]) -> Res<()> {
                     o.plando.push(plando::parse(line)?);
                 }
             }
+            x if x == ootrr_core::giver_test::FLAG => return Err(ootrr_core::giver_test::bare_flag()),
+            x if x.starts_with(&format!("{}=", ootrr_core::giver_test::FLAG)) => o.giver = Some(x[ootrr_core::giver_test::FLAG.len() + 1..].to_string()),
             other => return Err(Error::Msg(format!("unknown option {other}"))),
         }
         i += 1;
@@ -126,7 +128,7 @@ pub fn build(a: &[String]) -> Res<()> {
         }
         if a[i] == "--music" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing mode after --music"))?;
-            cos.music = Music::parse(v).ok_or(Error::Format("--music is off, grouped or anywhere"))?;
+            cos.music = Music::parse(v).ok_or(Error::Format("--music is off, grouped, anywhere or none"))?;
             i += 2;
             continue;
         }
@@ -176,7 +178,8 @@ pub fn build(a: &[String]) -> Res<()> {
     }
     let game: &str = arg(&rest, 1, "missing romfs_root")?;
     let load: &str = arg(&rest, 2, "missing load_dir")?;
-    let name: &str = arg(&rest, 3, "missing mod_name")?;
+    let name: String = ootrr_core::mod_out::fill_name(arg(&rest, 3, "missing mod_name")?, &seed.seed);
+    let name: &str = name.as_str();
     let source: Option<Source> = match game_input::check(P::new(game), update.as_deref().map(P::new)) {
         Found::Ok(s) => Some(s),
         Found::Refused(why) => return Err(Error::Msg(format!("game: {why}"))),
@@ -189,20 +192,25 @@ pub fn build(a: &[String]) -> Res<()> {
     if update.is_some() && source.as_ref().is_some_and(|s| s.update.is_none()) {
         println!("--update is not needed: the game is already v1.1.1, so it is ignored");
     }
-    let sound: bool = cos.music != Music::Off || cos.sfx != Sfx::Off;
     let prepared: Option<Prepared> = match &source {
         Some(s) => {
             if let Some(step) = s.step() {
                 println!("{step}");
             }
-            Some(game_input::prepare(s, sound).map_err(Error::Msg)?)
+            Some(game_input::prepare(s).map_err(Error::Msg)?)
         }
         None => None,
     };
     let romfs: &P = prepared.as_ref().map(|p| p.romfs.as_path()).unwrap_or(P::new(game));
     if cos.title {
         let target: std::path::PathBuf = if host.no_title() { P::new(load).join(name) } else { P::new(load).join(ootrr_core::TITLE_ID).join(name) };
-        ootrr_core::title_logo::preflight(&target, romfs)?;
+        let taken: Vec<String> = if hash.is_none() { ootrr_core::mod_merge::title_taken(P::new(load), name)? } else { Vec::new() };
+        if taken.is_empty() {
+            ootrr_core::title_logo::preflight(&target, romfs)?;
+        } else {
+            println!("Title screen: kept from {}, so the Randomizer line is not drawn.", taken.join(", "));
+            cos.title = false;
+        }
     }
     let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
     let c: &BuildCounts = &b.counts;
@@ -215,10 +223,18 @@ pub fn build(a: &[String]) -> Res<()> {
     for n in cosmetic::apply(&b.root, P::new(romfs), &cos)? {
         println!("{n}");
     }
+    let merged: ootrr_core::mod_merge::Merged = ootrr_core::mod_merge::apply(&b.root, romfs, P::new(load), name)?;
+    for n in &merged.notes {
+        println!("{n}");
+    }
+    ootrr_core::mod_out::write_mod_json(&b.root, name, &seed, &merged)?;
     if let (true, Some(s)) = (with_update, &source) {
         let n: usize = game_input::add_update(s, &b.root).map_err(Error::Msg)?;
         println!("added {n} v1.1.1 update files to the mod. Do not share this mod: it now holds game files.");
     }
+    let zip: std::path::PathBuf = b.root.with_file_name(format!("{name}.zip"));
+    let zn: u64 = ootrr_core::mod_out::zip_dir(&b.root, name, &zip)?;
+    println!("zip of the mod ({:.1} MB): {}", zn as f64 / 1_048_576.0, zip.display());
     println!("changed {} of {} placed chests", c.changed, c.placed);
     Ok(())
 }

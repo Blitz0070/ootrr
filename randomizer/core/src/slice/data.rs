@@ -43,7 +43,34 @@ pub fn extra_dungeon_items() -> Vec<(crate::gift_keys::Item, &'static str)> {
     EXTRA_DUNGEON.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
+/// What an Archipelago build knows beyond its own placements, for the length of one build.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Away {
+    /// The name to show for each label of another player's item ("Ami's Boomerang").
+    pub shown: std::collections::BTreeMap<String, String>,
+    /// This slot's items that other worlds hold: the item, then the world ("Ami's world").
+    pub items: Vec<(String, String)>,
+    /// The flag to set for each check that only a mark can show (crate::ap::checks).
+    pub marks: std::collections::BTreeMap<String, String>,
+}
+
+static AWAY: std::sync::Mutex<Option<Away>> = std::sync::Mutex::new(None);
+
+pub fn set_away(a: Away) {
+    if let Ok(mut g) = AWAY.lock() {
+        *g = Some(a);
+    }
+}
+
+/// Empty in a build that is not for Archipelago.
+pub fn away() -> Away {
+    AWAY.lock().ok().and_then(|g| g.clone()).unwrap_or_default()
+}
+
 pub fn clear_extra_items() {
+    if let Ok(mut g) = AWAY.lock() {
+        *g = None;
+    }
     if let Ok(mut g) = EXTRA.lock() {
         g.clear();
     }

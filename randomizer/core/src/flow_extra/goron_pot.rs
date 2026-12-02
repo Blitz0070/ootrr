@@ -5,6 +5,10 @@ pub const SCENE: &str = "Dm_Goron_0045";
 /// The pot's shared roulette scene; the Heart Piece scene calls its RoulettePot and AfterDrop.
 pub const ROULETTE_FLOW: &str = "Dm_Goron_0040";
 pub const DROP_PRIZE: &str = "Obj_GoronCity_LargePot_A_01.EventGoronLargePotDropPrize";
+pub const HEART: &str = "Obj_Heart_Piece";
+pub const HEART_WARP: &str = "Obj_Heart_Piece.EventWarpToTargetPosAndRot";
+/// The game's own way to take a pickup away in an event (Get_StoneOfForest's rupee and heart).
+pub const DELETE: &str = "EventTriggerDeleteSelf";
 pub const DROPPED: &str = "GoronCity_LargePot_HeartPieceDrop";
 pub const TAKEN: &str = "GoronLargePot_IsGetHeartPiece";
 

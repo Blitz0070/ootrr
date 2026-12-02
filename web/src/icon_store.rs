@@ -14,6 +14,7 @@ pub const DISK_CACHE: bool = true;
 pub const SWITCH: &str = "OOTRR_ICON_CACHE";
 
 type Png = Arc<Vec<u8>>;
+type Render<'a> = &'a dyn Fn(&str) -> Res<Vec<(&'static str, Res<Vec<u8>>)>>;
 
 struct Held {
     root: PB,
@@ -91,6 +92,10 @@ impl Icons {
     }
 
     pub fn get(&self, root: &P, cache: Option<&P>, id: &str) -> Res<Png> {
+        self.get_via(root, cache, id, &|f| icon_map::render_file(root, f))
+    }
+
+    pub fn get_via(&self, root: &P, cache: Option<&P>, id: &str, render: Render) -> Res<Png> {
         let src: Src = icon_map::find(id).ok_or_else(|| Error::Msg("no such icon".to_string()))?;
         if let Some(r) = self.known(root, id) {
             return r;
@@ -108,7 +113,7 @@ impl Icons {
             self.keep(root, src.id, Ok(Arc::clone(&p)));
             return Ok(p);
         }
-        for (other, r) in icon_map::render_file(root, &src.file)? {
+        for (other, r) in render(&src.file)? {
             match r {
                 Ok(b) => {
                     if let Some(d) = cache.filter(|_| self.disk) {

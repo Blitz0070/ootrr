@@ -62,7 +62,7 @@ pub const LOGIC_JOBS: [(&str, Job); 1] = [
 
 pub const ZORA_NOTE: &str = "King Zora starts moved aside, so Zora's Fountain needs no Ruto's Letter. Ruto's Letter stays in the item pool. Any event that would move the Zora quest back to before King Zora moved (the diving game, getting or reading the letter, the arrival scenes) now leaves the quest where it is.";
 pub const JABU_NOTE: &str = "Jabu Jabu opens his mouth without a fish once King Zora has moved.";
-pub const BEDS_NOTE: &str = "Beds offer Sleep until morning and Sleep until night before the Zelda meeting.";
+pub const BEDS_NOTE: &str = "Beds let you sleep until morning or night before you meet Zelda.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fortress {
@@ -454,7 +454,7 @@ mod tests {
         assert_eq!(o.defaults(), vec![(ZORA, "open"), (JABU, "true"), (TIME, "true")]);
         let n: Vec<String> = o.notes().unwrap();
         assert_eq!(n.len(), 6);
-        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds offer"] {
+        for t in ["King Zora starts moved", "Jabu Jabu opens", "Beds let you sleep"] {
             assert!(n.iter().any(|x| x.contains(t)), "{t}");
         }
         let (b, _) = opts(&[(BEDS, Value::Bool(true)), (TIME, Value::Bool(false))]);

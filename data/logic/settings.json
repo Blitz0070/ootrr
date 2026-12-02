@@ -235,5 +235,6 @@
   "triforce_goal_per_world": 20,
   "warp_songs": false,
   "water_key_layout": "vanilla",
+  "water_north_door": "locked",
   "zora_fountain": "closed"
 }

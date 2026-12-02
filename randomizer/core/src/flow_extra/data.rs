@@ -16,6 +16,7 @@ pub struct Spec {
 pub struct Extra {
     pub specs: Vec<Spec>,
     pub always: Vec<Spec>,
+    pub cuts: Vec<Spec>,
 }
 
 fn text(j: &Json, k: &str) -> Res<String> {
@@ -83,7 +84,6 @@ fn op(j: &Json) -> Res<Op> {
         "set" => How::Set { param: text(j, "param")?, old: text(j, "old")?, new: text(j, "new")? },
         "insert_set" => How::Insert { flag: text(j, "flag")? },
         "next" => How::Next { old: ev(j, "old")?, new: ev(j, "new")? },
-        "clone_sub" => How::Clone { param: text(j, "param")?, old: text(j, "old")?, new: text(j, "new")? },
         "once_grant" => How::Once(Once {
             entry: text(j, "entry")?,
             flag: text(j, "flag")?,
@@ -131,7 +131,8 @@ impl Extra {
         }
         let a: &[Json] = j.get("locations").and_then(|v| v.as_arr()).ok_or(E::Format("flow_extra json: missing locations"))?;
         let always: &[Json] = j.get("always").and_then(|v| v.as_arr()).unwrap_or(&[]);
-        Ok(Extra { specs: specs(a)?, always: specs(always)? })
+        let cuts: &[Json] = j.get("cuts").and_then(|v| v.as_arr()).unwrap_or(&[]);
+        Ok(Extra { specs: specs(a)?, always: specs(always)?, cuts: specs(cuts)? })
     }
 
     pub fn by_name(&self, n: &str) -> Option<&Spec> {
@@ -159,10 +160,15 @@ mod tests {
             assert!(!s.ops.is_empty() && !s.why.is_empty() && d.by_name(&s.name).is_none(), "{}", s.name);
             assert!(x.by_name(&s.name).is_none(), "{}", s.name);
         }
+        assert_eq!(x.cuts.iter().map(|s| s.name.as_str()).collect::<Vec<&str>>(), vec!["Bean planting talk", "Silver Scale lecture", "Malon egg speech", "Anju adult cucco speech", "Talon milk speech"]);
+        for s in &x.cuts {
+            assert!(!s.ops.is_empty() && !s.why.is_empty() && d.by_name(&s.name).is_none(), "{}", s.name);
+            assert!(x.by_name(&s.name).is_none() && x.always.iter().all(|a| a.name != s.name), "{}", s.name);
+        }
         for n in ["DMT Great Fairy Reward", "HC Great Fairy Reward", "DMC Great Fairy Reward", "ZF Great Fairy Reward", "Colossus Great Fairy Reward", "OGC Great Fairy Reward"] {
             assert!(x.by_name(n).is_some(), "{n}");
         }
-        for l in d.locs.iter().filter(|l| l.gated && !crate::scrubs_a::is_a(l) && !crate::scrubs_b::is_b(l) && !crate::open_world::skips::is_bean_sale(&l.name) && !crate::flow_extra::scripted(&l.name)) {
+        for l in d.locs.iter().filter(|l| l.gated && !crate::scrubs_a::is_a(l) && !crate::scrubs_b::is_b(l) && !crate::open_world::skips::is_bean_sale(&l.name) && !crate::flow_extra::scripted(&l.name) && !crate::flow_extra::trade::is(&l.name)) {
             assert!(x.by_name(&l.name).is_some(), "{} is gated without edits", l.name);
         }
     }
@@ -188,6 +194,9 @@ mod tests {
         assert!(Extra::parse(twice).is_err());
         let twice_always: &str = "{\"format\":1,\"locations\":[],\"always\":[{\"name\":\"A\",\"why\":\"w\",\"ops\":[]},{\"name\":\"A\",\"why\":\"w\",\"ops\":[]}]}";
         assert!(Extra::parse(twice_always).is_err());
+        let twice_cuts: &str = "{\"format\":1,\"locations\":[],\"cuts\":[{\"name\":\"A\",\"why\":\"w\",\"ops\":[]},{\"name\":\"A\",\"why\":\"w\",\"ops\":[]}]}";
+        assert!(Extra::parse(twice_cuts).is_err());
         assert!(Extra::parse("{\"format\":1,\"locations\":[]}").unwrap().always.is_empty());
+        assert!(Extra::parse("{\"format\":1,\"locations\":[]}").unwrap().cuts.is_empty());
     }
 }

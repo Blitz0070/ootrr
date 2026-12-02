@@ -249,7 +249,7 @@ pub struct Fold {
     pub later: Vec<String>,
 }
 
-fn enabled_mods(dir: &P, name: &str, depth: usize, out: &mut Vec<(String, PB)>) {
+pub fn enabled_mods(dir: &P, name: &str, depth: usize, out: &mut Vec<(String, PB)>) {
     if depth > 0 && (dir.join("romfs").is_dir() || dir.join("exefs").is_dir()) {
         out.push((name.to_string(), dir.to_path_buf()));
         return;
@@ -262,7 +262,7 @@ fn enabled_mods(dir: &P, name: &str, depth: usize, out: &mut Vec<(String, PB)>) 
     };
     for e in rd.flatten() {
         let n: String = e.file_name().to_string_lossy().into_owned();
-        if n.starts_with(['_', '-', '.']) || !e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+        if n.starts_with(['_', '-', '.']) || !e.path().is_dir() {
             continue;
         }
         let sub: String = if name.is_empty() { n } else { format!("{name}/{n}") };
