@@ -19,7 +19,7 @@ cargo test --workspace
 
 `cargo test` builds with the `test` profile: our code at opt level 1, the dependencies at opt level 3, and line numbers as the only debug information, so the slow seed and game file tests run several times faster than plain debug and a rebuild stays quick. CI runs `cargo test --workspace --profile ci`, a release build without LTO. Avoid `cargo test --release`, it compiles with LTO and one codegen unit and takes minutes before the first test runs.
 
-Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
+Seed pins live in `data/pins/*.json`, one file per pin test (`old_seeds`, `rewards_off_and_stones`, `beehives`, `story_chest_upgrades`). A change that moves the item pool moves them. When that is intended, run the pin tests with `OOTRR_UPDATE_PINS=1` set, check that only the pins you expected changed, and commit the json. Two branches that both move a pin conflict only in that file: take either side and run the update again after the merge.
 
 A test that loops over many independent cases (every catalog pack, every combination) runs on one thread. Split it with the `parts!` macro from `lib.rs`: write a function that takes a part number and checks only the cases whose index matches, and let `parts!` make one test per part.
 
@@ -39,6 +39,9 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 - `tools/audit.py`: the check that no game data slipped into the repo. Run it before a release.
 - `tools/repath_patch.py`: rewrites a patch made before the move to `randomizer/` and `web/` so it applies to the new paths (`python tools/repath_patch.py old.patch new.patch`). Hunks for the old `data/logic/World/Overworld.json` need moving by hand into its area file.
 - `packaging/`: installers
+- `site/`: the browser build of the app (see `site/README.md`)
+- `archipelago/`: the Archipelago world and client (see `archipelago/README.md`)
+- `tutorial/`: the player tutorial
 
 ## Adding a feature
 
@@ -48,7 +51,7 @@ Never run `ootrr` with no arguments. It starts the local web server and may open
 
 ## Code style
 
-1. No comments of any kind. No `//`, `///`, `//!` or `/* */`. Explanations go in the pull request or the docs.
+1. No comments of any kind. No `//`, `///`, `//!` or `/* */`. Explanations go in the pull request.
 2. snake_case for variables, parameters, functions and modules. CamelCase types and SCREAMING_SNAKE constants.
 3. Short locals. Use `p` for a path, `f` for a file, `b` for bytes, `d` for data, `n` for a count, `k` and `v` for key and value, `i` and `j` for indexes, `out` for a result being built.
 4. Short aliases on imports, such as `use std::path::{Path as P, PathBuf as PB}`.
@@ -109,7 +112,7 @@ Unnamed flags show as a hash such as `0xef10b80f` (the world clock in seconds).
 
 ## Testing in the game
 
-- Hookshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
+- Longshot is what we test on. Put one randomizer mod at a time in its `mods` folder (a leading underscore disables a mod), because each mod carries its own size table.
 - Keep test saves under the wallet cap, and place the player with `ootrr save-unlock ... --start Map/StartPos --romfs <game>`. Pick open field spots, not the chicken room in Lon Lon Ranch.
 - Say in your pull request what you tested in the game and what you did not. Experimental features stay marked experimental until someone has played them.
 
