@@ -131,15 +131,93 @@ pub fn add_rows(tables: &mut [Vec<u8>; 3], tag: &str) -> Res<()> {
     Ok(())
 }
 
-pub fn put_texts(m: &mut Msbt, tag: &str) -> Res<()> {
-    let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
-    let n: String = name(tag);
-    m.put_markup(&format!("{n}_Name"), ITEM_NAME)?;
-    m.put_markup(&format!("{n}_GetMessage"), r.text)?;
-    let cap: Vec<u8> = m.raw(&format!("{QUIET}_GetCaption")).map(|x| x.to_vec()).ok_or_else(|| E::Msg(format!("silver: {QUIET} has no get caption")))?;
+pub fn put_text(m: &mut Msbt, n: &str, title: &str, msg: &str) -> Res<()> {
+    m.put_markup(&format!("{n}_Name"), title)?;
+    m.put_markup(&format!("{n}_GetMessage"), msg)?;
+    let cap: Vec<u8> = m.raw(&format!("{QUIET}_GetCaption")).map(|x| x.to_vec()).ok_or_else(|| E::Msg(format!("{QUIET} has no get caption")))?;
     let label: String = format!("{n}_GetCaption");
     if m.raw(&label).is_none() {
         m.add_raw(&label, cap)?;
+    }
+    Ok(())
+}
+
+pub fn put_texts(m: &mut Msbt, tag: &str) -> Res<()> {
+    let r: &Room = room(tag).ok_or_else(|| E::Msg(format!("{tag} is not a silver rupee room")))?;
+    put_text(m, &name(tag), ITEM_NAME, r.text)
+}
+
+pub fn open_state(rf: &mut Romfs, base: &P) -> Res<(Rst, [Vec<u8>; 3], [Option<u32>; 3])> {
+    let tp: PB = base.join(TABLE_PATH);
+    let rst: Rst = if tp.is_file() { Rst::parse(&rf.zs.decompress(&fs::read(&tp)?)?)? } else { rsizetable::load(rf)? };
+    let mut tables: [Vec<u8>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut dicts: [Option<u32>; 3] = [None; 3];
+    for (i, t) in TABLES.iter().enumerate() {
+        (tables[i], dicts[i]) = load(rf, base, t)?;
+    }
+    Ok((rst, tables, dicts))
+}
+
+pub fn save_state(base: &P, rst: &Rst, tables: &[Vec<u8>; 3], dicts: &[Option<u32>; 3]) -> Res<()> {
+    for (i, t) in TABLES.iter().enumerate() {
+        write(base, t, &tables[i], dicts[i])?;
+    }
+    let tp: PB = base.join(TABLE_PATH);
+    if let Some(d) = tp.parent() {
+        fs::create_dir_all(d)?;
+    }
+    fs::write(&tp, rst.to_zs()?)?;
+    Ok(())
+}
+
+pub fn record_pack(rst: &mut Rst, base: &P, peers: &[(String, usize)], n: &str, raw: &[u8], dict: Option<u32>, extra: &[String]) -> Res<()> {
+    let es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    for path in extra {
+        let len: usize = sarc::get(&es, path).map(|e| e.data.len()).ok_or_else(|| E::Msg(format!("{n} lacks {path}")))?;
+        rst.set_size(path, file_size(rst, peers, path, len)?)?;
+    }
+    rst.set_size(&pack_of(n), pack_size(raw.len())?)?;
+    write(base, &pack_of(n), raw, dict)
+}
+
+pub fn check_quiet_packs(rf: &mut Romfs, base: &P, names: &[String], extra: &dyn Fn(&Rst, &[sarc::Entry], &Byml, &str) -> Res<()>) -> Res<()> {
+    let rst: Rst = Rst::parse(&rf.zs.decompress(&fs::read(base.join(TABLE_PATH))?)?)?;
+    let mut ys: Vec<Byml> = Vec::new();
+    for t in TABLES {
+        ys.push(Byml::parse(&load(rf, base, t)?.0)?);
+    }
+    for n in names {
+        let raw: Vec<u8> = rf.zs.decompress(&fs::read(base.join(pack_of(n)))?)?;
+        if rst.get(&pack_of(n)) != Some(pack_size(raw.len())?) {
+            return Err(E::Msg(format!("{n} has the wrong size table entry")));
+        }
+        let es: Vec<sarc::Entry> = sarc::parse(&raw)?;
+        let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(n)).ok_or_else(|| E::Msg(format!("{n} has no actor parameter file")))?.data)?;
+        let c: Option<&Node> = y.root.get("Components");
+        let text = |k: &str| c.and_then(|c| c.get(k)).and_then(Node::as_str).map(str::to_string);
+        if text(NAME_REF) != Some(own_name_ref(n)) || text(POUCH_REF) != Some(local(&pouch_file(n))) {
+            return Err(E::Msg(format!("{n} does not name its own name and pouch files")));
+        }
+        for path in fresh(n) {
+            if rst.get(&path).is_none() {
+                return Err(E::Msg(format!("{path} has no size table entry")));
+            }
+        }
+        extra(&rst, &es, &y, n)?;
+        quiet_check(&es, &ys[2], n)?;
+        if rows::find(&ys[0], n).and_then(|r| r.get(ACTOR_NAME)).and_then(Node::as_str) != Some(n.as_str()) {
+            return Err(E::Msg(format!("{n} does not name itself in the actor table, its chest text would be another item's")));
+        }
+        for (i, t) in TABLES.iter().enumerate() {
+            if rows::find(&ys[i], n).is_none() {
+                return Err(E::Msg(format!("{n} has no row in {t}")));
+            }
+        }
+    }
+    for y in &ys {
+        if !rows::sorted(y)? {
+            return Err(E::Format("an actor table is no longer sorted"));
+        }
     }
     Ok(())
 }
@@ -163,13 +241,7 @@ pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<Strin
     if tags.is_empty() {
         return Ok(Vec::new());
     }
-    let tp: PB = base.join(TABLE_PATH);
-    let mut rst: Rst = if tp.is_file() { Rst::parse(&rf.zs.decompress(&fs::read(&tp)?)?)? } else { rsizetable::load(rf)? };
-    let mut tables: [Vec<u8>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-    let mut dicts: [Option<u32>; 3] = [None; 3];
-    for (i, t) in TABLES.iter().enumerate() {
-        (tables[i], dicts[i]) = load(rf, base, t)?;
-    }
+    let (mut rst, mut tables, dicts): (Rst, [Vec<u8>; 3], [Option<u32>; 3]) = open_state(rf, base)?;
     let vz: Vec<u8> = rf.read(&pack_of(CONTENT))?;
     let vanilla: Vec<u8> = rf.zs.decompress(&vz)?;
     let peers: Vec<(String, usize)> = sarc::parse(&vanilla)?.into_iter().map(|e| (e.name, e.data.len())).collect();
@@ -182,68 +254,22 @@ pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<Strin
             return Err(E::Msg(format!("silver: the chest content name {n} is too long")));
         }
         let raw: Vec<u8> = clone_pack(&vanilla, &quiet, &model, tag)?;
-        let es: Vec<sarc::Entry> = sarc::parse(&raw)?;
-        for path in fresh(&n) {
-            let len: usize = sarc::get(&es, &path).map(|e| e.data.len()).ok_or_else(|| E::Msg(format!("silver: {n} lacks {path}")))?;
-            rst.set_size(&path, file_size(&rst, &peers, &path, len)?)?;
-        }
-        rst.set_size(&pack_of(&n), pack_size(raw.len())?)?;
-        write(base, &pack_of(&n), &raw, zs::dict_of(&vz))?;
+        record_pack(&mut rst, base, &peers, &n, &raw, zs::dict_of(&vz), &fresh(&n))?;
         add_rows(&mut tables, tag)?;
         made.push(n);
     }
-    for (i, t) in TABLES.iter().enumerate() {
-        write(base, t, &tables[i], dicts[i])?;
-    }
-    if let Some(d) = tp.parent() {
-        fs::create_dir_all(d)?;
-    }
-    fs::write(&tp, rst.to_zs()?)?;
+    save_state(base, &rst, &tables, &dicts)?;
     Ok(made)
 }
 
 pub fn check(rf: &mut Romfs, base: &P, names: &[String]) -> Res<()> {
-    let rst: Rst = Rst::parse(&rf.zs.decompress(&fs::read(base.join(TABLE_PATH))?)?)?;
-    let mut ys: Vec<Byml> = Vec::new();
-    for t in TABLES {
-        ys.push(Byml::parse(&load(rf, base, t)?.0)?);
-    }
-    for n in names {
-        let raw: Vec<u8> = rf.zs.decompress(&fs::read(base.join(pack_of(n)))?)?;
-        if rst.get(&pack_of(n)) != Some(pack_size(raw.len())?) {
-            return Err(E::Msg(format!("silver: {n} has the wrong size table entry")));
-        }
-        let es: Vec<sarc::Entry> = sarc::parse(&raw)?;
-        let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(n)).ok_or_else(|| E::Msg(format!("silver: {n} has no actor parameter file")))?.data)?;
-        let c: Option<&Node> = y.root.get("Components");
-        let text = |k: &str| c.and_then(|c| c.get(k)).and_then(Node::as_str).map(str::to_string);
-        if text(MODEL_REF) != Some(local(LOOK_MODEL)) || sarc::get(&es, LOOK_MODEL).is_none() || rst.get(LOOK_MODEL).is_none() {
+    check_quiet_packs(rf, base, names, &|rst: &Rst, es: &[sarc::Entry], y: &Byml, n: &str| {
+        let model: Option<&str> = y.root.get("Components").and_then(|c| c.get(MODEL_REF)).and_then(Node::as_str);
+        if model != Some(local(LOOK_MODEL).as_str()) || sarc::get(es, LOOK_MODEL).is_none() || rst.get(LOOK_MODEL).is_none() {
             return Err(E::Msg(format!("silver: {n} does not look like a silver rupee")));
         }
-        if text(NAME_REF) != Some(own_name_ref(n)) || text(POUCH_REF) != Some(local(&pouch_file(n))) {
-            return Err(E::Msg(format!("silver: {n} does not name its own name and pouch files")));
-        }
-        for path in fresh(n) {
-            if rst.get(&path).is_none() {
-                return Err(E::Msg(format!("silver: {path} has no size table entry")));
-            }
-        }
-        quiet_check(&es, &ys[2], n)?;
-        if rows::find(&ys[0], n).and_then(|r| r.get(ACTOR_NAME)).and_then(Node::as_str) != Some(n.as_str()) {
-            return Err(E::Msg(format!("silver: {n} does not name itself in the actor table, its chest text would be another item's")));
-        }
-        for (i, t) in TABLES.iter().enumerate() {
-            if rows::find(&ys[i], n).is_none() {
-                return Err(E::Msg(format!("silver: {n} has no row in {t}")));
-            }
-        }
-    }
-    for y in &ys {
-        if !rows::sorted(y)? {
-            return Err(E::Format("silver: an actor table is no longer sorted"));
-        }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn quiet_check(es: &[sarc::Entry], pouches: &Byml, n: &str) -> Res<()> {

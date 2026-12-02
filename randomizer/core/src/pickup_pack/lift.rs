@@ -61,6 +61,9 @@ fn num(n: &Node) -> Option<f32> {
 }
 
 fn lift_of(t: &Byml, shown: &str) -> u32 {
+    if shown == crate::soul_model::TOKEN {
+        return 0;
+    }
     crate::pickup_pack::rows::find(t, crate::ap::pickup::shape(shown)).and_then(of_row).unwrap_or(0)
 }
 
@@ -171,6 +174,12 @@ mod tests {
         assert_eq!(of_row(&row(v(-0.10858154, -0.039733887, -0.120462894), v(0.10882568, 0.03945923, 0.5272422))), Some(527));
         assert_eq!(of_row(&row(v(-0.44, -0.27, -0.32), v(0.21, 0.27, 1.45))), Some(CAP));
         assert_eq!(of_row(&Node::Map(Vec::new())), None);
+    }
+
+    #[test]
+    fn a_soul_showing_the_token_is_not_raised() {
+        let t: Byml = Byml { root: Node::Arr(Vec::new()), version: 7, big: false };
+        assert_eq!(lift_of(&t, crate::soul_model::TOKEN), 0);
     }
 
     #[test]

@@ -10,6 +10,7 @@ const ALIASES = {
   shuffle_songs: "songsanity",
   shuffle_shops: "shopsanity",
   shuffle_cows: "cowsanity",
+  shuffle_boss_souls: "soul souls soulsanity boss gohma dodongo barinade phantom ganon ganondorf volvagia morpha bongo twinrova",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",

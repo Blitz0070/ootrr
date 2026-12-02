@@ -17,6 +17,7 @@ pub use ootrr_cosmetics::{colors, cosmetic, hash_art, sfx, silence, slink, title
 pub mod ap;
 pub mod ainb;
 pub mod boss_heart;
+pub mod boss_souls;
 pub mod calibrate;
 pub mod catalog_free;
 pub mod chest_size;
@@ -96,6 +97,7 @@ pub mod short_get;
 pub mod slice;
 pub mod song_lessons;
 pub mod song_models;
+pub mod soul_model;
 pub mod special;
 pub mod start_defaults;
 pub mod start_items;

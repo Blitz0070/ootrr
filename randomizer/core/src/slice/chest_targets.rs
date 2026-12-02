@@ -105,7 +105,7 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             _ => vanilla_actor(d, loc)?,
         };
         pool.entry(vanilla.to_string()).or_default().push(actor);
-        if !crate::slice::silver::is_item(item) {
+        if !crate::slice::silver::is_item(item) && !crate::boss_souls::is_item(item) {
             dests.entry(item.clone()).or_default().push(loc.clone());
         }
     }
@@ -127,6 +127,9 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         if pl.rewards.trade {
             crate::open_world::trade_shuffle::fit_actors(d, item, locs.len(), &mut acts);
         }
+        if pl.souls.on() {
+            crate::boss_souls::pool::fit_actors(d, item, locs.len(), &mut acts);
+        }
         if crate::slice::data::loose() && acts.len() != locs.len() {
             adjust(d, item, locs.len() as isize - acts.len() as isize, &mut acts);
         }
@@ -140,6 +143,11 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         acts.sort_by(|x, y| (tier_rank(d, item, x), x).cmp(&(tier_rank(d, item, y), y)));
         for (loc, actor) in locs.iter().zip(acts) {
             out.insert(loc.clone(), dest_form(d, item, loc, actor));
+        }
+    }
+    for (loc, item) in &seed.placements {
+        if let Some(b) = crate::boss_souls::of_item(item).filter(|_| crate::boss_souls::carrier::of(d, loc).is_some_and(crate::boss_souls::tbox::shows)) {
+            out.insert(loc.clone(), crate::boss_souls::tbox::content(b.tag));
         }
     }
     Ok(out)
@@ -262,7 +270,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         }
         let vanilla: &str = d.vanilla_of(loc).ok_or_else(|| E::Msg(format!("{loc} has no vanilla item")))?;
         let new: &crate::slice::data::Item = d.item(item).ok_or_else(|| E::Msg(format!("unknown item {item}")))?;
-        if new.actor.is_none() {
+        if new.actor.is_none() && !crate::boss_souls::is_item(item) {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
         let family: Option<&'static str> = d
