@@ -337,7 +337,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::choice(212, crate::open_world::WATERFALL, "world", "Sleeping Waterfall", "closed")
-            .tip("Whether the waterfall in front of Zora's Domain starts open. Untested in game.")
+            .tip("Whether the waterfall in front of Zora's Domain starts open.")
             .opt("closed", "Closed", "Play Zelda's Lullaby at the waterfall to open it.")
             .opt("open", "Open", "The waterfall is open from the start."),
     );

@@ -988,7 +988,14 @@ mod tests {
         assert_eq!(d.default, Value::s("closed"));
         let ids: Vec<&str> = d.choices.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, vec!["closed", "open"]);
-        assert!(d.tip.ends_with("Untested in game."), "{}", d.tip);
+        assert_eq!(d.tip, "Whether the waterfall in front of Zora's Domain starts open.");
+        assert!(!d.tip.to_lowercase().contains("ntested"), "{}", d.tip);
+        let (o, bad) = opts(&[(WATERFALL, Value::s("open")), (EPONA, Value::Bool(false))]);
+        assert!(bad.is_empty(), "{bad:?}");
+        let n: Vec<String> = o.notes().unwrap();
+        let w: Vec<&String> = n.iter().filter(|x| x.contains(WATERFALL_NOTE_WORDS)).collect();
+        assert_eq!(w.len(), 1, "{n:?}");
+        assert!(!w[0].to_lowercase().contains("untested"), "{}", w[0]);
         let tips: Vec<&str> = std::iter::once(d.tip.as_str()).chain(d.choices.iter().map(|c| c.tip.as_str())).collect();
         for t in tips {
             assert!(!t.is_empty());

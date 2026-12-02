@@ -25,7 +25,7 @@
       "edits": [
         {"kind": "bool", "name": "Zorariver_TheWaterfallsplits", "value": true}
       ],
-      "note": "The waterfall in front of Zora's Domain starts open for child and adult, so Zelda's Lullaby is not needed there. Zelda's Lullaby stays in the item pool. The new game value is set in the flag list, untested in the game."
+      "note": "The waterfall in front of Zora's Domain starts open for child and adult, so Zelda's Lullaby is not needed there. Zelda's Lullaby stays in the item pool. The new game value is set in the flag list."
     },
     {
       "setting": "jabu_open",
