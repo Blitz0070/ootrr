@@ -87,6 +87,13 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
     if crate::flow_extra::potion::wanted(over) {
         crate::flow_extra::potion::apply(&mut files)?;
     }
+    if crate::pot_slice::strict::wanted(over) {
+        let mut base: Spec = s.clone();
+        base.regions.extend(unique(files.clone()));
+        let w: World = world_from(base)?;
+        let reach: HS<String> = crate::pot_slice::strict::reachable(&w, d)?;
+        crate::pot_slice::strict::apply(&mut files, d, &reach)?;
+    }
     s.regions.extend(unique(files));
     Ok(s)
 }

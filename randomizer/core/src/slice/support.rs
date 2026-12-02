@@ -239,6 +239,9 @@ impl Plan {
         if self.drops.remake != Mode::Off {
             out.push((crate::pot_slice::remake::KEY, crate::pot_slice::remake::ON));
         }
+        if self.drops.strict_logic() {
+            out.push((crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON));
+        }
         if self.world.remake() {
             out.push((crate::spots::free::KEY, crate::spots::free::ON));
         }

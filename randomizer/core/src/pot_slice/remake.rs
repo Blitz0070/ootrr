@@ -103,7 +103,7 @@ mod tests {
     fn the_catalog_counts_are_pinned_and_no_hash_is_held_twice() {
         let d: Data = Data::load().unwrap();
         let ls: Vec<Loc> = locs().unwrap();
-        assert_eq!(ls.len(), 213);
+        assert_eq!(ls.len(), 182);
         assert!(ls.iter().all(|l| l.conf == crate::catalog::Conf::Forced));
         let mut by: BM<&str, usize> = BM::new();
         let mut kinds: BM<&str, usize> = BM::new();
@@ -111,11 +111,11 @@ mod tests {
             *by.entry(l.area.as_str()).or_insert(0) += 1;
             *kinds.entry(l.kind.as_str()).or_insert(0) += 1;
         }
-        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (173, 30, 10));
+        assert_eq!((kinds["pot"], kinds["crate"], kinds["flying_pot"]), (143, 29, 10));
         assert_eq!(by.get("Gerudo Valley"), Some(&4));
         assert_eq!(by.get("Fire Temple"), Some(&10));
         assert_eq!(by.get("Shadow Temple"), Some(&18));
-        assert_eq!(by.get("Kakariko Village"), Some(&31));
+        assert_eq!(by.get("Kakariko Village"), None);
         assert_eq!(ls[..19].iter().filter(|l| l.kind == "pot").count(), 19);
         let mine: HS<u64> = ls.iter().map(|l| l.refs[0].hash).collect();
         assert_eq!(mine.len(), ls.len());
@@ -188,7 +188,7 @@ mod tests {
         for (mine, theirs) in [
             ("Fire Temple Near Boss Remake Pot 1", "Fire Temple Near Boss Pot 1"),
             ("GV Storms Grotto Adult Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
-            ("Kakariko Village Adult Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
+            ("Zora River Child Remake Pot 1", "Dodongos Cavern Right Side Pot 1"),
             ("Gerudo Fortress Adult Remake Crate 1", "GC Boulder Maze Crate"),
         ] {
             for i in items {
@@ -252,9 +252,9 @@ mod tests {
                     }
                 }
                 let want: usize = match remake {
-                    "all" => 213,
+                    "all" => 182,
                     "dungeons" => 114,
-                    _ => 99,
+                    _ => 68,
                 };
                 assert_eq!(here, want, "{remake} {pots} {n}");
             }
