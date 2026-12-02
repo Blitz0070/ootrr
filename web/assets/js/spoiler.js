@@ -48,7 +48,7 @@ export function full_text(res, ctx) {
   }
   const doors = res.entrances || [];
   if (doors.length) {
-    out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} leads to ${b}`), "");
+    out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} -> ${b}`), "");
   }
   if (steps.length) {
     out.push(`Playthrough (${steps.length} steps)`, RULE);
@@ -71,7 +71,7 @@ export function text(res) {
   const doors = res.entrances || [];
   if (doors.length) {
     lines.push("", "Entrances");
-    for (const [a, b] of doors) lines.push(`  ${a} leads to ${b}`);
+    for (const [a, b] of doors) lines.push(`  ${a} -> ${b}`);
   }
   (sp.playthrough || []).forEach((step, i) => {
     lines.push("", `Step ${i + 1}`);

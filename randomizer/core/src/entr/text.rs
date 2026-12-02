@@ -11,7 +11,7 @@ pub fn rows(l: &Layout) -> Vec<(String, String)> {
         .map(|(spot, d)| {
             let c: &Conn = &DUNGEONS[spot];
             let mark: &str = if spot == *d { " (vanilla)" } else { "" };
-            (format!("{} entrance in {}", c.name, c.area), format!("{}{mark}", DUNGEONS[*d].name))
+            (c.name.to_string(), format!("{}{mark}", DUNGEONS[*d].name))
         })
         .collect()
 }
@@ -20,7 +20,7 @@ pub fn spoiler(l: &Layout) -> String {
     let mut out: String = String::new();
     let _ = writeln!(out, "Entrances (dungeons, coupled), {} of {} moved", l.moved(), DUNGEONS.len());
     for (door, to) in rows(l) {
-        let _ = writeln!(out, "  {door} leads to {to}");
+        let _ = writeln!(out, "  {door} -> {to}");
     }
     out
 }
@@ -46,13 +46,13 @@ mod tests {
         l.at.swap(0, 1);
         let t: String = spoiler(&l);
         assert!(t.starts_with("Entrances (dungeons, coupled), 2 of 11 moved"));
-        assert!(t.contains("  Deku Tree entrance in Kokiri Forest leads to Dodongos Cavern\n"));
-        assert!(t.contains("  Fire Temple entrance in Death Mountain Crater leads to Fire Temple (vanilla)\n"));
+        assert!(t.contains("  Deku Tree -> Dodongos Cavern\n"));
+        assert!(t.contains("  Fire Temple -> Fire Temple (vanilla)\n"));
         let r: String = report(&l);
         assert!(r.contains("The Dodongos Cavern entrance in Death Mountain Trail leads to Deku Tree."));
         assert!(!r.contains("Fire Temple entrance"));
         let rs: Vec<(String, String)> = rows(&l);
-        assert_eq!(rs[0], ("Deku Tree entrance in Kokiri Forest".to_string(), "Dodongos Cavern".to_string()));
+        assert_eq!(rs[0], ("Deku Tree".to_string(), "Dodongos Cavern".to_string()));
         assert_eq!(rs.len(), 11);
     }
 }
