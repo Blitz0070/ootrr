@@ -764,7 +764,6 @@ pub const MENU: &[Page] = &[
             sec("Minigames", &["unbreakable_bowling_grass", "harder_talon_cuccos"]),
         ],
     },
-    Page { id: "arrows", label: "Elemental arrows", heading: IN_DEV, sections: &[sec("Arrows", &["blue_fire_arrows", "sunlight_arrows"])] },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names"]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
