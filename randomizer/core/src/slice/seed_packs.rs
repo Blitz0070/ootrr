@@ -581,7 +581,8 @@ mod tests {
             let p: PB = romfs.join(&f);
             if p.is_file() {
                 let raw: Vec<u8> = rf0.zs.decompress(&fs::read(p).unwrap()).unwrap();
-                swapped += raw.windows(6).filter(|w| w == b"_GS   " || w == b"A_01_G" || w == b"A_02_G" || w == b"A_03_G" || w == b"A_04_G" || w == b"A_05_G" || w == b"A_06_G" || w == b"A_07_G" || w == b"A_08_G").count();
+                // A gold twin (A_01_Gold) stands beside a holder and is not a variant of it.
+                swapped += raw.windows(7).filter(|w| &w[..6] == b"_GS   " || (w[6] != b'o' && [b"A_01_G", b"A_02_G", b"A_03_G", b"A_04_G", b"A_05_G", b"A_06_G", b"A_07_G", b"A_08_G"].iter().any(|v| &w[..6] == *v))).count();
             }
         }
         assert_eq!(swapped, 0, "a holder in the mod's scenes was swapped to a variant");

@@ -375,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn a_real_edit_puts_the_pickup_on_the_actor_and_makes_its_row_permanent() {
+    fn a_real_edit_puts_the_pickup_on_the_gold_twin_and_makes_its_row_permanent() {
         use crate::byml::{Byml, Node};
         use crate::pot_slice::targets::{targets, Give};
         use crate::settings::seed::SeedFile;
@@ -398,25 +398,57 @@ mod tests {
         assert!(ts.iter().all(|t| t.kind.wild()));
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut edits: Vec<Edited> = Vec::new();
-        assert_eq!(crate::pot_slice::apply::apply(&mut rf, &d, &ts, &mut edits).unwrap(), 4);
+        let done: crate::pot_slice::apply::Applied = crate::pot_slice::apply::apply(&mut rf, &d, &ts, &mut edits).unwrap();
+        assert_eq!(done.n, 4);
+        // Free rocks and grass get a gold twin that holds the pickup, and keep their own content.
+        assert_eq!(done.plan.spots.len() + done.plan.legacy.len(), 4);
+        assert!(done.plan.spots.len() >= 3, "{:?}", done.plan.legacy);
         for (loc, _, actor) in want {
             let t: &Give = ts.iter().find(|t| t.name == loc).unwrap();
             let e: &Edited = edits.iter().find(|e| e.file == t.files[0]).unwrap();
             let y: Byml = Byml::parse(&e.bytes).unwrap();
-            let p: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, t.hash);
-            assert_eq!(p.len(), 1, "{loc}");
-            assert_eq!((p[0].drop.as_str(), p[0].table.as_str()), (actor, ""), "{loc}");
+            let spot: Option<&crate::pot_slice::twin::Spot> = done.plan.spots.iter().find(|s| s.hash == t.hash);
+            let holder: u64 = spot.map_or(t.hash, |s| s.twin);
+            match spot.map(|s| s.pick) {
+                // The item stands in the scene as a pickup, and the twin drops what the rock did.
+                Some(pick) => {
+                    let shown: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, pick);
+                    assert_eq!((shown.len(), shown[0].gyaml.as_str(), shown[0].presence), (1, actor, true), "{loc}");
+                }
+                None => {
+                    let p: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, holder);
+                    assert_eq!(p.len(), 1, "{loc}");
+                    assert_eq!((p[0].drop.as_str(), p[0].table.as_str()), (actor, ""), "{loc}");
+                }
+            }
+            if holder != t.hash {
+                let own: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, t.hash);
+                let was: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&rf.read_byml(&t.files[0]).unwrap(), t.hash);
+                assert_eq!((own[0].drop.as_str(), own[0].table.as_str(), own[0].presence), (was[0].drop.as_str(), was[0].table.as_str(), true), "{loc}");
+            }
         }
         let mut more: Vec<Out> = Vec::new();
-        let hs: Vec<u64> = crate::pot_slice::apply::hashes(&ts);
+        let hs: Vec<u64> = done.plan.legacy_rows();
         crate::pot_slice::rows::stage(&mut rf, &mut more, &hs).unwrap();
+        crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &done.plan.picks(), &done.plan.flags()).unwrap();
+        assert_eq!(more.len(), 1);
         let y: Byml = Byml::parse(&rf.zs.decompress(&more[0].z).unwrap()).unwrap();
         let rows: &[Node] = y.root.get("Data").and_then(|x| x.get(crate::pots::TABLE)).and_then(|x| x.as_arr()).unwrap();
-        for h in hs {
+        for h in hs.into_iter().chain(done.plan.picks()) {
             let r: &Node = rows.iter().find(|r| crate::placement::hash_of(r) == Some(h)).unwrap();
             assert!(crate::pots::permanent(crate::pots::saved(r)), "{h}");
             assert!(r.get("ExtraByte").is_none(), "{h}");
         }
+        let before: std::collections::HashMap<u64, i64> = crate::pot_slice::scan::resets(&rf.read_byml(crate::chest_slot::LIST).unwrap());
+        let after: std::collections::HashMap<u64, i64> = crate::pot_slice::scan::resets(&y);
+        let bools: &[Node] = y.root.get("Data").and_then(|x| x.get("Bool")).and_then(|x| x.as_arr()).unwrap();
+        for s in &done.plan.spots {
+            assert_eq!(after.get(&s.twin), None, "nothing saves that the twin of {} broke", s.loc);
+            assert_eq!(after.get(&s.hash), before.get(&s.hash), "the game's own holder keeps its refill");
+            assert_eq!(before.get(&s.hash), Some(&88));
+            assert!(bools.iter().any(|r| r.get("Hash") == Some(&Node::U32(crate::ap::saved::hash(&s.flag)))), "{}", s.flag);
+        }
+        assert!(rows.windows(2).all(|w| crate::placement::hash_of(&w[0]) < crate::placement::hash_of(&w[1])), "the key table stays sorted");
     }
 
     #[test]

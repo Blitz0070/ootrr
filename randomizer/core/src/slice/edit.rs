@@ -296,7 +296,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     crate::slice::map_passes::finish(&passes)?;
     let pot_ts: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
-    crate::pot_slice::apply::apply(&mut rf, &d, &pot_ts, &mut edits)?;
+    let twins: crate::pot_slice::twin::Plan = crate::pot_slice::apply::apply_with(&mut rf, &d, &pot_ts, &mut edits, extra)?.plan;
     let mut scrub_jobs: Vec<crate::scrubs_b::Job> = crate::scrubs_b::jobs(&d, seed)?;
     for j in scrub_jobs.iter_mut() {
         if let Some(a) = crate::key_colors::place::given(&d, seed, colors, &j.scrub.location, &j.sale.actor) {
@@ -318,7 +318,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         }
     }
     crate::key_colors::place::maps(&mut edits, colors, &key_chests)?;
-    crate::slice::copies::share(&mut rf, &d, &seed.placements, &mut edits)?;
+    crate::slice::copies::share_but(&mut rf, &d, &seed.placements, &mut edits, &twins.locs())?;
     let pk: Pack = Pack::begin_for(load, TITLE_ID, mod_name, host)?;
     let mut rst: Option<Rst> = None;
     let mut grown: usize = 0;
@@ -429,7 +429,8 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     let hearts: Vec<(u64, Vec<String>)> = edits.iter().flat_map(|e| e.hearts.clone()).collect();
     let quiet: Vec<&str> = crate::bomb_pickup::wanted(pot_ts.iter().map(|t| t.actor.as_str()).chain(ts.iter().map(|t| t.new_actor.as_str())).chain(skull_drops.iter().map(|x| x.actor.as_str())));
     let work: PB = pk.work.join("romfs");
-    let pots: Vec<u64> = crate::pot_slice::apply::hashes(&pot_ts);
+    // Only the holders without a gold twin keep the item themselves and need a permanent row.
+    let pots: Vec<u64> = twins.legacy_rows();
     let mut marked: BS<(crate::dungeon_grant::Kind, &'static str)> = passes.marks.used.clone();
     marked.extend(crate::gift_keys::marked(&gift_keys));
     marked.extend(sent.iter().filter_map(|(i, d)| match i {
@@ -481,6 +482,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         fresh.push(crate::qol::dampe_race::HEART);
     }
     crate::pot_slice::rows::stage_new(&mut rf, &mut more, &fresh)?;
+    crate::pot_slice::rows::stage_twins(&mut rf, &mut more, &twins.picks(), &twins.flags())?;
     for o in more {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -799,6 +801,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     let mut key_outs: Vec<crate::staging::Out> = Vec::new();
     crate::key_colors::actor::stage(&mut rf, &work, &mut key_outs, colors)?;
+    crate::pot_slice::twin::stage(&mut rf, &work, &mut key_outs, &twins)?;
     for o in key_outs {
         pk.write_romfs(&o.path, &o.z)?;
         extra += 1;
@@ -931,6 +934,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
             notes.push(format!("{n} pots, crates, flying pots or beehives and {w} rocks or grass tufts hold other items, none of these edits is tested in the game yet:"));
         }
         notes.extend(crate::pot_slice::apply::lines(&pot_ts, LISTED));
+        notes.extend(twins.note());
         notes.push(crate::slice::key_spots::LOST.to_string());
     }
     if !flows.is_empty() {

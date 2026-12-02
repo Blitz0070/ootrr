@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as BM;
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use crate::byml::Byml;
 use crate::error::{Error as E, Res};
@@ -6,13 +6,14 @@ use crate::placement::hash_of;
 use crate::pot_slice::rocks;
 use crate::pot_slice::scan::peek;
 use crate::pot_slice::targets::Give;
+use crate::pot_slice::twin::{self, logic, place, steer, Spot};
 use crate::pots::give;
 use crate::romfs::Romfs;
 use crate::slice::banc::fingerprint;
 use crate::slice::data::Data;
 use crate::slice::edit::Edited;
 
-pub fn give_one(y: &mut Byml, t: &Give) -> Res<usize> {
+fn check(y: &Byml, t: &Give) -> Res<()> {
     let seen: Vec<crate::pot_slice::scan::Peek> = peek(y, t.hash);
     if let Some(p) = seen.iter().find(|p| p.drop != t.was) {
         return Err(E::Msg(format!(
@@ -20,10 +21,114 @@ pub fn give_one(y: &mut Byml, t: &Give) -> Res<usize> {
             t.hash, t.name, p.drop, t.was
         )));
     }
+    Ok(())
+}
+
+pub fn give_one(y: &mut Byml, t: &Give) -> Res<usize> {
+    check(y, t)?;
     let n: usize = give(y, t.hash, &t.actor);
     if t.kind.wild() {
         drop_table(y, t.hash);
     }
+    Ok(n)
+}
+
+/// What the scene edit did: how many holders took an item, and which of them got a gold twin.
+#[derive(Debug, Clone, Default)]
+pub struct Applied {
+    pub n: usize,
+    pub plan: twin::Plan,
+}
+
+/// The saved flag of each location, shared by all its copies.
+pub fn flags(ts: &[Give]) -> BM<&str, String> {
+    let mut by: BM<&str, Vec<u64>> = BM::new();
+    for t in ts {
+        by.entry(t.name.as_str()).or_default().push(t.hash);
+    }
+    by.into_iter().filter_map(|(n, hs)| twin::flag_of(hs.into_iter()).map(|f| (n, f))).collect()
+}
+
+/// What the build knows about pickup actors: whether one stays collected once taken (so it can
+/// stand in the scene as a revealed pickup), how far its model must be raised, and whether the
+/// graph that steers a breakable can share it with a twin.
+pub struct Picks<'a> {
+    pub stays: &'a mut dyn FnMut(&str) -> bool,
+    pub lift: &'a dyn Fn(&str) -> f32,
+    pub shares: &'a mut dyn FnMut(&place::Claim) -> Res<bool>,
+}
+
+fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
+    let mut tag: u16 = (crate::murmur::murmur3_32(seed.as_bytes(), 0) & 0xffff) as u16;
+    while !tags.insert(tag) {
+        tag = tag.wrapping_add(1);
+    }
+    tag
+}
+
+/// Gives the holders of one scene file their items. A holder gets a gold twin that reveals the
+/// item as a pickup and keeps its own content, if it can have a twin and taking the pickup is
+/// saved; any other holds the item itself, as before. Adds the logic graphs written for the
+/// twins of this file.
+pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&str, String>, template: &[u8], tags: &mut BS<u16>, picks: &mut Picks, plan: &mut twin::Plan) -> Res<usize> {
+    let mut here: Vec<Spot> = Vec::new();
+    let mut steered: BM<u64, (String, Vec<(String, Spot)>)> = BM::new();
+    let mut items: BM<u64, String> = BM::new();
+    for t in list {
+        let claim: Option<place::Claim> = place::claim(y, t.hash);
+        let shared: bool = match &claim {
+            Some(c) => (picks.shares)(c)?,
+            None => true,
+        };
+        match (place::twinable(y, t.hash), flags.get(t.name.as_str())) {
+            (Ok(k), Some(flag)) if shared && (picks.stays)(&t.actor) => {
+                check(y, t)?;
+                let tw: u64 = place::split(y, raw, t.hash, k, flag)?;
+                let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, (picks.lift)(&t.actor))?;
+                items.insert(tw, t.actor.clone());
+                let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k };
+                match claim {
+                    Some(c) => steered.entry(c.group).or_insert_with(|| (c.module, Vec::new())).1.push((c.id, spot)),
+                    None => here.push(spot),
+                }
+            }
+            _ => {
+                if give_one(y, t)? == 0 {
+                    return Err(E::Msg(format!("{} was not found in {f}, the game files differ", t.name)));
+                }
+                plan.legacy.push(t.hash);
+            }
+        }
+    }
+    let mut taken: Vec<String> = steered.keys().flat_map(|g| place::ids(y, *g)).collect();
+    let mut member = |s: &Spot, refs: &mut Vec<(String, u64)>| -> logic::Member {
+        let id: String = crate::difficulty::gates::id_for(&s.kind.name(), &format!("{} {f} {}", twin::SEED, s.twin), &taken);
+        taken.push(id.clone());
+        refs.push((id.clone(), s.twin));
+        let pick: String = crate::difficulty::gates::id_for(&items[&s.twin], &format!("{} {f} {}", twin::SEED, s.pick), &taken);
+        taken.push(pick.clone());
+        refs.push((pick.clone(), s.pick));
+        logic::Member { id, pick, flag: s.flag.clone() }
+    };
+    for (g, (from, spots)) in steered {
+        let mut refs: Vec<(String, u64)> = Vec::new();
+        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &mut refs) }).collect();
+        let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} steered {g}", twin::SEED), tags));
+        place::extend(y, g, &from, &module, &refs)?;
+        let file: String = steer::file_of(&from).ok_or_else(|| E::Msg(format!("gold twins: {from} is not a graph")))?;
+        plan.copies.push(steer::Copy { from: file, path, twins });
+        plan.spots.extend(spots.into_iter().map(|s| s.1));
+    }
+    for (ci, chunk) in here.chunks(logic::CHUNK).enumerate() {
+        let mut refs: Vec<(String, u64)> = Vec::new();
+        let members: Vec<logic::Member> = chunk.iter().map(|s| member(s, &mut refs)).collect();
+        let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} {ci}", twin::SEED), tags));
+        let hash: u64 = crate::difficulty::ambush::fresh(&[raw], &format!("{} {f} group {ci}", twin::SEED));
+        place::group(y, hash, &module, &refs)?;
+        plan.graphs.push((path, logic::build(template, &members)?));
+    }
+    let n: usize = list.len();
+    plan.spots.extend(here);
     Ok(n)
 }
 
@@ -74,9 +179,15 @@ pub fn check_remake(rf: &Romfs, d: &Data) -> Res<()> {
     Ok(())
 }
 
-pub fn apply(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>) -> Res<usize> {
+pub fn apply(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>) -> Res<Applied> {
+    apply_with(rf, d, ts, edits, &crate::pickup_persist::Extra::default())
+}
+
+/// As `apply`, with the pickup packs the build made, which a revealed pickup may be.
+pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>, extra: &crate::pickup_persist::Extra) -> Res<Applied> {
+    let mut out: Applied = Applied::default();
     if ts.is_empty() {
-        return Ok(0);
+        return Ok(out);
     }
     if ts.iter().any(|t| !t.kind.wild()) {
         check_game(rf, d)?;
@@ -93,7 +204,33 @@ pub fn apply(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>) -> 
             by.entry(f.as_str()).or_default().push(t);
         }
     }
-    let mut n: usize = 0;
+    let fl: BM<&str, String> = flags(ts);
+    let template: Vec<u8> = rf.read(logic::GRAPH)?;
+    let mut tags: BS<u16> = BS::new();
+    // A pickup may stand in the scene only if taking it is saved, or it would return on each load.
+    let info: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?;
+    let mut probe: Romfs = rf.again()?;
+    let mut known: BM<String, bool> = BM::new();
+    let mut stays = |a: &str| -> bool {
+        if let Some(v) = known.get(a) {
+            return *v;
+        }
+        let v: bool = crate::pickup_persist::check_swaps_with(&mut probe, &[a], extra).is_ok();
+        known.insert(a.to_string(), v);
+        v
+    };
+    let lift = |a: &str| -> f32 { if extra.has(a) { crate::pickup_pack::lift::for_pack(&info, a).unwrap_or(0.0) } else { 0.0 } };
+    let graphs: Romfs = rf.again()?;
+    let mut read: BM<String, Option<crate::ainb::Ainb>> = BM::new();
+    let mut shares = |c: &place::Claim| -> Res<bool> {
+        let Some(file) = steer::file_of(&c.module) else { return Ok(false) };
+        if !read.contains_key(&file) {
+            let a: Option<crate::ainb::Ainb> = if graphs.has(&file)? { Some(crate::ainb::Ainb::parse(&graphs.read(&file)?)?) } else { None };
+            read.insert(file.clone(), a);
+        }
+        Ok(read.get(&file).and_then(|a| a.as_ref()).is_some_and(|a| steer::can(a, &c.id)))
+    };
+    let mut picks: Picks = Picks { stays: &mut stays, lift: &lift, shares: &mut shares };
     for (f, list) in by {
         let at: Option<usize> = edits.iter().position(|e| e.file == f);
         let (raw, old): (Vec<u8>, usize) = match at {
@@ -105,12 +242,7 @@ pub fn apply(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>) -> 
             }
         };
         let mut y: Byml = Byml::parse(&raw)?;
-        for t in list {
-            if give_one(&mut y, t)? == 0 {
-                return Err(E::Msg(format!("{} was not found in {f}, the game files differ", t.name)));
-            }
-            n += 1;
-        }
+        out.n += give_file(&mut y, &raw, f, &list, &fl, &template, &mut tags, &mut picks, &mut out.plan)?;
         let bytes: Vec<u8> = y.write()?;
         match at {
             Some(i) => edits[i].bytes = bytes,
@@ -126,7 +258,12 @@ pub fn apply(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>) -> 
             }),
         }
     }
-    Ok(n)
+    for path in out.plan.graphs.iter().map(|g| &g.0).chain(out.plan.copies.iter().map(|c| &c.path)) {
+        if rf.has(path)? {
+            return Err(E::Msg(format!("gold twins: the game already ships {path}")));
+        }
+    }
+    Ok(out)
 }
 
 pub fn hashes(ts: &[Give]) -> Vec<u64> {
