@@ -103,6 +103,7 @@ pub mod start_reward;
 pub mod start_state;
 pub mod starter_bags;
 pub mod no_tutorials;
+pub mod no_knockback;
 pub mod ocarina_hold;
 pub mod story_skip;
 pub mod songs;

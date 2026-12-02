@@ -829,7 +829,7 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set(HURT, Value::s("normal")).unwrap();
         assert_eq!(s.encode().unwrap(), Settings::default().encode().unwrap());
-        for (id, h) in [("double", hurt::Hurt::Double), ("quadruple", hurt::Hurt::Quadruple), ("one_hit", hurt::Hurt::OneHit)] {
+        for (id, h) in [("double", hurt::Hurt::Double), ("quadruple", hurt::Hurt::Quadruple), ("one_hit", hurt::Hurt::OneHit), ("god", hurt::Hurt::God)] {
             s.set(HURT, Value::s(id)).unwrap();
             let back: Settings = Settings::decode(&s.encode().unwrap()).unwrap().settings;
             let mut bad: Vec<String> = Vec::new();
@@ -881,6 +881,49 @@ mod tests {
         }
         assert_eq!(grabber("Pack/Actor/Enemy_Wallmaster.pack.zs", "Enemy_Wallmaster"), None);
         assert_eq!(o.notes(), vec![hurt::note(hurt::Hurt::OneHit)]);
+    }
+
+    #[test]
+    fn god_mode_zeroes_the_players_damage_file_in_the_game() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let o: Opts = Opts { hurt: hurt::Hurt::God, ..Opts::default() };
+        let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
+        for p in ["Pack/Actor/Player_Base.pack.zs", "Pack/Actor/Player_Child.pack.zs", "Pack/Actor/Player_Adult.pack.zs"] {
+            let out: &Out = outs.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("{p} was not staged"));
+            let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&out.z).unwrap()).unwrap();
+            let old: Vec<Entry> = sarc::parse(&rf.read_zs(p).unwrap()).unwrap();
+            let raw: &[u8] = &sarc::get(&es, hurt::FILE).unwrap().data;
+            let was: &[u8] = &sarc::get(&old, hurt::FILE).unwrap().data;
+            let d: lottery::Doc = lottery::Doc::open(raw).unwrap();
+            let w: lottery::Doc = lottery::Doc::open(was).unwrap();
+            let top: Vec<(String, lottery::Slot)> = d.map(d.root().unwrap()).unwrap();
+            let wtop: Vec<(String, lottery::Slot)> = w.map(w.root().unwrap()).unwrap();
+            let ext: Vec<(String, lottery::Slot)> = d.map(lottery::find(&top, hurt::EXTERNAL).unwrap()).unwrap();
+            let rates: Vec<(u32, lottery::Slot)> = d.hash(lottery::find(&ext, hurt::RATES).unwrap()).unwrap();
+            assert!(rates.iter().all(|r| f32::from_bits(r.1.val) == 0.0));
+            let int: Vec<(String, lottery::Slot)> = d.map(lottery::find(&top, hurt::INTERNAL).unwrap()).unwrap();
+            let wint: Vec<(String, lottery::Slot)> = w.map(lottery::find(&wtop, hurt::INTERNAL).unwrap()).unwrap();
+            let mut left: Vec<String> = Vec::new();
+            for (g, s) in int.iter() {
+                let ws: Vec<(String, lottery::Slot)> = w.map(lottery::find(&wint, g).unwrap()).unwrap();
+                for (k, v) in d.map(*s).unwrap() {
+                    assert!(lottery::find(&ws, &k).is_some());
+                    if hurt::FLAT.contains(&k.as_str()) || k == hurt::FALL_MIN || hurt::FALL_RATES.contains(&k.as_str()) {
+                        assert_eq!(v.val, 0, "{g}.{k}");
+                    } else if v.val != 0 {
+                        left.push(format!("{g}.{k}={:#x}", v.val));
+                    }
+                }
+            }
+            if p.ends_with("Base.pack.zs") {
+                eprintln!("god mode: internal values left as they were: {left:?}");
+            }
+        }
+        assert_eq!(o.notes(), vec![hurt::note(hurt::Hurt::God)]);
     }
 
     #[test]

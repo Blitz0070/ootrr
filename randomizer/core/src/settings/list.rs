@@ -211,7 +211,8 @@ fn difficulty() -> Vec<Setting> {
             .opt("double", "Double", "Twice the damage.")
             .opt("quadruple", "Quadruple", "Four times the damage.")
             .opt("one_hit", "One hit kills", "Any hit kills. A bottled fairy still saves you.")
-            .tip("How much damage Link takes. Stacks with Enemy damage."),
+            .opt("god", "God mode", "No damage and no knockback from enemy hits, grabs and falls.")
+            .tip("How much damage Link takes. God mode takes none and doesn't knock Link back. Stacks with Enemy damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("How fast enemies move, from 0.75x to 2x. Most enemies ignore it so far."),
