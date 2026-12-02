@@ -63,8 +63,8 @@
     "can_plant_bugs": "is_child and Bugs",
     "can_ride_epona": "is_adult and ((Epona and (can_play_ocarina(Eponas_Song) or (can_hover and not shuffle_overworld_entrances))) or (skip_epona_race and can_play_ocarina(Eponas_Song)))",
     "can_stun_deku": "is_adult or (Slingshot or Boomerang or Sticks or Kokiri_Sword or Bombs or can_use(Dins_Fire) or Nuts or Deku_Shield or can_use(Megaton_Hammer))",
-    "can_summon_gossip_fairy": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time) or can_play(Suns_Song)",
-    "can_summon_gossip_fairy_without_suns": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time)",
+    "can_summon_gossip_fairy": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time) or can_play(Suns_Song) or can_play(Song_of_Storms)",
+    "can_summon_gossip_fairy_without_suns": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time) or can_play(Song_of_Storms)",
     "can_take_damage": "damage_multiplier != 'ohko' or Fairy or can_use(Nayrus_Love)",
     "can_plant_bean": "plant_beans or (is_child and ((Magic_Bean, 10) or (Buy_Magic_Bean and Progressive_Wallet)))",
     "can_play(song)": "(Ocarina or can_oi)
