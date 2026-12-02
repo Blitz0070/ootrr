@@ -106,19 +106,31 @@ pub fn own_identity(name: &str) -> bool {
 
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
-    let dungeon: &str = i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?;
+    let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
+    let dungeon: &str = match soul {
+        Some(t) => t,
+        None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
+    };
     let tag: &str = match i.kind.as_str() {
         "SmallKey" | "HideoutSmallKey" => "SmallKey",
         "BossKey" | "GanonBossKey" => "BossKey",
         "Map" => "Map",
         "Compass" => "Compass",
+        crate::boss_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
         _ => return None,
     };
-    let actor: String = i.actor.clone()?;
+    let actor: String = match soul {
+        Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
+        None => i.actor.clone()?,
+    };
     let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
     // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
     // (crate::debug_names::key_sweep_after_add). A skulltula kit is always taken by touch.
-    Some(Pick { content: actor, pack: name.clone(), args: vec!["--name".to_string(), name, "--heap".to_string(), "199928".to_string(), "--press".to_string()] })
+    let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
+    if soul.is_some() {
+        args.extend(["--model-from".to_string(), crate::soul_model::TOKEN.to_string()]);
+    }
+    Some(Pick { content: actor, pack: name, args })
 }
 
 /// The same pick taken by touch, as a skulltula kit must be.

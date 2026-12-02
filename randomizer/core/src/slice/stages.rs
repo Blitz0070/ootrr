@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 34] = [
+pub const STAGES: [(&str, Stage); 35] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -38,6 +38,7 @@ pub const STAGES: [(&str, Stage); 34] = [
     ("fairy price text", fairy_text),
     ("potion keeper text", potion_text),
     ("silver rupee text", silver_text),
+    ("boss souls", boss_souls),
     ("bean seller text", bean_seller_text),
     ("silver rupee rooms", silver_rooms),
     ("pouch", pouch),
@@ -65,7 +66,7 @@ pub const STAGES: [(&str, Stage); 34] = [
 ];
 
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed)?;
+    let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
     kp.events = crate::quest_events::plan(c.p);
     crate::key_log::stage(rf, more, &kp)
 }
@@ -124,6 +125,16 @@ fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn potion_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::flow_extra::potion_line::stage_text(rf, c.work, more)
+}
+
+fn boss_souls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if !c.p.souls.on() {
+        return Ok(());
+    }
+    let want: BS<&'static str> = crate::boss_souls::tbox::wanted(c.d, c.seed);
+    crate::boss_souls::chest::stage_text(rf, more, &want)?;
+    crate::boss_souls::room::stage(rf, more, c.work, c.p.souls)?;
+    crate::boss_souls::ganon_door::stage(rf, more, c.p.souls)
 }
 
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {

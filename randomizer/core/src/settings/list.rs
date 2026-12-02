@@ -589,6 +589,12 @@ pub fn build() -> Schema {
             .when_not(crate::qol::NAVI, "off"),
     );
     s.push(
+        crate::boss_souls::CHOICES
+            .iter()
+            .fold(Setting::choice(crate::boss_souls::NUM, crate::boss_souls::SETTING, "shuffle", "Shuffle Boss Souls", "off").tip(crate::boss_souls::TIP), |s: Setting, c: &(&str, &str, &str)| s.opt(c.0, c.1, c.2))
+            .when_not(crate::qol::NAVI, "off"),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),

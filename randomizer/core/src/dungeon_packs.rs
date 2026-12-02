@@ -33,6 +33,7 @@ pub enum Kind {
     Boss,
     Map,
     Compass,
+    Soul,
 }
 
 impl Kind {
@@ -44,6 +45,7 @@ impl Kind {
             "BossKey" | "GanonBossKey" => Some(Kind::Boss),
             "Map" => Some(Kind::Map),
             "Compass" => Some(Kind::Compass),
+            crate::boss_souls::KIND => Some(Kind::Soul),
             _ => None,
         }
     }
@@ -54,6 +56,7 @@ impl Kind {
             Kind::Boss => "BossKey",
             Kind::Map => "Map",
             Kind::Compass => "Compass",
+            Kind::Soul => "Soul",
         }
     }
 
@@ -62,7 +65,7 @@ impl Kind {
             Kind::Small => "Item_Dungeon_SmallKey",
             Kind::Boss => "Item_Dungeon_BossKey",
             Kind::Map => "Item_Dungeon_Map",
-            Kind::Compass => "Item_Dungeon_Compass",
+            Kind::Compass | Kind::Soul => "Item_Dungeon_Compass",
         }
     }
 
@@ -74,7 +77,11 @@ impl Kind {
     }
 
     pub fn look(self) -> Option<&'static str> {
-        (self == Kind::Map).then_some(Kind::Map.vanilla())
+        match self {
+            Kind::Map => Some(Kind::Map.vanilla()),
+            Kind::Soul => Some(crate::soul_model::TOKEN),
+            _ => None,
+        }
     }
 }
 
@@ -105,12 +112,18 @@ pub fn of(d: &Data, item: &str) -> Option<Pack> {
 
 pub fn of_item(i: &Item) -> Option<Pack> {
     let kind: Kind = Kind::of(&i.kind)?;
-    let dungeon: &'static str = i.dungeon.as_deref().and_then(struct_of)?;
+    let dungeon: &'static str = match kind {
+        Kind::Soul => crate::boss_souls::of_item(&i.name)?.tag,
+        _ => i.dungeon.as_deref().and_then(struct_of)?,
+    };
     Some(Pack { kind, dungeon })
 }
 
 pub fn by_name(name: &str) -> Option<Pack> {
     let rest: &str = name.strip_prefix("Obj_")?;
+    if let Some(t) = rest.strip_prefix(Kind::Soul.tag()).and_then(|r| r.strip_prefix('_')) {
+        return crate::boss_souls::of_tag(t).map(|b| Pack { kind: Kind::Soul, dungeon: b.tag });
+    }
     Kind::ALL.iter().find_map(|k| {
         let d: &str = rest.strip_prefix(k.tag())?.strip_prefix('_')?;
         DUNGEONS.iter().find(|x| **x == d).map(|x| Pack { kind: *k, dungeon: x })
@@ -193,6 +206,10 @@ pub fn credit(f: &mut Flow, p: Pack, end: u16) -> Res<u16> {
             let once: u16 = push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(flag(d, "IsGetSmallKeyOnce"))) })?;
             let total: u16 = push(f, Ev::Action { next: once, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
             push(f, Ev::Action { next: total, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })
+        }
+        Kind::Soul => {
+            let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(d).ok_or_else(|| E::Msg(format!("dungeon packs: {d} is not a boss soul")))?;
+            push(f, Ev::Action { next: end, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })
         }
         k => {
             let g: crate::dungeon_grant::Kind = match k {
@@ -337,12 +354,35 @@ pub fn text_file(raw: &[u8], packs: &BS<Pack>, english: bool) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
+fn shelf_name(b: &crate::boss_souls::Boss, english: bool) -> String {
+    if !english {
+        return b.item.to_string();
+    }
+    b.item.split(' ').map(|w| if w == "Soul" { w.to_string() } else { format!("{{201.13}}{w}") }).collect::<Vec<String>>().join(" ")
+}
+
+fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool) -> Res<()> {
+    let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(p.dungeon).ok_or_else(|| E::Msg(format!("dungeon packs: {} is not a boss soul", p.dungeon)))?;
+    m.put_markup(&format!("{own}_Name"), &shelf_name(b, english))?;
+    m.put_markup(&format!("{own}_GetMessage"), b.text)?;
+    m.put_markup(&crate::shelf::text::caption(own), &shop_text(b))?;
+    Ok(())
+}
+
+pub fn shop_text(b: &crate::boss_souls::Boss) -> String {
+    b.text.replacen("You found the soul of", "The soul of", 1).replacen(" can now be ", " can be ", 1)
+}
+
 pub fn put_texts(m: &mut Msbt, places: &Msbt, own: &str, p: Pack, english: bool) -> Res<()> {
     let v: &str = p.kind.vanilla();
-    let item: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
-    let place: Vec<Tok> = text_of(places, place_label(p.dungeon))?;
-    m.put_tokens(&format!("{own}_Name"), &title(&item, &place)?)?;
-    m.put_tokens(&format!("{own}_GetMessage"), &compose(p.dungeon, &item, &place, english, false)?)?;
+    if p.kind == Kind::Soul {
+        soul_text(m, &p, own, english)?;
+    } else {
+        let item: Vec<Tok> = text_of(m, &format!("{v}_Name"))?;
+        let place: Vec<Tok> = text_of(places, place_label(p.dungeon))?;
+        m.put_tokens(&format!("{own}_Name"), &title(&item, &place)?)?;
+        m.put_tokens(&format!("{own}_GetMessage"), &compose(p.dungeon, &item, &place, english, false)?)?;
+    }
     let cap: Vec<u8> = m.raw(&format!("{v}_GetCaption")).map(|b| b.to_vec()).ok_or_else(|| E::Msg(format!("{v} has no get caption")))?;
     let label: String = format!("{own}_GetCaption");
     if m.raw(&label).is_none() {
@@ -532,6 +572,58 @@ mod tests {
             assert_eq!(w.len(), 3);
         }
         assert_eq!(shop_file(&raw, &BS::new()).unwrap(), raw);
+    }
+
+    #[test]
+    fn a_soul_on_a_shelf_describes_the_soul_not_the_compass() {
+        for b in crate::boss_souls::Mode::Ganon.bosses() {
+            let t: String = shop_text(b);
+            assert!(t.starts_with("The soul of "), "{t}");
+            assert!(!t.contains("You found") && !t.contains(" now "), "{t}");
+        }
+        let Some(mut rf) = real() else { return };
+        let packs: BS<Pack> = ["Phantom", "Barinade"].iter().map(|t| Pack { kind: Kind::Soul, dungeon: t }).collect();
+        for l in languages(&mut rf).unwrap() {
+            let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l)).unwrap();
+            let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
+            let mut m: Msbt = msbt_of(&es, NAMES).unwrap();
+            for p in &packs {
+                let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(p.dungeon).unwrap();
+                assert!(!crate::shelf::text::add(&mut m, &p.name()).unwrap(), "{l} {}: the shelf keeps the soul's own caption", p.name());
+                let shown: String = msbt::to_markup(&m.text(&crate::shelf::text::caption(&p.name())).unwrap());
+                assert_eq!(shown, shop_text(b), "{l} {}", p.name());
+                let compass: String = msbt::to_markup(&m.text(&format!("{}_GetCaption", Kind::Soul.vanilla())).unwrap());
+                assert_ne!(shown, compass, "{l} {}", p.name());
+            }
+        }
+    }
+
+    #[test]
+    fn an_english_shelf_keeps_the_capitals_of_a_soul_name() {
+        let Some(mut rf) = real() else { return };
+        let bosses: &[crate::boss_souls::Boss] = crate::boss_souls::Mode::Ganon.bosses();
+        let packs: BS<Pack> = bosses.iter().map(|b| Pack { kind: Kind::Soul, dungeon: b.tag }).collect();
+        let keep: Tok = msbt::from_markup("{201.13}").unwrap().remove(0);
+        let mut english: usize = 0;
+        for l in languages(&mut rf).unwrap() {
+            let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+            let out: Vec<u8> = text_file(&raw, &packs, is_english(&l)).unwrap();
+            let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
+            let m: Msbt = msbt_of(&es, NAMES).unwrap();
+            if is_english(&l) {
+                english += 1;
+                assert_eq!(m.text("Armor_Adult_Zora_Name").unwrap().first(), Some(&keep), "{l}: the game's own Zora Tunic");
+            }
+            for b in bosses {
+                let p: Pack = Pack { kind: Kind::Soul, dungeon: b.tag };
+                let said: String = msbt::to_markup(&m.text(&name_label(&p)).unwrap());
+                let words: &str = b.item.strip_suffix(" Soul").unwrap();
+                let want: String = if is_english(&l) { format!("{{201.13}}{} Soul", words.replace(' ', " {201.13}")) } else { b.item.to_string() };
+                assert_eq!(said, want, "{l} {}", p.name());
+            }
+        }
+        assert!(english > 0);
     }
 
     #[test]

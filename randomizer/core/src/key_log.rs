@@ -1,4 +1,5 @@
 use crate::bfevfl::flow::NONE;
+use crate::boss_souls::{Boss, Mode};
 use crate::bfevfl::{Bf, Case, Cont, Entry, Event, Flow, Kind, Val};
 use crate::byml::{Byml, Node};
 use crate::chest_slot::LIST;
@@ -22,6 +23,10 @@ pub const MENU_OPEN: &str = "UI_IsFinishChallengeMenuOpenEvent";
 pub const PARENT: &str = "OOTRR_DungeonKeys";
 pub const BOOT_FLOW: &str = "DefaultBootEvent";
 pub const UPDATE: &str = "OOTRRKeyUpdate";
+pub const SOUL_FOUND: &str = "Boss Soul: Obtained";
+pub const SOUL_MISSING: &str = "Boss Soul: Unobtained";
+const SOUL_DESCRIPTION: &str = "The boss soul for this location.";
+const SOUL_HEADING: &str = "Boss Soul";
 pub const INTRO: &str = "OOTRRKeyIntro";
 pub const GET_FLOW: &str = "GetPouchContent";
 pub const GET_CHECK: &str = "OOTRREventCheck";
@@ -53,7 +58,6 @@ const FALSE: u32 = 1;
 const OP_BOOL: u64 = 0;
 const OP_OR: u64 = 4;
 const OP_NOT: u64 = 5;
-
 pub const PARSE_ROOM: u64 = 0x400;
 pub const SILVER_ONLY: Dungeon = dg("IceCavern", "Ice Cavern", "Ice Cavern", false);
 const SILVER_HEADING: &str = "Silver Rupees";
@@ -88,9 +92,31 @@ pub const DUNGEONS: [Dungeon; 8] = [
     dg("InsideGanonCastle", "Ganon's Castle", "Ganons Castle", true),
 ];
 
+pub const SOUL_DUNGEONS: [(&str, &str); 6] = [
+    ("ForestTemple", "Phantom"),
+    ("FireTemple", "Volvagia"),
+    ("WaterTemple", "Morpha"),
+    ("ShadowTemple", "Bongo"),
+    ("SpiritTemple", "Twinrova"),
+    ("InsideGanonCastle", "Ganon"),
+];
+
+pub struct SoulOnly {
+    pub data: &'static str,
+    pub title: &'static str,
+    pub tag: &'static str,
+}
+
+pub const SOUL_ONLY: [SoulOnly; 3] = [
+    SoulOnly { data: "InsideTheDekuTree", title: "Inside the Deku Tree", tag: "Gohma" },
+    SoulOnly { data: "DodongoCavern", title: "Dodongo's Cavern", tag: "Dodongo" },
+    SoulOnly { data: "InsideJabuJabuBelly", title: "Jabu-Jabu's Belly", tag: "Barinade" },
+];
+
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
     pub caps: Vec<u32>,
+    pub souls: Mode,
     pub events: Vec<Ev>,
     pub silver: bool,
 }
@@ -132,13 +158,48 @@ fn always() -> Vec<Node> {
     vec![tok(OP_BOOL, Some(any)), tok(OP_BOOL, Some(any)), tok(OP_NOT, None), tok(OP_OR, None)]
 }
 
-fn checklist(dn: &Dungeon) -> Vec<String> {
+const PANEL_LINES: usize = 5;
+
+fn silver_here(dn: &Dungeon, souls: Mode, silver: bool) -> bool {
+    silver && checklist(dn, souls).len() + silver_rooms_of(dn, true).len() <= PANEL_LINES
+}
+
+fn checklist(dn: &Dungeon, souls: Mode) -> Vec<String> {
     let mut v: Vec<String> = vec![ALWAYS.to_string()];
     if dn.boss {
         v.push(key_flag(dn, "IsGetBossKey"));
         v.push(no_boss(dn));
     }
+    if let Some(b) = soul_of(dn.data, souls) {
+        v.push(b.flag.to_string());
+        v.push(no_soul(b));
+    }
     v
+}
+
+pub fn soul_of(data: &str, souls: Mode) -> Option<&'static Boss> {
+    let tag: &str = SOUL_DUNGEONS.iter().find(|(d, _)| *d == data).map(|(_, t)| *t).or_else(|| SOUL_ONLY.iter().find(|r| r.data == data).map(|r| r.tag))?;
+    souls.bosses().iter().find(|b| b.tag == tag)
+}
+
+fn soul_rows(souls: Mode) -> Vec<(&'static SoulOnly, &'static Boss)> {
+    SOUL_ONLY.iter().filter_map(|r| soul_of(r.data, souls).map(|b| (r, b))).collect()
+}
+
+pub fn soul_row_id(r: &SoulOnly) -> String {
+    format!("OOTRR_Keys_{}", r.data)
+}
+
+fn no_soul(b: &Boss) -> String {
+    format!("OOTRR_Souls_{}_NoSoul_Exp", b.tag)
+}
+
+fn soul_checklist(b: &Boss) -> Vec<String> {
+    vec![b.flag.to_string(), no_soul(b)]
+}
+
+fn line(n: usize) -> String {
+    format!("{STEP}_NextActionContent_{n:02}")
 }
 
 pub fn child_id(dn: &Dungeon) -> String {
@@ -158,7 +219,7 @@ fn number_tag(name: &str) -> Res<String> {
     Ok(format!("{{2.1:{hex}}}"))
 }
 
-pub fn plan(d: &Data, seed: &SeedFile) -> Res<Plan> {
+pub fn plan(d: &Data, seed: &SeedFile, souls: Mode) -> Res<Plan> {
     let (w, pl): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
     let away: Vec<(crate::gift_keys::Item, &'static str)> = crate::slice::data::extra_dungeon_items();
     let caps: Vec<u32> = DUNGEONS
@@ -172,7 +233,7 @@ pub fn plan(d: &Data, seed: &SeedFile) -> Res<Plan> {
             u32::try_from(n).unwrap_or(u32::MAX)
         })
         .collect();
-    Ok(Plan { caps, events: Vec::new(), silver: silver_on(seed) })
+    Ok(Plan { caps, souls, events: Vec::new(), silver: silver_on(seed) })
 }
 
 pub fn read_flags() -> Vec<String> {
@@ -215,6 +276,21 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             ("Complete".to_string(), format!("{SUMMARY}{}", "\n".repeat(PARENT_PAD))),
         ],
     });
+    for (r, _) in soul_rows(p.souls) {
+        v.push(Quest {
+            id: soul_row_id(r),
+            texts: vec![
+                ("Name".to_string(), r.title.to_string()),
+                ("Ready".to_string(), SOUL_DESCRIPTION.to_string()),
+                ("Ready_NextAction".to_string(), SOUL_HEADING.to_string()),
+                (STEP.to_string(), SOUL_DESCRIPTION.to_string()),
+                (format!("{STEP}_NextAction"), SOUL_HEADING.to_string()),
+                (line(0), SOUL_FOUND.to_string()),
+                (line(1), SOUL_MISSING.to_string()),
+                ("Complete".to_string(), SOUL_DESCRIPTION.to_string()),
+            ],
+        });
+    }
     for (dn, cap) in DUNGEONS.iter().zip(&p.caps) {
         let mut texts: Vec<(String, String)> = vec![
             ("Name".to_string(), dn.title.to_string()),
@@ -222,14 +298,20 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
             ("Ready_NextAction".to_string(), HEADING.to_string()),
             (STEP.to_string(), DESCRIPTION.to_string()),
             (format!("{STEP}_NextAction"), HEADING.to_string()),
-            (format!("{STEP}_NextActionContent_00"), format!("Small Keys: {} ({}/{cap} Found)", number_tag(&key_flag(dn, "SmallKeyNum"))?, number_tag(&key_flag(dn, "SmallKeyTotalNum"))?)),
+            (line(0), format!("Small Keys: {} ({}/{cap} Found)", number_tag(&key_flag(dn, "SmallKeyNum"))?, number_tag(&key_flag(dn, "SmallKeyTotalNum"))?)),
             ("Complete".to_string(), DESCRIPTION.to_string()),
         ];
+        let mut n: usize = 1;
         if dn.boss {
-            texts.push((format!("{STEP}_NextActionContent_01"), "Boss Key: 1/1".to_string()));
-            texts.push((format!("{STEP}_NextActionContent_02"), "Boss Key: 0/1".to_string()));
+            texts.push((line(1), "Boss Key: 1/1".to_string()));
+            texts.push((line(2), "Boss Key: 0/1".to_string()));
+            n = 3;
         }
-        texts.extend(silver_texts(dn, p.silver, checklist(dn).len())?);
+        if soul_of(dn.data, p.souls).is_some() {
+            texts.push((line(n), SOUL_FOUND.to_string()));
+            texts.push((line(n + 1), SOUL_MISSING.to_string()));
+        }
+        texts.extend(silver_texts(dn, silver_here(dn, p.souls, p.silver), checklist(dn, p.souls).len())?);
         v.push(Quest { id: child_id(dn), texts });
     }
     if p.silver {
@@ -247,12 +329,16 @@ fn quests(p: &Plan) -> Res<Vec<Quest>> {
     Ok(v)
 }
 
-fn ids(silver: bool) -> Vec<String> {
-    std::iter::once(PARENT.to_string()).chain(DUNGEONS.iter().map(child_id)).chain(silver.then(|| child_id(&SILVER_ONLY))).collect()
+fn ids(souls: Mode, silver: bool) -> Vec<String> {
+    std::iter::once(PARENT.to_string()).chain(child_ids(souls, silver)).collect()
 }
 
-fn all_ids(evs: &[Ev], silver: bool) -> Vec<String> {
-    evs.iter().map(Ev::id).chain(ids(silver)).collect()
+fn child_ids(souls: Mode, silver: bool) -> Vec<String> {
+    soul_rows(souls).into_iter().map(|(r, _)| soul_row_id(r)).chain(DUNGEONS.iter().map(child_id)).chain(silver.then(|| child_id(&SILVER_ONLY))).collect()
+}
+
+fn all_ids(evs: &[Ev], souls: Mode, silver: bool) -> Vec<String> {
+    evs.iter().map(Ev::id).chain(ids(souls, silver)).collect()
 }
 
 pub fn row_id(q: &str) -> String {
@@ -278,14 +364,14 @@ fn hash_of(r: &Node) -> Option<u32> {
     }
 }
 
-pub fn edit_table(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
+pub fn edit_table(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.as_arr_mut().ok_or(Error::Format("key log: the quest table is not a list"))?;
     if rows.iter().any(|r| id_of(r) == row_id(PARENT)) {
         return Err(Error::Format("key log: the quest table already has the key quests"));
     }
     let base: Node = rows.iter().find(|r| id_of(r) == TEMPLATE_ROW).cloned().ok_or(Error::Format("key log: no template quest row"))?;
     let step: Node = base.get("Steps").and_then(Node::as_arr).and_then(|s| s.first()).cloned().ok_or(Error::Format("key log: the template quest has no steps"))?;
-    let qs: Vec<String> = all_ids(evs, silver);
+    let qs: Vec<String> = all_ids(evs, souls, silver);
     for q in &qs {
         let mut r: Node = base.clone();
         for k in DROPPED {
@@ -293,7 +379,7 @@ pub fn edit_table(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
         }
         r.set(ROW_ID, Node::Str(row_id(q)));
         r.set("Category", Node::U32(MAIN));
-        if DUNGEONS.iter().chain(silver.then_some(&SILVER_ONLY)).any(|d| *q == child_id(d)) {
+        if child_ids(souls, silver).contains(q) {
             r.set("IsListAdventureLog", Node::Bool(false));
         }
         let steps: Vec<Node> = ["Ready", STEP]
@@ -335,23 +421,23 @@ pub fn quiet_steps(y: &mut Byml) -> Res<usize> {
     Ok(n)
 }
 
-fn formula_names() -> Vec<String> {
-    std::iter::once(ALWAYS.to_string()).chain(DUNGEONS.iter().filter(|d| d.boss).map(no_boss)).collect()
+fn formula_names(souls: Mode) -> Vec<String> {
+    std::iter::once(ALWAYS.to_string()).chain(DUNGEONS.iter().filter(|d| d.boss).map(no_boss)).chain(souls.bosses().iter().map(no_soul)).collect()
 }
 
-pub fn added_hashes() -> Vec<u32> {
-    ids(false).iter().map(|q| hash_name(&flag(q))).chain(formula_names().iter().map(|n| hash_name(n))).collect()
+pub fn added_hashes(souls: Mode) -> Vec<u32> {
+    ids(souls, false).iter().map(|q| hash_name(&flag(q))).chain(formula_names(souls).iter().map(|n| hash_name(n))).collect()
 }
 
 fn tok(op: u64, a: Option<u64>) -> Node {
     Node::Arr(std::iter::once(Node::U64(op)).chain(a.map(Node::U64)).collect())
 }
 
-pub fn add_flags(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
+pub fn add_flags(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool) -> Res<usize> {
     let list: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Enum")).and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the game data list has no Enum table"))?;
     let k: u32 = hash_name(TEMPLATE_FLAG);
     let base: Node = list.iter().find(|r| hash_of(r) == Some(k)).cloned().ok_or(Error::Format("key log: no template step flag"))?;
-    let qs: Vec<String> = all_ids(evs, silver);
+    let qs: Vec<String> = all_ids(evs, souls, silver);
     let values: [&str; 4] = ["NotReady", "Ready", STEP, "Complete"];
     for q in &qs {
         let h: u32 = hash_name(&flag(q));
@@ -375,6 +461,9 @@ pub fn add_flags(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
     }
     if silver {
         formulas.extend(SILVER_LINES.iter().map(|l| (silver_flag(l.0), always())));
+    }
+    for b in souls.bosses() {
+        formulas.push((no_soul(b), vec![tok(OP_BOOL, Some(hash_name(b.flag) as u64)), tok(OP_NOT, None)]));
     }
     for (name, terms) in &formulas {
         let h: u32 = hash_name(name);
@@ -406,7 +495,7 @@ fn panel_name(r: &Node) -> &str {
     r.get("ChallengeShort").and_then(Node::as_str).unwrap_or("")
 }
 
-pub fn edit_menu(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
+pub fn edit_menu(y: &mut Byml, evs: &[Ev], souls: Mode, silver: bool) -> Res<usize> {
     let rows: &mut Vec<Node> = y.root.get_mut("ChallengeMenuParamArray").and_then(Node::as_arr_mut).ok_or(Error::Format("key log: the menu table has no panel list"))?;
     let mut parent: Node = rows.iter().find(|r| panel_name(r) == PARENT_PANEL).cloned().ok_or(Error::Format("key log: no Door of Time panel"))?;
     let child: Node = rows.iter().find(|r| panel_name(r) == CHILD_PANEL).cloned().ok_or(Error::Format("key log: no Fire Stone panel"))?;
@@ -425,17 +514,26 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
         group.push(x);
     }
     group.push(parent);
-    for dn in DUNGEONS.iter().chain(silver.then_some(&SILVER_ONLY)) {
+    let panel = |id: String, list: Vec<String>| -> Node {
         let mut x: Node = child.clone();
-        x.set("ChallengeShort", Node::Str(child_id(dn)));
+        x.set("ChallengeShort", Node::Str(id));
         for k in CHECKLIST_KEYS {
             x.remove(k);
         }
-        let mut list: Vec<String> = if DUNGEONS.iter().any(|d| d.data == dn.data) { checklist(dn) } else { Vec::new() };
-        list.extend(silver_checklist(dn, silver));
         x.set("NextActionContent", Node::Arr(list.into_iter().map(Node::Str).collect()));
         x.set("UseNextActionContentStep", Node::Arr(vec![Node::Str(STEP.to_string())]));
-        group.push(x);
+        x
+    };
+    for (r, b) in soul_rows(souls) {
+        group.push(panel(soul_row_id(r), soul_checklist(b)));
+    }
+    for dn in &DUNGEONS {
+        let mut list: Vec<String> = checklist(dn, souls);
+        list.extend(silver_checklist(dn, silver_here(dn, souls, silver)));
+        group.push(panel(child_id(dn), list));
+    }
+    if silver {
+        group.push(panel(child_id(&SILVER_ONLY), silver_checklist(&SILVER_ONLY, true)));
     }
     rows.retain(|r| panel_name(r).starts_with(OURS));
     let n: usize = group.len();
@@ -443,14 +541,14 @@ pub fn edit_menu(y: &mut Byml, evs: &[Ev], silver: bool) -> Res<usize> {
     Ok(n)
 }
 
-pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>, evs: &[Ev], silver: bool) -> Res<()> {
+pub fn stage_menu(rf: &mut Romfs, more: &mut Vec<Out>, evs: &[Ev], souls: Mode, silver: bool) -> Res<()> {
     let zc: Vec<u8> = rf.read(MENU_PACK)?;
     let dict: Option<u32> = crate::zs::dict_of(&zc);
     let raw: Vec<u8> = rf.zs.decompress(&zc)?;
     let mut es: Vec<sarc::Entry> = sarc::parse(&raw)?;
     let e: &sarc::Entry = sarc::get(&es, MENU_FILE).ok_or(Error::Format("key log: the boot pack has no menu table"))?;
     let mut y: Byml = Byml::parse(&e.data)?;
-    edit_menu(&mut y, evs, silver)?;
+    edit_menu(&mut y, evs, souls, silver)?;
     sarc::set(&mut es, MENU_FILE, y.write()?);
     let out: Vec<u8> = sarc::write(&es)?;
     more.push(Out { path: MENU_PACK.to_string(), z: crate::zs::compress_raw(&out, dict)?, old: raw.len(), new: out.len() });
@@ -465,7 +563,7 @@ pub fn menu_entry(cur: u32, was: usize, now: usize, more: bool) -> Option<u32> {
     Some(u32::try_from(grown.max(2 * u64::from(cur))).unwrap_or(u32::MAX))
 }
 
-pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, silver: bool) -> Res<bool> {
+pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, more: bool) -> Res<bool> {
     if o.path != MENU_PACK {
         return Ok(false);
     }
@@ -474,7 +572,7 @@ pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, silver: bool) -> Res<bool
     let was: usize = sarc::get(&old, MENU_FILE).map(|e| e.data.len()).ok_or(Error::Format("key log: the boot pack has no menu table"))?;
     let now: usize = sarc::get(&new, MENU_FILE).map(|e| e.data.len()).ok_or(Error::Format("key log: the staged boot pack has no menu table"))?;
     let cur: u32 = t.get(MENU_FILE).ok_or(Error::Format("key log: the size table has no entry for the menu table"))?;
-    match menu_entry(cur, was, now, silver) {
+    match menu_entry(cur, was, now, more) {
         Some(n) => {
             t.set_size(MENU_FILE, n)?;
             Ok(true)
@@ -484,7 +582,7 @@ pub fn grow_menu(rf: &mut Romfs, t: &mut Rst, o: &Out, silver: bool) -> Res<bool
 }
 
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
-    stage_menu(rf, more, &p.events, p.silver)?;
+    stage_menu(rf, more, &p.events, p.souls, p.silver)?;
     let l: crate::flags::FlagList = crate::flags_build::load(rf)?;
     let mut read: Vec<String> = read_flags();
     if p.silver {
@@ -498,7 +596,7 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
     }
     crate::dungeon_grant::merge(rf, more, LIST, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
-        add_flags(&mut y, &p.events, p.silver)?;
+        add_flags(&mut y, &p.events, p.souls, p.silver)?;
         crate::ap::saved::add_bools(&mut y, &p.events.iter().map(Ev::seen).collect::<Vec<String>>())?;
         y.write()
     })?;
@@ -508,10 +606,10 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, p: &Plan) -> Res<()> {
     Ok(())
 }
 
-pub fn stage_table(rf: &mut Romfs, outs: &mut Vec<Out>, evs: &[Ev], silver: bool) -> Res<()> {
+pub fn stage_table(rf: &mut Romfs, outs: &mut Vec<Out>, evs: &[Ev], souls: Mode, silver: bool) -> Res<()> {
     crate::dungeon_grant::merge(rf, outs, TABLE, |raw| {
         let mut y: Byml = Byml::parse(raw)?;
-        edit_table(&mut y, evs, silver)?;
+        edit_table(&mut y, evs, souls, silver)?;
         quiet_steps(&mut y)?;
         y.write()
     })
@@ -652,7 +750,7 @@ pub fn add_get_check(b: &mut Bf, evs: &[Ev]) -> Res<usize> {
     Ok(n)
 }
 
-pub fn add_update(b: &mut Bf, evs: &[Ev], silver: bool) -> Res<u16> {
+pub fn add_update(b: &mut Bf, evs: &[Ev], souls: Mode, silver: bool) -> Res<u16> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == BOOT_FLOW).ok_or(Error::Format("key log: DefaultBootEvent has no flow"))?;
     if f.entries.iter().any(|e| e.name == UPDATE) {
         return Err(Error::Format("key log: DefaultBootEvent already has the update"));
@@ -666,8 +764,8 @@ pub fn add_update(b: &mut Bf, evs: &[Ev], silver: bool) -> Res<u16> {
             next = add_event(f, e, a, x, next)?;
         }
         next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step_ui(PARENT, DONE, card)) })?;
-        for dn in DUNGEONS.iter().chain(silver.then_some(&SILVER_ONLY)).collect::<Vec<&Dungeon>>().into_iter().rev() {
-            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(&child_id(dn), STEP)) })?;
+        for q in child_ids(souls, silver).iter().rev() {
+            next = push(f, Kind::Action { next, actor: a, act: x, params: Some(ask_step(q, STEP)) })?;
         }
         f.entries.push(Entry { name: name.to_string(), subs: Vec::new(), vars: Vec::new(), main: next, pad });
         main = next;
@@ -712,8 +810,8 @@ pub fn hook_opening(b: &mut Bf) -> Res<()> {
     Ok(())
 }
 
-pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, evs: &[Ev], silver: bool) -> Res<()> {
-    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b, evs, silver).map(|_| ()))?;
+pub fn stage_flows(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, evs: &[Ev], souls: Mode, silver: bool) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, |b| add_update(b, evs, souls, silver).map(|_| ()))?;
     if !evs.is_empty() {
         crate::story_skip::stage_late(rf, late, work, GET_FLOW, |b| add_get_check(b, evs).map(|_| ()))?;
     }
@@ -744,10 +842,10 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let mut y: Byml = rf.read_byml(TABLE).unwrap();
         let before: usize = y.root.as_arr().unwrap().len();
-        edit_table(&mut y, &[], false).unwrap();
+        edit_table(&mut y, &[], Mode::Off, false).unwrap();
         assert!(quiet_steps(&mut y).unwrap() > 100);
         let rows: &[Node] = y.root.as_arr().unwrap();
-        assert_eq!(rows.len(), before + ids(false).len());
+        assert_eq!(rows.len(), before + ids(Mode::Off, false).len());
         for r in rows {
             let q: Vec<bool> = quiet(r);
             assert!(!q.is_empty(), "{} has no steps", id_of(r));
@@ -764,9 +862,9 @@ mod tests {
     fn every_key_quest_with_silver_rupees_on_stays_out_of_the_adventure_log() {
         let Some(mut rf) = real() else { return };
         let mut y: Byml = rf.read_byml(TABLE).unwrap();
-        edit_table(&mut y, &[], true).unwrap();
+        edit_table(&mut y, &[], Mode::Off, true).unwrap();
         let rows: &[Node] = y.root.as_arr().unwrap();
-        for q in ids(true) {
+        for q in ids(Mode::Off, true) {
             let r: &Node = rows.iter().find(|r| id_of(r) == row_id(&q)).unwrap();
             let listed: Option<bool> = match r.get("IsListAdventureLog") {
                 Some(Node::Bool(b)) => Some(*b),
@@ -779,15 +877,15 @@ mod tests {
     #[test]
     fn no_panel_has_more_than_five_lines_and_each_room_has_one_count() {
         let caps: Vec<u32> = vec![1; DUNGEONS.len()];
-        let off: Vec<Quest> = quests(&Plan { caps: caps.clone(), events: Vec::new(), silver: false }).unwrap();
+        let off: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls: Mode::Off, events: Vec::new(), silver: false }).unwrap();
         assert!(!off.iter().any(|q| q.texts.iter().any(|(_, t)| t.contains("Silver"))));
-        let on: Vec<Quest> = quests(&Plan { caps, events: Vec::new(), silver: true }).unwrap();
-        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(true));
-        assert_eq!(ids(true)[..ids(false).len()], ids(false)[..]);
+        let on: Vec<Quest> = quests(&Plan { caps, souls: Mode::Off, events: Vec::new(), silver: true }).unwrap();
+        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(Mode::Off, true));
+        assert_eq!(ids(Mode::Off, true)[..ids(Mode::Off, false).len()], ids(Mode::Off, false)[..]);
         let mut seen: usize = 0;
         for dn in DUNGEONS.iter().chain(std::iter::once(&SILVER_ONLY)) {
             let q: &Quest = on.iter().find(|q| q.id == child_id(dn)).unwrap();
-            let mut list: Vec<String> = if dn.data == SILVER_ONLY.data { Vec::new() } else { checklist(dn) };
+            let mut list: Vec<String> = if dn.data == SILVER_ONLY.data { Vec::new() } else { checklist(dn, Mode::Off) };
             list.extend(silver_checklist(dn, true));
             let lines: usize = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).count();
             println!("{}: {} flags, {lines} lines", dn.title, list.len());
@@ -829,15 +927,228 @@ mod tests {
             Byml::parse(&l).unwrap()
         };
         let (mut a, mut b): (Byml, Byml) = (list.clone(), list);
-        assert_eq!(add_flags(&mut b, &[], true).unwrap(), add_flags(&mut a, &[], false).unwrap() + 1 + 5);
+        assert_eq!(add_flags(&mut b, &[], Mode::Off, true).unwrap(), add_flags(&mut a, &[], Mode::Off, false).unwrap() + 1 + 5);
         for (silver, raised) in [(false, false), (true, true)] {
             let mut more: Vec<Out> = Vec::new();
-            stage_menu(&mut rf, &mut more, &[], silver).unwrap();
+            stage_menu(&mut rf, &mut more, &[], Mode::Off, silver).unwrap();
             let mut t: Rst = rsizetable::load(&mut rf).unwrap();
             let was: u32 = t.get(MENU_FILE).unwrap();
             assert_eq!(grow_menu(&mut rf, &mut t, &more[0], silver).unwrap(), raised);
             let now: u32 = t.get(MENU_FILE).unwrap();
             assert!(if raised { now >= 2 * was } else { now == was }, "{was} {now}");
+        }
+    }
+
+    fn panels(y: &Byml) -> Vec<String> {
+        y.root.get("ChallengeMenuParamArray").and_then(Node::as_arr).unwrap().iter().map(|r| panel_name(r).to_string()).collect()
+    }
+
+    fn hashes(y: &Byml, table: &str) -> Vec<u32> {
+        y.root.get("Data").and_then(|d| d.get(table)).and_then(Node::as_arr).unwrap().iter().filter_map(hash_of).collect()
+    }
+
+    #[test]
+    fn each_boss_soul_is_a_line_in_its_dungeon_panel_and_the_child_dungeons_join_only_with_souls() {
+        let Some(mut rf) = real() else { return };
+        let zc: Vec<u8> = rf.read(MENU_PACK).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&zc).unwrap();
+        let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
+        let base: Byml = Byml::parse(&sarc::get(&es, MENU_FILE).unwrap().data).unwrap();
+        let mut off: Byml = base.clone();
+        assert_eq!(edit_menu(&mut off, &[], Mode::Off, false).unwrap(), 1 + DUNGEONS.len());
+        assert_eq!(panels(&off), ids(Mode::Off, false));
+        let list_of = |y: &Byml, id: &str| -> Vec<String> {
+            let r: &Node = y.root.get("ChallengeMenuParamArray").and_then(Node::as_arr).unwrap().iter().find(|r| panel_name(r) == id).unwrap();
+            r.get("NextActionContent").and_then(Node::as_arr).unwrap().iter().filter_map(Node::as_str).map(str::to_string).collect()
+        };
+        for dn in &DUNGEONS {
+            assert!(!list_of(&off, &child_id(dn)).iter().any(|x| x.starts_with("Ootrr_BossSoul_")), "{}", dn.data);
+        }
+        for m in [Mode::Dungeons, Mode::Ganon] {
+            let mut on: Byml = base.clone();
+            assert_eq!(edit_menu(&mut on, &[], m, false).unwrap(), 1 + SOUL_ONLY.len() + DUNGEONS.len());
+            let names: Vec<String> = panels(&on);
+            assert_eq!(names, ids(m, false));
+            assert_eq!(names[1..1 + SOUL_ONLY.len()], SOUL_ONLY.iter().map(soul_row_id).collect::<Vec<String>>()[..]);
+            let mut seen: Vec<&str> = Vec::new();
+            for r in &SOUL_ONLY {
+                let b: &Boss = soul_of(r.data, m).unwrap();
+                assert_eq!(list_of(&on, &soul_row_id(r)), vec![b.flag.to_string(), no_soul(b)]);
+                seen.push(b.tag);
+            }
+            for dn in &DUNGEONS {
+                let keys: Vec<String> = list_of(&off, &child_id(dn));
+                let now: Vec<String> = list_of(&on, &child_id(dn));
+                assert_eq!(now[..keys.len()], keys[..], "{}", dn.data);
+                match soul_of(dn.data, m) {
+                    Some(b) => {
+                        assert_eq!(now[keys.len()..], [b.flag.to_string(), no_soul(b)], "{}", dn.data);
+                        seen.push(b.tag);
+                    }
+                    None => assert_eq!(now.len(), keys.len(), "{}", dn.data),
+                }
+            }
+            seen.sort();
+            let mut want: Vec<&str> = m.bosses().iter().map(|b| b.tag).collect();
+            want.sort();
+            assert_eq!(seen, want, "{m:?}: every boss in play has exactly one soul line");
+        }
+        assert!(soul_of("InsideGanonCastle", Mode::Dungeons).is_none());
+        assert!(soul_of("InsideGanonCastle", Mode::Ganon).is_some());
+        assert!(soul_of("BottomOfTheWell", Mode::Ganon).is_none());
+    }
+
+    #[test]
+    fn every_soul_row_reads_a_bool_the_soul_rooms_add_and_each_formula_is_its_negation() {
+        let Some(mut rf) = real() else { return };
+        let y: Byml = rf.read_byml(crate::chest_slot::LIST).unwrap();
+        let raw: Vec<u8> = y.write().unwrap();
+        let m: Mode = Mode::Ganon;
+        let with: Vec<u8> = crate::boss_souls::room::add_flags(&raw, m).unwrap();
+        let mut y: Byml = Byml::parse(&with).unwrap();
+        let mut off: Byml = Byml::parse(&raw).unwrap();
+        let a: usize = add_flags(&mut off, &[], Mode::Off, false).unwrap();
+        let b: usize = add_flags(&mut y, &[], m, false).unwrap();
+        assert_eq!(b, a + SOUL_ONLY.len() + m.bosses().len());
+        let bools: Vec<u32> = hashes(&y, "Bool");
+        let exps: &[Node] = y.root.get("Data").and_then(|d| d.get("BoolExp")).and_then(Node::as_arr).unwrap();
+        for boss in m.bosses() {
+            let h: u32 = hash_name(boss.flag);
+            assert_eq!(h, crate::ap::saved::hash(boss.flag));
+            assert!(bools.contains(&h), "{} is not a Bool row", boss.flag);
+            let e: &Node = exps.iter().find(|r| hash_of(r) == Some(hash_name(&no_soul(boss)))).unwrap();
+            assert_eq!(e.get("Values"), Some(&Node::Arr(vec![tok(OP_BOOL, Some(h as u64)), tok(OP_NOT, None)])), "{}", boss.name);
+        }
+        let added: Vec<u32> = added_hashes(m);
+        let all: Vec<u32> = hashes(&y, "Enum").into_iter().chain(hashes(&y, "BoolExp")).collect();
+        for h in &added {
+            assert_eq!(all.iter().filter(|x| *x == h).count(), 1, "{h:08x}");
+        }
+        let mut seen: Vec<u32> = added.clone();
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), added.len());
+        assert!(add_flags(&mut y, &[], m, false).is_err(), "a second patch is refused");
+    }
+
+    #[test]
+    fn a_grown_or_soul_menu_table_gets_at_least_twice_its_load_room_and_keys_alone_keep_it() {
+        assert_eq!(menu_entry(14992, 4564, 3036, false), None);
+        assert_eq!(menu_entry(14992, 4564, 4564, false), None);
+        assert_eq!(menu_entry(14992, 4564, 4784, false), Some(29984));
+        assert_eq!(menu_entry(14992, 4564, 3900, true), Some(29984));
+        let big: u32 = menu_entry(14992, 4564, 4564 + 40000, false).unwrap();
+        assert!(u64::from(big) >= 14992 + 40000 + PARSE_ROOM && big % 32 == 0, "{big}");
+    }
+
+    #[test]
+    fn the_staged_menu_with_souls_raises_its_size_entry_and_keys_alone_leave_it() {
+        let Some(mut rf) = real() else { return };
+        let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+        let vanilla: u32 = t.get(MENU_FILE).unwrap();
+        for (m, raised) in [(Mode::Off, false), (Mode::Dungeons, true), (Mode::Ganon, true)] {
+            let mut more: Vec<Out> = Vec::new();
+            stage_menu(&mut rf, &mut more, &[], m, false).unwrap();
+            let mut tt: Rst = rsizetable::load(&mut rf).unwrap();
+            assert_eq!(grow_menu(&mut rf, &mut tt, &more[0], m.on()).unwrap(), raised, "{m:?}");
+            let n: u32 = tt.get(MENU_FILE).unwrap();
+            if raised {
+                assert!(n >= 2 * vanilla, "{m:?} {n}");
+            } else {
+                assert_eq!(n, vanilla);
+            }
+        }
+        let other: Out = Out { path: "Pack/Other.pack.zs".to_string(), z: Vec::new(), old: 0, new: 0 };
+        assert!(!grow_menu(&mut rf, &mut t, &other, true).unwrap());
+    }
+
+    #[test]
+    fn the_soul_lines_follow_the_key_lines_and_stay_out_when_off() {
+        let caps: Vec<u32> = vec![1; DUNGEONS.len()];
+        let off: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls: Mode::Off, events: Vec::new(), silver: false }).unwrap();
+        assert_eq!(off.len(), 1 + DUNGEONS.len());
+        assert!(!off.iter().any(|q| q.texts.iter().any(|(_, t)| t.contains("Boss Soul"))));
+        let on: Vec<Quest> = quests(&Plan { caps, souls: Mode::Ganon, events: Vec::new(), silver: false }).unwrap();
+        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(Mode::Ganon, false));
+        let get = |q: &Quest, k: &str| -> Option<String> { q.texts.iter().find(|(l, _)| l == k).map(|(_, s)| s.clone()) };
+        for (r, q) in SOUL_ONLY.iter().zip(&on[1..]) {
+            assert_eq!(get(q, "Name").as_deref(), Some(r.title));
+            assert_eq!(get(q, &line(0)).as_deref(), Some(SOUL_FOUND));
+            assert_eq!(get(q, &line(1)).as_deref(), Some(SOUL_MISSING));
+            assert_eq!(get(q, &line(2)), None);
+        }
+        let by_id = |id: String| -> &Quest { on.iter().find(|q| q.id == id).unwrap() };
+        let forest: &Quest = by_id(child_id(&DUNGEONS[0]));
+        assert_eq!(get(forest, &line(2)).as_deref(), Some("Boss Key: 0/1"));
+        assert_eq!(get(forest, &line(3)).as_deref(), Some(SOUL_FOUND));
+        assert_eq!(get(forest, &line(4)).as_deref(), Some(SOUL_MISSING));
+        let well: &Quest = by_id(child_id(DUNGEONS.iter().find(|d| d.data == "BottomOfTheWell").unwrap()));
+        assert_eq!(get(well, &line(1)), None);
+        assert_eq!(SOUL_DUNGEONS.len() + SOUL_ONLY.len(), crate::boss_souls::BOSSES.len());
+        for (d, _) in &SOUL_DUNGEONS {
+            assert!(DUNGEONS.iter().any(|x| x.data == *d && x.boss), "{d}");
+        }
+    }
+
+    #[test]
+    fn the_boot_update_asks_every_soul_row_only_when_souls_are_on() {
+        let Some(mut rf) = real() else { return };
+        let zc: Vec<u8> = rf.read(&format!("Event/EventFlow/{BOOT_FLOW}.bfevfl.zs")).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&zc).unwrap();
+        let asked = |m: Mode| -> Vec<String> {
+            let mut b: Bf = Bf::parse(&raw).unwrap();
+            add_update(&mut b, &[], m, false).unwrap();
+            let f: &Flow = b.flows.iter().find(|f| f.name == BOOT_FLOW).unwrap();
+            let chain = |entry: &str| -> Vec<String> {
+                let mut out: Vec<String> = Vec::new();
+                let mut at: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+                while let Some(Kind::Action { next, params: Some(p), .. }) = f.events.get(usize::from(at)).map(|e| &e.kind) {
+                    if let Some(Val::Str(s)) = p.get("ChallengeName") {
+                        out.push(s.clone());
+                    }
+                    at = *next;
+                }
+                out
+            };
+            let first: Vec<String> = chain(INTRO);
+            assert_eq!(first, chain(UPDATE), "{m:?}");
+            first
+        };
+        for m in [Mode::Off, Mode::Dungeons, Mode::Ganon] {
+            let want: Vec<String> = child_ids(m, false).into_iter().chain([PARENT.to_string()]).collect();
+            assert_eq!(asked(m), want, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn the_soul_rows_are_unlisted_as_the_dungeon_rows_are_and_the_event_quests_stay_first() {
+        let Some(mut rf) = real() else { return };
+        let evs: Vec<Ev> = vec![Ev { key: "Lacs", title: "Ganon's Key", after: "x", goal: crate::medal_gate::Goal::Medallions(6) }];
+        let base: Byml = rf.read_byml(TABLE).unwrap();
+        for m in [Mode::Off, Mode::Dungeons, Mode::Ganon] {
+            let mut y: Byml = base.clone();
+            assert_eq!(edit_table(&mut y, &evs, m, false).unwrap(), 1 + ids(m, false).len());
+            let ours: Vec<&Node> = y.root.as_arr().unwrap().iter().filter(|r| id_of(r).starts_with(&format!("Work/Challenge/{OURS}"))).collect();
+            assert_eq!(ours.iter().map(|r| id_of(r).to_string()).collect::<Vec<String>>(), all_ids(&evs, m, false).iter().map(|q| row_id(q)).collect::<Vec<String>>());
+            for r in ours {
+                let child: bool = child_ids(m, false).iter().any(|q| row_id(q) == id_of(r));
+                assert_eq!(r.get("IsListAdventureLog"), child.then_some(&Node::Bool(false)), "{m:?} {}", id_of(r));
+            }
+        }
+    }
+
+    #[test]
+    fn ganons_castle_keeps_its_soul_and_leaves_the_trial_counts_out_when_both_do_not_fit() {
+        let caps: Vec<u32> = vec![1; DUNGEONS.len()];
+        for souls in [Mode::Off, Mode::Dungeons, Mode::Ganon] {
+            let on: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls, events: Vec::new(), silver: true }).unwrap();
+            for q in &on {
+                let lines: usize = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).count();
+                assert!(lines <= PANEL_LINES, "{souls:?} {} {lines}", q.id);
+            }
+            let castle: &Quest = on.iter().find(|q| q.id == "OOTRR_Keys_InsideGanonCastle").unwrap();
+            let trials: bool = castle.texts.iter().any(|(_, t)| t.contains("Trial Silver Rupees"));
+            assert_eq!(trials, !matches!(souls, Mode::Ganon), "{souls:?}");
         }
     }
 }

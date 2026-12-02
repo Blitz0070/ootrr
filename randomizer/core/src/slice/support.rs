@@ -90,6 +90,7 @@ pub struct Plan {
     pub bridge: bool,
     pub debug_names: bool,
     pub silver: bool,
+    pub souls: crate::boss_souls::Mode,
     /// crate::medal_gate: Some(n) when the Light Arrows scene waits for n dungeon rewards.
     pub lacs: Option<crate::medal_gate::Goal>,
     /// crate::rainbow_bridge: Some(n) when the bridge waits for n dungeon rewards.
@@ -255,6 +256,9 @@ impl Plan {
         if self.shops.on() {
             out.push((crate::shops::door::LOGIC_KEY, "true"));
         }
+        if self.souls.on() {
+            out.push((crate::boss_souls::logic::KEY, self.souls.id()));
+        }
         if self.rewards.dungeon_rewards {
             out.push((crate::medal_gate::LOGIC_KEY, "true"));
         }
@@ -363,6 +367,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let bridge: bool = crate::deku_bridge::mode(s, &mut bad);
     let debug_names: bool = toggle(s, crate::debug_names::SETTING, &mut bad);
     let silver: bool = crate::slice::silver::mode(s, chests, qol.navi, &mut bad);
+    let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
     let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
@@ -489,6 +494,12 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if silver {
         notes.push(crate::slice::silver::NOTE.to_string());
     }
+    if souls.on() {
+        notes.push(crate::boss_souls::NOTE.to_string());
+    }
+    if souls == crate::boss_souls::Mode::Ganon {
+        notes.push(crate::boss_souls::GANON_NOTE.to_string());
+    }
     if rainbow.is_some() {
         notes.push(crate::rainbow_bridge::NOTE.to_string());
     }
@@ -519,7 +530,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
 }
 
 #[cfg(test)]

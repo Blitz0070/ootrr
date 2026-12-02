@@ -292,6 +292,15 @@
 {"name":"Shadow Medallion","kind":"DungeonReward","adv":true,"actor":"Item_Medal_Shadow","conf":"exact","mode":"actor","via":{"flow":"seen"},"why":"boss reward given by a cutscene flow, an _ImportantMenu pack is its menu icon"},
 {"name":"Spirit Medallion","kind":"DungeonReward","adv":true,"actor":"Item_Medal_Spirit","conf":"exact","mode":"actor","via":{"flow":"seen"},"why":"boss reward given by a cutscene flow, an _ImportantMenu pack is its menu icon"},
 {"name":"Business Scrub Seed","kind":"Item","adv":false,"actor":"Item_ScrubBusinessSeed","conf":"exact","mode":"actor","qty":1,"via":{"chest":"seen","flow":"seen"},"why":"remake only item with no OoTR counterpart, PouchActorInfo row Item_ScrubBusinessSeed has BundleActorNum 1 and FixedMaxNum 30 and AssignableItem ScrubBusinessSeed, so a chest gives one seed that is used from the item menu to summon a Business Scrub who sells goods, it is not slingshot ammo"},
-{"name":"Master Sword","kind":"Item","adv":true,"actor":"Weapon_Sword_Master","conf":"exact","mode":"actor","via":{"flow":"seen"},"why":"the pouch and equipment actor itself, the remake has no Item_ actor for the Master Sword"}
+{"name":"Master Sword","kind":"Item","adv":true,"actor":"Weapon_Sword_Master","conf":"exact","mode":"actor","via":{"flow":"seen"},"why":"the pouch and equipment actor itself, the remake has no Item_ actor for the Master Sword"},
+{"name":"Queen Gohma Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"King Dodongo Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Barinade Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Phantom Ganon Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Volvagia Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Morpha Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Bongo Bongo Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Twinrova Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"},
+{"name":"Ganondorf Soul","kind":"BossSoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets the boss appear"}
 ]
 }

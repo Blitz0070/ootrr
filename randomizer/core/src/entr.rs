@@ -12,17 +12,19 @@ pub mod text;
 use std::collections::BTreeMap as BM;
 
 use crate::error::Res;
+use crate::logic_items::ItemId;
 use crate::settings::Settings;
 use crate::world::{LocId, Placement, World};
 
 pub use layout::Layout;
 pub use mode::Mode;
 
-pub fn choose(s: &Settings, w: &mut World, seed: &str, vanilla: &Placement, free: &[LocId]) -> Res<Option<Layout>> {
+pub fn choose(s: &Settings, w: &mut World, seed: &str, vanilla: &Placement, free: &[LocId], added: &[ItemId]) -> Res<Option<Layout>> {
     match mode::read(s)? {
         Mode::Off => Ok(None),
         m => {
-            let h: logic::Have = logic::have(w, vanilla, free);
+            let mut h: logic::Have = logic::have(w, vanilla, free);
+            h.prog.extend_from_slice(added);
             Ok(Some(logic::pick(w, m, seed, &h)?))
         }
     }

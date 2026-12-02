@@ -29,6 +29,7 @@ const PARAM: &str = "ActorName";
 pub enum Item {
     Small,
     Other(Grant),
+    Soul(&'static str),
 }
 
 impl Item {
@@ -38,6 +39,15 @@ impl Item {
             k => Grant::of(k).map(Item::Other),
         }
     }
+}
+
+pub fn credited(i: &crate::slice::data::Item) -> Option<(Item, &'static str)> {
+    if let Some(b) = crate::boss_souls::of_item(&i.name) {
+        return Some((Item::Soul(b.tag), b.tag));
+    }
+    let k: Item = Item::of(&i.kind)?;
+    let d: &'static str = i.dungeon.as_deref().and_then(struct_of)?;
+    Some((k, d))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,12 +78,11 @@ pub fn gifts(d: &Data, seed: &SeedFile) -> Res<Vec<Gift>> {
             continue;
         }
         let Some(i) = d.item(item) else { continue };
-        let Some(k) = Item::of(&i.kind) else { continue };
-        let dungeon: &'static str = i
-            .dungeon
-            .as_deref()
-            .and_then(struct_of)
-            .ok_or_else(|| E::Msg(format!("{item} at {loc} belongs to no dungeon this build can credit")))?;
+        let Some(k) = crate::boss_souls::of_item(item).map(|b| Item::Soul(b.tag)).or_else(|| Item::of(&i.kind)) else { continue };
+        let dungeon: &'static str = match k {
+            Item::Soul(t) => t,
+            _ => i.dungeon.as_deref().and_then(struct_of).ok_or_else(|| E::Msg(format!("{item} at {loc} belongs to no dungeon this build can credit")))?,
+        };
         let l = d.flow.by_name(loc).ok_or_else(|| E::Msg(format!("{loc} is not a flow location")))?;
         for e in l.edits.iter().filter(|e| e.role == "grant") {
             for file in std::iter::once(&e.file).chain(e.also.iter()) {
@@ -89,7 +98,7 @@ pub fn marked(gs: &[Gift]) -> BS<(Grant, &'static str)> {
     gs.iter()
         .filter_map(|g| match g.item {
             Item::Other(k) => Some((k, g.dungeon)),
-            Item::Small => None,
+            Item::Small | Item::Soul(_) => None,
         })
         .collect()
 }
@@ -122,10 +131,10 @@ fn action_name(f: &Flow, i: usize) -> Option<String> {
 /// The credit writes and the dungeon line, ending on `end`. Returns the first event.
 pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
     let (a, set): (u16, u16) = action_slot(f, HOLDER, SET)?;
-    let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
     let at: u16 = idx(f.events.len())?;
     match item {
         Item::Small => {
+            let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
             let (_, add): (u16, u16) = action_slot(f, HOLDER, ADD_INT)?;
             push(f, Kind::Action { next: at + 1, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyNum"))) })?;
             push(f, Kind::Action { next: at + 2, actor: a, act: add, params: Some(add_int(flag(d, "SmallKeyTotalNum"))) })?;
@@ -133,8 +142,13 @@ pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
             push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::dungeon_text::message_id(d))) })?;
         }
         Item::Other(k) => {
+            let (t, say): (u16, u16) = action_slot(f, TALKER, TALK)?;
             push(f, Kind::Action { next: at + 1, actor: a, act: set, params: Some(set_bool(flag(d, k.member()))) })?;
             push(f, Kind::Action { next: end, actor: t, act: say, params: Some(talk(crate::dungeon_grant::message_id(k, d))) })?;
+        }
+        Item::Soul(tag) => {
+            let b: &crate::boss_souls::Boss = crate::boss_souls::of_tag(tag).ok_or_else(|| E::Msg(format!("gift keys: {tag} is not a boss soul")))?;
+            push(f, Kind::Action { next: end, actor: a, act: set, params: Some(set_bool(b.flag.to_string())) })?;
         }
     }
     Ok(at)
