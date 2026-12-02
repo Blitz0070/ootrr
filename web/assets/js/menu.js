@@ -12,6 +12,13 @@ import { register, set_first, on_show, go, show, current_page } from "./nav.js";
 import { tip_button } from "./tooltip.js";
 import { ap_page } from "./ap.js";
 
+const TRACKER = "https://br00ty.github.io/ootrr_tracker/";
+
+function tracker_link() {
+  const v = (state.info && state.info.version) || "";
+  return v.includes("nightly") ? `${TRACKER}nightly/` : TRACKER;
+}
+
 let pages = [];
 let index = [];
 let rows = [];
@@ -363,7 +370,7 @@ function sidebar() {
     $("#side"),
     h("div", { class: "msearch" }, h("div", { class: "mfind" }, search_icon(), find)),
     h("nav", { class: "mnav", "aria-label": "Settings pages" }),
-    h("div", { class: "mfoot" }, reset, h("span", { id: "sfx-slot" }), h("a", { class: "btn small", href: "/tracker" }, "Tracker")),
+    h("div", { class: "mfoot" }, reset, h("a", { class: "btn small", href: tracker_link(), target: "_blank", rel: "noopener" }, "Tracker")),
   );
   document.addEventListener("keydown", (e) => {
     const t = document.activeElement && document.activeElement.tagName;
