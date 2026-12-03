@@ -424,7 +424,7 @@ pub fn prepare(seed: &SeedFile) -> Res<(SeedFile, Vec<Trap>)> {
             Place::Chest => {}
         }
         out.placements.insert(loc.clone(), stand);
-        out.cold.insert(loc.clone());
+        out.cold.insert(loc.clone(), look.clone());
         traps.push(Trap { loc, place, look: look.clone(), item: look, fake, actor, kit });
     }
     Ok((out, traps))
@@ -916,7 +916,7 @@ mod tests {
 
     fn wide() -> Settings {
         let mut s: Settings = Settings::default();
-        for (k, v) in [("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_rocks", "all"), ("shuffle_grass", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_skulltulas", "pinned"), ("shuffle_songs", "anywhere"), ("shuffle_dungeon_rewards", "anywhere")] {
+        for (k, v) in [("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_rocks", "all"), ("shuffle_grass", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_skulltulas", "all"), ("shuffle_songs", "anywhere"), ("shuffle_dungeon_rewards", "anywhere")] {
             s.set(k, Value::s(v)).unwrap();
         }
         s.set(SETTING, Value::Bool(true)).unwrap();

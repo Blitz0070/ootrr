@@ -12,6 +12,8 @@ const SWATCH = {
   biggoron_sword: "#2d4fb0", biggoron_gold: "#d4a634", biggoron_blade: "#d0d2d6", deku_shield: "#b8562e", hylian_shield: "#2d55a8", hylian_trim: "#a8a8a8",
   mirror_shield: "#b42a2a", mirror_face: "#d9d2f0", boomerang: "#c0302e", gauntlets: "#2a8fc0", silver_gauntlets: "#b8b6b0", golden_gauntlets: "#d8a838",
   goron_bracelet: "#dbb24a", bracelet_gem: "#e05070", hair: "#e0b84a", eyebrows: "#7a4520", eyes: "#3a70c0", navi: "#dff3ff", hearts: "#e8364a",
+  kokiri_hilt: "#6e4a2c", kokiri_blade: "#c8c6c0", kokiri_sheath: "#6a4128", master_sheath: "#2c3f9c", master_sheath_gold: "#e8b85a", biggoron_sheath: "#6e5038",
+  echo_gem: "#4cc030", echo_gem_frame: "#d8a838", navi_glow: "#c8ecff",
 };
 
 const ICONS = {

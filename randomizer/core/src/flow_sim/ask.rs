@@ -1,4 +1,5 @@
 use crate::bfevfl::{Cont, Val};
+use crate::flow_sim::db::{Def, Ty};
 use crate::flow_sim::expr;
 use crate::flow_sim::run::{Env, Mach, Sim};
 use crate::flow_sim::state::V;
@@ -226,18 +227,103 @@ impl Sim {
         }
     }
 
-    pub fn pick(&mut self, m: &mut Mach, actor: &str, q: &str, c: &Option<Cont>, env: &Env, vals: &[u32]) -> Vec<(u32, String, bool)> {
+    fn open(&mut self, m: &Mach, n: &str, want: Ty) -> Option<(u32, Def)> {
+        let h: u32 = self.db.reg(n);
+        if m.st.v.contains_key(&h) {
+            return None;
+        }
+        let d: &Def = self.db.defs.get(&h)?;
+        if d.ty != want {
+            return None;
+        }
+        Some((h, d.clone()))
+    }
+
+    fn free(&mut self, m: &Mach, q: &str, p: &Pr, vals: &[u32]) -> Option<Vec<(u32, String, bool, Option<(u32, V)>)>> {
+        let two = |h: u32, n: &str, t: V, f: V| -> Vec<(u32, String, bool, Option<(u32, V)>)> {
+            vec![(0, format!("{n} free, taken true"), false, Some((h, t))), (1, format!("{n} free, taken false"), false, Some((h, f)))]
+        };
+        match q {
+            "EventQueryIsGameDataBool" | "EventQueryIsGameDataBoolExp" => {
+                let n: String = p.s("GameDataName")?;
+                if p.i("Index").unwrap_or(-1) >= 0 {
+                    return None;
+                }
+                let (h, _) = self.open(m, &n, Ty::Bool)?;
+                Some(two(h, &n, V::B(true), V::B(false)))
+            }
+            "EventQueryPlayerIsChild" => {
+                let (h, _) = self.open(m, CHILD, Ty::Bool)?;
+                Some(two(h, CHILD, V::B(true), V::B(false)))
+            }
+            "EventQueryHavePlayedEvent" => {
+                let n: String = format!("HavePlayedEvent.{}", p.s("EventName")?);
+                let (h, _) = self.open(m, &n, Ty::Bool)?;
+                Some(two(h, &n, V::B(true), V::B(false)))
+            }
+            "EventQueryCheckIsGet" => {
+                let n: String = format!("IsGet.{}", p.s("ActorName")?);
+                let (h, _) = self.open(m, &n, Ty::Bool)?;
+                Some(two(h, &n, V::B(true), V::B(false)))
+            }
+            "EventQueryIsGameDataInt" => {
+                let n: String = p.s("GameDataName")?;
+                let v: i64 = p.i("Value")?;
+                let (h, _) = self.open(m, &n, Ty::Int)?;
+                let mut out: Vec<(u32, String, bool, Option<(u32, V)>)> = Vec::new();
+                for (r, x) in [(0u32, v - 1), (1, v), (2, v + 1)] {
+                    if x >= 0 && vals.contains(&r) {
+                        out.push((r, format!("{n} free, taken {x}"), false, Some((h, V::I(x)))));
+                    }
+                }
+                Some(out)
+            }
+            "EventQueryGameDataIntBranch" => {
+                let n: String = p.s("GameDataName")?;
+                let (h, _) = self.open(m, &n, Ty::Int)?;
+                Some(vals.iter().map(|v| (*v, format!("{n} free, taken {v}"), false, Some((h, V::I(i64::from(*v)))))).collect())
+            }
+            "EventQueryIsGameDataEnum" => {
+                let n: String = p.s("GameDataName")?;
+                let v: String = p.s("Value")?;
+                let (h, d) = self.open(m, &n, Ty::Enum)?;
+                let mut out: Vec<(u32, String, bool, Option<(u32, V)>)> = vec![(0, format!("{n} free, taken {v}"), false, Some((h, V::E(crate::flags::hash_name(&v)))))];
+                if let Some(o) = d.vals.iter().find(|x| **x != v) {
+                    out.push((1, format!("{n} free, taken {o}"), false, Some((h, V::E(crate::flags::hash_name(o))))));
+                }
+                Some(out)
+            }
+            "EventQueryIsExistInPouch" => {
+                let a: String = p.s("Actor")?;
+                let need: i64 = p.i("Num").unwrap_or(1).max(1);
+                let (h, _) = self.open(m, &format!("PouchData.{a}.StockNum"), Ty::Int)?;
+                Some(vec![(0, format!("stock of {a} free, taken {need}"), false, Some((h, V::I(need)))), (1, format!("stock of {a} free, taken 0"), false, Some((h, V::I(0))))])
+            }
+            _ => None,
+        }
+    }
+
+    pub fn pick(&mut self, m: &mut Mach, actor: &str, q: &str, c: &Option<Cont>, env: &Env, vals: &[u32]) -> Vec<(u32, String, bool, Option<(u32, V)>)> {
         let p: Pr = Pr { env, c };
         if let Some(v) = self.opts.answers.get(q) {
-            return vec![(*v, format!("scripted {v}"), false)];
+            return vec![(*v, format!("scripted {v}"), false, None)];
+        }
+        if self.opts.free.iter().any(|n| self.names.get(m.flow) == Some(n))
+            && let Some(mut out) = self.free(m, q, &p, vals)
+        {
+            out.retain(|x| vals.contains(&x.0));
+            if !out.is_empty() {
+                *self.assumed.entry(format!("free {q}")).or_insert(0) += 1;
+                return out;
+            }
         }
         let cls: Class = vocab::query(q);
         let a: Ans = self.ask(m, actor, q, &p, cls);
         match a {
-            Ans::One(v, w) => vec![(v, w, false)],
+            Ans::One(v, w) => vec![(v, w, false, None)],
             Ans::Any(w) => {
                 *self.assumed.entry(format!("branch on {q}")).or_insert(0) += 1;
-                vals.iter().map(|v| (*v, format!("{w} case {v}"), false)).collect()
+                vals.iter().map(|v| (*v, format!("{w} case {v}"), false, None)).collect()
             }
             Ans::Assume(s, w) => {
                 *self.assumed.entry(format!("assume {q}")).or_insert(0) += 1;
@@ -246,7 +332,7 @@ impl Sim {
                     Sel::No => vals.iter().copied().find(|x| *x == 1).or(vals.first().copied()),
                 };
                 match v {
-                    Some(v) => vec![(v, format!("{w} ({v})"), true)],
+                    Some(v) => vec![(v, format!("{w} ({v})"), true, None)],
                     None => Vec::new(),
                 }
             }

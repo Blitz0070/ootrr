@@ -6,12 +6,15 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
 /// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
-/// (crate::open_world::trade_shuffle::merge_old).
-pub const RETIRED: [(u16, &str); 12] = [
+/// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
+/// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
+pub const RETIRED: [(u16, &str); 14] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
     crate::open_world::trade_shuffle::OLD,
+    crate::slice::skulls::OLD,
+    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -125,7 +128,7 @@ fn starting_items() -> Setting {
             ("boomerang", "Boomerang"),
             ("bow", "Bow"),
             ("bomb_bag", "Bomb Bag"),
-            ("bombchus", "Bombchus"),
+            ("bombchus", "Bombchu Bag"),
             ("hookshot", "Hookshot"),
             ("longshot", "Longshot"),
             ("megaton_hammer", "Megaton Hammer"),
@@ -200,9 +203,10 @@ fn starting_songs() -> Setting {
 fn difficulty() -> Vec<Setting> {
     use crate::difficulty as d;
     vec![
-        Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "Enemy health", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
+        Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "Enemy health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("Enemy and boss health, from 0.5x to 5x."),
+            .min_label("Insta-kill")
+            .tip("Enemy and boss health, from 0.5x to 5x. The lowest stop, Insta-kill, sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
             .tip("How hard enemies hit, from 0.5x to 5x."),
@@ -211,7 +215,8 @@ fn difficulty() -> Vec<Setting> {
             .opt("double", "Double", "Twice the damage.")
             .opt("quadruple", "Quadruple", "Four times the damage.")
             .opt("one_hit", "One hit kills", "Any hit kills. A bottled fairy still saves you.")
-            .tip("How much damage Link takes. Stacks with Enemy damage."),
+            .opt("god", "God mode", "No damage and no knockback from enemy hits, grabs and falls.")
+            .tip("How much damage Link takes. God mode takes none and doesn't knock Link back. Stacks with Enemy damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("How fast enemies move, from 0.75x to 2x. Most enemies ignore it so far."),
@@ -276,6 +281,8 @@ fn difficulty() -> Vec<Setting> {
             .tip("Bigger enemies get more health. Not working yet."),
         Setting::toggle(d::FAIRY_HELPS_NUM, d::FAIRY_HELPS, "difficulty", "Fairies help enemies too", false)
             .tip("Using a fairy heals every awake enemy and boss too."),
+        Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
+            .tip("For testing. Every boss has 1 health, so one hit wins the fight. Untested in game."),
     ]
 }
 
@@ -334,6 +341,12 @@ pub fn build() -> Schema {
             .opt("closed", "Closed", "King Zora must be moved with Ruto's Letter.")
             .opt("adult", "Open as adult", "King Zora is gone once you are an adult.")
             .opt("open", "Open", "King Zora never blocks the way. Ruto's Letter stays in the item pool."),
+    );
+    s.push(
+        Setting::choice(215, crate::open_world::WATERFALL, "world", "Sleeping Waterfall", "closed")
+            .tip("Whether the waterfall in front of Zora's Domain starts open.")
+            .opt("closed", "Closed", "Play Zelda's Lullaby at the waterfall to open it.")
+            .opt("open", "Open", "The waterfall is open from the start."),
     );
     s.push(
         Setting::toggle(75, "jabu_open", "world", "Jabu Jabu's Belly open", false)
@@ -576,6 +589,13 @@ pub fn build() -> Schema {
             .when_not(crate::qol::NAVI, "off"),
     );
     s.push(
+        crate::boss_souls::CHOICES
+            .iter()
+            .fold(Setting::choice(crate::boss_souls::NUM, crate::boss_souls::SETTING, "shuffle", "Shuffle Boss Souls", "off").tip(crate::boss_souls::TIP), |s: Setting, c: &(&str, &str, &str)| s.opt(c.0, c.1, c.2))
+            .when_not(crate::qol::NAVI, "off"),
+    );
+    s.push(Setting::toggle(crate::boss_souls::GANON_NUM, crate::boss_souls::GANON_SETTING, "shuffle", "Shuffle Ganondorf's Soul", false).tip(crate::boss_souls::GANON_TIP));
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),
@@ -630,6 +650,15 @@ pub fn build() -> Schema {
             .when(crate::fairy_prices::SETTING, "fixed"),
     );
     s.push(
+        Setting::toggle(crate::prize_text::NUM, crate::prize_text::SETTING, "world", "Honest NPC Rewards", false)
+            .tip("Minigame hosts and NPCs say a mystery item until the reward is earned, then name what you get. Untested in game."),
+    );
+    s.push(
+        Setting::toggle(crate::prize_text::REVEAL_NUM, crate::prize_text::REVEAL, "world", "NPCs Reveal Shuffled Rewards", false)
+            .tip("Minigame hosts, NPCs and signs name their shuffled item before you earn it, and Talon's and the Potion Shop's counters show it. Untested in game.")
+            .when_on(crate::prize_text::SETTING),
+    );
+    s.push(
         Setting::toggle(crate::scrub_prices::HINT_NUM, crate::scrub_prices::HINT, "world", "Scrub Hint Text", false)
             .tip("Shuffled scrubs say what they really sell, not Mystery Item."),
     );
@@ -662,7 +691,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(41, "gossip_hints", "world", "Gossip stone hints", false)
-            .tip("Gossip stones tell you where important items are. No Mask of Truth needed."),
+            .tip("Gossip stones name Way of the Hero areas (they hold items the playthrough needs), foolish areas (nothing of value), where some important and junk items lie, and the odd useless rumor. A hint can be told by up to two stones. No Mask of Truth needed."),
     );
     s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
@@ -688,10 +717,6 @@ pub fn build() -> Schema {
             .tip("Blocks slide twice as fast."),
     );
     s.push(
-        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
-            .tip("The Death Mountain and Lake Hylia owls fly you every time, and a new Kakariko owl flies you to Kokiri Forest. Child only."),
-    );
-    s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
             .tip("Big chests hold important items, small chests hold the rest. Untested in game."),
     );
@@ -708,15 +733,22 @@ pub fn build() -> Schema {
             .opt("any", "Either", "Either one."),
     );
     s.push(
-        Setting::choice(52, "shuffle_skulltulas", "shuffle", "Gold Skulltulas", "off")
+        Setting::choice(crate::slice::skulls::NUM, crate::slice::skulls::SETTING, "shuffle", "Gold Skulltulas", "off")
             .tip("Whether Gold Skulltulas drop random items and their tokens join the item pool. A skulltula can drop items that the game has a pickup for and key items whose pickup pack is built, as a kit pickup that plays the get window. A killed skulltula stays gone only once its dropped item is picked up, and it comes back if the item is left behind.")
-            .opt("off", "Vanilla", "Every skulltula drops its token.")
-            .opt("pinned", "Confident matches", "Only the skulltulas whose remake actor is known for sure are shuffled.")
-            .opt("matched", "Confident and pooled", "Also the pools of skulltulas that share the same logic, and the skulltulas that our hash research pairs with their spot. The skulltulas whose spot is still unsure only drop minor items such as rupees and hearts."),
+            .opt("off", "Off", "Every skulltula drops its token.")
+            .opt(crate::slice::skulls::ALL, "Everywhere", "Every one of the 100 Gold Skulltulas drops a random item.")
+            .opt(crate::slice::skulls::DUNGEONS, "Only Dungeons", "The Gold Skulltulas inside dungeons drop random items. The ones outside dungeons drop their tokens."),
+    );
+    s.push(
+        Setting::choice(crate::bombchu_open::NUM, crate::bombchu_open::SETTING, "world", "Bombchu Bowling", "vanilla")
+            .tip("When the Bombchu Bowling Alley in Castle Town opens. The Bombchu Shop is open from the start either way.")
+            .opt("vanilla", "Vanilla", "Opens once Dodongo's Cavern is cleared, as in the original game.")
+            .opt("bomb_bag", "Bomb Bag", "Opens once you have your first Bomb Bag.")
+            .opt("bombchu_bag", "Bombchu Bag", "Opens once you have the Bombchu Bag."),
     );
     s.push(
         Setting::toggle(57, "bombchus_in_logic", "world", "Bombchus in logic (experimental)", false)
-            .tip("Experimental. Bombchus count as explosives in the seed logic, so walls, switches and enemies that need an explosive can be handled with Bombchus and no Bomb Bag. This follows the OoTR option that considers Bombchus in logic. Only the logic side is done here, the remake gets no separate Bombchu bag and no Bombchu drops. Caution: in our test of the remake, Bombchus only worked once a Bomb Bag and its ammo maximum were set, and a Bombchu pickup gave a count of 0 without them. The game is also reported to gate Bombchu use on a bag or a defeated Dodongo. A seed with this ticked may expect Bombchus where the game will not let you use them."),
+            .tip("Experimental. Wherever the logic asks for Bombs, the Bombchu Bag counts too, so blast walls, switches, bosses and enemies that need Bombs can be expected with Bombchus and no Bomb Bag. Untested in the game.")
     );
     s.push(
         Setting::choice(70, crate::qol::SKIP, "world", "Skippable cutscenes", "off")
@@ -789,7 +821,13 @@ pub fn build() -> Schema {
     s.push(starting_items());
     s.push(starting_songs());
     s.extend(difficulty());
+    s.push(
+        Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
+            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
+    );
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
+    s.push(Setting::toggle(crate::arrow_gimmicks::BLUE_NUM, crate::arrow_gimmicks::BLUE, "world", "Blue Fire Arrows", false).tip("Ice Arrows melt red ice like Blue Fire, in the Ice Cavern, on King Zora and in the Ganon's Castle water trial. The logic counts on it, so Ice Arrows may be needed to progress. Experimental, untested in the game."));
+    s.push(Setting::toggle(crate::arrow_gimmicks::SUN_NUM, crate::arrow_gimmicks::SUN, "world", "Sunlight Arrows", false).tip("A Light Arrow lights a sun switch like sunlight from the Mirror Shield, in the Spirit Temple and the Ganon's Castle spirit trial. The logic counts on it, so Light Arrows may be needed to progress. Experimental, untested in the game."));
     s.sort_by_key(|x| x.num);
     Schema {
         version: SCHEMA_VERSION,

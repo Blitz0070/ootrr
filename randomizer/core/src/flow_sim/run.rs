@@ -7,7 +7,7 @@ use crate::bfevfl::{Actor, Case, Cont, Entry, Flow, Kind, Val};
 use crate::error::{Error, Res};
 use crate::flow_sim::db::Db;
 use crate::flow_sim::load::Src;
-use crate::flow_sim::state::State;
+use crate::flow_sim::state::{State, V};
 use crate::flow_sim::vocab::{self, Class};
 
 pub type Env = BMap<String, Val>;
@@ -226,11 +226,13 @@ pub struct Opts {
     pub verbose: bool,
     pub follow: bool,
     pub answers: BMap<String, u32>,
+    pub free: Vec<String>,
+    pub bottles: bool,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { max_paths: 4000, max_steps: 30000, choose: Vec::new(), hour: None, verbose: false, follow: false, answers: BMap::new() }
+        Opts { max_paths: 4000, max_steps: 30000, choose: Vec::new(), hour: None, verbose: false, follow: false, answers: BMap::new(), free: Vec::new(), bottles: false }
     }
 }
 
@@ -609,7 +611,7 @@ impl Sim {
                 };
                 let cont: Option<Cont> = params.clone();
                 let vals: Vec<u32> = cases.iter().map(|c| c.val).collect();
-                let picks: Vec<(u32, String, bool)> = self.pick(m, &an, &qn, &cont, &env.1, &vals);
+                let picks: Vec<(u32, String, bool, Option<(u32, V)>)> = self.pick(m, &an, &qn, &cont, &env.1, &vals);
                 m.eff.insert(at);
                 if picks.is_empty() {
                     push(m, RK::Ask, format!("{} switch {an}.{qn} has no case, chain ends", ev.name));
@@ -624,7 +626,7 @@ impl Sim {
                 if multi || !matches!(vocab::query(&qn), Class::QData | Class::QPouch) {
                     m.nd += 1;
                 }
-                for (i, (v, why, quiet)) in picks.into_iter().enumerate() {
+                for (i, (v, why, quiet, fix)) in picks.into_iter().enumerate() {
                     let t: Option<u16> = cases.iter().find(|c| c.val == v).map(|c| c.ev);
                     let to: String = match t {
                         Some(e) => format!("event {e}"),
@@ -636,10 +638,16 @@ impl Sim {
                         let mut x: Mach = if i == last { m.take() } else { m.clone() };
                         push(&mut x, k, line);
                         x.pc = t.unwrap_or(NONE);
+                        if let Some((h, val)) = fix {
+                            x.st.v.insert(h, val);
+                        }
                         alts.push(x);
                     } else {
                         push(m, k, line);
                         m.pc = t.unwrap_or(NONE);
+                        if let Some((h, val)) = fix {
+                            m.st.v.insert(h, val);
+                        }
                     }
                 }
                 None

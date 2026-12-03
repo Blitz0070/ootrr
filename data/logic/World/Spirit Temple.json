@@ -81,7 +81,7 @@
             "Spirit Temple Adult Boulder Silver Rupee Front Right": "True",
             "Spirit Temple Adult Boulder Silver Rupee Back Right": "True",
             "Spirit Temple Adult Boulder Silver Rupee Back Left": "can_play(Song_of_Time)",
-            "Spirit Temple GS Boulder Room": "True"
+            "Spirit Temple GS Boulder Room": "can_play(Song_of_Time)"
         }
     },
     # In the following two regions, child and adult reachability actually means age-unknown, but with
@@ -254,7 +254,7 @@
         "region_name": "Spirit Temple Beyond Anubis Room",
         "dungeon": "Spirit Temple",
         "locations": {
-            "Spirit Temple Near Four Armos Chest": "Mirror_Shield",
+            "Spirit Temple Near Four Armos Chest": "can_light_sun_switch",
             "Spirit Temple Hallway Left Invisible Chest": "
                 logic_lens_spirit or can_use(Lens_of_Truth)",
             "Spirit Temple Hallway Right Invisible Chest": "
@@ -269,7 +269,7 @@
             # Behind a Lullaby door, fake doors the Hammer breaks and an eye to shoot.
             "Spirit Temple Boss Key Chest": "
                 can_play(Zeldas_Lullaby) and Bow and Hookshot and Megaton_Hammer",
-            "Spirit Temple Topmost Chest": "Mirror_Shield",
+            "Spirit Temple Topmost Chest": "can_light_sun_switch",
             "Spirit Temple Big Mirror Flying Pot 1": "True",
             "Spirit Temple Big Mirror Flying Pot 2": "True",
             "Spirit Temple Big Mirror Flying Pot 3": "True",

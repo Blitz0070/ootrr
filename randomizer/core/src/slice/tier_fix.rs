@@ -146,7 +146,7 @@ mod tests {
             ("all", "all", "off", "off", 15),
             ("overworld", "pieces", "all", "off", 15),
             ("all", "all", "all", "off", 10),
-            ("dungeons", "off", "off", "matched", 10),
+            ("dungeons", "off", "off", "dungeons", 10),
         ];
         for (chests, free, pots, skulls, k) in sets {
             let s: Settings = with(&[("shuffle_rewards", "off"), ("shuffle_chests", chests), ("shuffle_freestanding_items", free), ("shuffle_pots", pots), ("shuffle_crates", pots), ("shuffle_skulltulas", skulls)]);

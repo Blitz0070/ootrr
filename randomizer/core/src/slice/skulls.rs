@@ -15,6 +15,12 @@ use crate::world::{LocId, Placement, World};
 
 pub const SKULLS_JSON: &str = include_str!("../../../../data/skulltulas.json");
 pub const SETTING: &str = "shuffle_skulltulas";
+/// Setting number of the Gold Skulltulas choice. 52 was the old choice (Vanilla, Confident
+/// matches, Confident and pooled): both shuffled choices of it read as Everywhere ([`merge_old`]).
+pub const NUM: u16 = 220;
+pub const OLD: (u16, &str) = (52, "shuffle_skulltulas_matched");
+pub const ALL: &str = "all";
+pub const DUNGEONS: &str = "dungeons";
 pub const KIND: &str = "gs";
 pub const TOKEN: &str = "Gold Skulltula Token";
 pub const NOTE: &str = "Gold Skulltulas are shuffled. A skulltula drops its new item instead of the token. The item shows the get window when it is picked up and only then is the skulltula saved, so an item that is left behind comes back with its skulltula on the next visit.";
@@ -22,8 +28,35 @@ pub const NOTE: &str = "Gold Skulltulas are shuffled. A skulltula drops its new 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Off,
-    Pinned,
-    Matched,
+    /// Every Gold Skulltula.
+    All,
+    /// Only the Gold Skulltulas inside dungeons.
+    Dungeons,
+}
+
+impl Mode {
+    pub fn on(self) -> bool {
+        self != Mode::Off
+    }
+}
+
+/// The value an old settings file gave the old choice: its two shuffled choices ("pinned",
+/// "matched") both mean every skulltula now.
+pub fn old_value(v: &str) -> Option<&'static str> {
+    match v {
+        "pinned" | "matched" => Some(ALL),
+        _ => None,
+    }
+}
+
+/// Folds the old choice into today's [`SETTING`]: `old` is the old choice's index in a settings
+/// string (setting 52: 0 was off, 1 and 2 shuffled), and a settings file may still carry the old
+/// value ids. A value set by today's setting (`chosen`) wins over setting 52.
+pub fn merge_old(v: &mut crate::settings::Vals, old: Option<u64>, chosen: bool) {
+    use crate::settings::Value;
+    if !chosen && let Some(i) = old {
+        v.insert(SETTING.to_string(), Value::s(if i == 0 { "off" } else { ALL }));
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,8 +92,8 @@ pub fn parse_table(t: &str) -> Res<Table> {
 pub fn mode(s: &Settings, bad: &mut Vec<String>) -> Mode {
     match s.text(SETTING) {
         Ok("off") => Mode::Off,
-        Ok("pinned") => Mode::Pinned,
-        Ok("matched") => Mode::Matched,
+        Ok(ALL) => Mode::All,
+        Ok(DUNGEONS) => Mode::Dungeons,
         Ok(v) => {
             bad.push(format!("{SETTING} is {v}, which is not a known choice"));
             Mode::Off
@@ -131,15 +164,23 @@ fn gate(w: &World, p: &Plan, name: &str) -> Option<String> {
     None
 }
 
+fn in_dungeon(w: &World, name: &str) -> bool {
+    w.loc(name).is_some_and(|l| w.regions[w.locs[l].region].dungeon.is_some())
+}
+
+fn outside(w: &World, p: &Plan, name: &str) -> Option<String> {
+    (p.skulls == Mode::Dungeons && !in_dungeon(w, name)).then(|| "only dungeon skulltulas are shuffled".to_string())
+}
+
 pub fn why_extra(w: &World, p: &Plan, name: &str) -> Option<String> {
-    if let Some(m) = gate(w, p, name) {
+    if let Some(m) = gate(w, p, name).or_else(|| outside(w, p, name)) {
         return Some(m);
     }
     crate::slice::skull_names::verdict(p.skulls, name).unwrap_or_else(|| Some(crate::slice::skull_names::HELD.to_string()))
 }
 
 pub fn why(d: &Data, w: &World, p: &Plan, t: &Table, l: &Loc) -> Option<String> {
-    if let Some(m) = gate(w, p, &l.name) {
+    if let Some(m) = gate(w, p, &l.name).or_else(|| outside(w, p, &l.name)) {
         return Some(m);
     }
     if let Some(v) = crate::slice::skull_names::verdict(p.skulls, &l.name) {
@@ -153,7 +194,6 @@ pub fn why(d: &Data, w: &World, p: &Plan, t: &Table, l: &Loc) -> Option<String> 
     }
     match (l.conf, p.skulls) {
         (Conf::Item | Conf::Forced, _) => None,
-        (Conf::Pool, Mode::Pinned) => Some("match is a guess inside a pool".to_string()),
         (Conf::Pool, _) => {
             let pool: &str = l.pool.as_deref().unwrap_or("");
             if pool_ok(d, w, p, pool) {
@@ -189,7 +229,7 @@ pub fn pick(d: &Data, w: &World, p: &Plan, left: &mut BM<String, usize>) -> (Vec
             Some(m) => *left.entry(m).or_insert(0) += 1,
         }
     }
-    if p.skulls == Mode::Matched {
+    if p.skulls.on() {
         for name in crate::slice::skull_names::extra(d) {
             n += 1;
             match why_extra(w, p, name) {
@@ -262,7 +302,7 @@ pub fn spoiler_with(d: &Data, w: &World, p: &Plan, free: &[LocId], got: &Placeme
         }
         let reason: String = match (cat.get(n), t.as_ref()) {
             (Some(c), Some(t)) => why(d, w, p, t, c).unwrap_or_else(|| "not picked".to_string()),
-            (None, _) if p.skulls == Mode::Matched && crate::slice::skull_names::listed(n) => why_extra(w, p, n).unwrap_or_else(|| "not picked".to_string()),
+            (None, _) if p.skulls.on() && crate::slice::skull_names::listed(n) => why_extra(w, p, n).unwrap_or_else(|| "not picked".to_string()),
             (None, _) => "no remake actor is matched to it".to_string(),
             (Some(_), None) => "skulltula data is broken".to_string(),
         };
@@ -328,28 +368,48 @@ mod tests {
     }
 
     #[test]
-    fn pinned_takes_the_confident_matches_and_matched_adds_equal_pools() {
+    fn everywhere_takes_every_skulltula_and_only_dungeons_the_dungeon_ones() {
         let d: Data = Data::load().unwrap();
         let w: World = world(&d).unwrap();
-        let mut left: BM<String, usize> = BM::new();
-        let (pin, n): (Vec<LocId>, usize) = pick(&d, &w, &plan(&with("pinned")).unwrap(), &mut left);
-        assert_eq!(n, 96);
-        assert_eq!(pin.len(), 44);
-        let (all, m): (Vec<LocId>, usize) = pick(&d, &w, &plan(&with("matched")).unwrap(), &mut BM::new());
+        let (all, m): (Vec<LocId>, usize) = pick(&d, &w, &plan(&with(ALL)).unwrap(), &mut BM::new());
         assert_eq!(m, 100);
         assert_eq!(all.len(), 100);
-        assert!(pin.iter().all(|l| all.contains(l)));
         for l in &all {
             assert_eq!(d.vanilla_of(&w.locs[*l].name), Some(TOKEN));
         }
-        let names: Vec<&str> = all.iter().map(|l| w.locs[*l].name.as_str()).collect();
-        for n in ["LH GS Tree", "LH GS Lab Wall", "Shadow Temple GS Invisible Blades Room", "Colossus GS Hill", "Fire Temple GS Boss Key Loop", "Jabu Jabus Belly GS Near Boss"] {
+        let mut left: BM<String, usize> = BM::new();
+        let (inside, n): (Vec<LocId>, usize) = pick(&d, &w, &plan(&with(DUNGEONS)).unwrap(), &mut left);
+        assert_eq!(n, 100);
+        let want: Vec<LocId> = all.iter().copied().filter(|l| w.regions[w.locs[*l].region].dungeon.is_some()).collect();
+        assert_eq!(inside, want);
+        assert!(inside.len() >= 40 && inside.len() < 100, "{}", inside.len());
+        assert_eq!(left.get("only dungeon skulltulas are shuffled"), Some(&(100 - inside.len())));
+        let names: Vec<&str> = inside.iter().map(|l| w.locs[*l].name.as_str()).collect();
+        for n in ["Deku Tree GS Basement Gate", "Shadow Temple GS Invisible Blades Room", "Fire Temple GS Boss Key Loop", "Jabu Jabus Belly GS Near Boss"] {
             assert!(names.contains(&n), "{n}");
-            assert!(!pin.iter().any(|l| w.locs[*l].name == n), "{n}");
         }
-        for n in ["Water Temple GS Central Pillar", "Shadow Temple GS Triple Giant Pot", "Colossus GS Tree", "ZR GS Tree", "HF GS Grotto South of LLR Tower", "Jabu Jabus Belly GS Water Switch Room"] {
-            assert!(names.contains(&n), "{n}");
-            assert!(!pin.iter().any(|l| w.locs[*l].name == n), "{n}");
+        for n in ["LH GS Tree", "ZR GS Tree", "Colossus GS Hill", "KF GS Know It All House"] {
+            assert!(!names.contains(&n), "{n}");
+        }
+    }
+
+    #[test]
+    fn old_choices_read_as_everywhere() {
+        use crate::settings::Schema;
+        let sc: Schema = crate::settings::list::build();
+        let j: Json = json::parse("{\"shuffle_skulltulas\":\"matched\"}").unwrap();
+        let (v, _) = sc.from_json(&j).unwrap();
+        assert_eq!(v.get(SETTING), Some(&Value::s(ALL)));
+        let j: Json = json::parse("{\"shuffle_skulltulas\":\"pinned\"}").unwrap();
+        assert_eq!(sc.from_json(&j).unwrap().0.get(SETTING), Some(&Value::s(ALL)));
+        for (old, want) in [(0u64, "off"), (1, ALL), (2, ALL)] {
+            let mut v: crate::settings::Vals = sc.defaults();
+            merge_old(&mut v, Some(old), false);
+            assert_eq!(v.get(SETTING), Some(&Value::s(want)), "{old}");
+            let mut v: crate::settings::Vals = sc.defaults();
+            v.insert(SETTING.to_string(), Value::s(DUNGEONS));
+            merge_old(&mut v, Some(old), true);
+            assert_eq!(v.get(SETTING), Some(&Value::s(DUNGEONS)));
         }
     }
 
@@ -357,7 +417,7 @@ mod tests {
     fn skulltulas_only_hold_shipped_pickups_and_every_token_stays_reachable() {
         let d: Data = Data::load().unwrap();
         let t: Table = table().unwrap();
-        for v in ["pinned", "matched"] {
+        for v in [ALL, DUNGEONS] {
             let s: Settings = with(v);
             let mut moved: usize = 0;
             for n in 0..3 {
@@ -378,10 +438,8 @@ mod tests {
                 let sp: String = g.spoiler.unwrap();
                 assert!(sp.contains("Gold Skulltulas, 100 in the logic"), "{sp}");
                 assert!(sp.contains("KF GS Know It All House:"));
-                if v == "matched" {
-                    assert!(sp.contains("ZR GS Tree: "), "{sp}");
-                } else {
-                    assert!(sp.contains("ZR GS Tree: Gold Skulltula Token (vanilla, no remake actor"), "{sp}");
+                if v == DUNGEONS {
+                    assert!(sp.contains("ZR GS Tree: Gold Skulltula Token (vanilla, only dungeon skulltulas are shuffled)"), "{sp}");
                 }
             }
             assert!(moved > 0, "{v}");

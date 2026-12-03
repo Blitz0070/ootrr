@@ -48,7 +48,7 @@ async function build(res) {
     game_dir: p.game.trim(),
     update_dir: p.update.trim(),
     include_update: update_used() && state.include_update,
-    mod_dir: p.mod.trim(),
+    mod_dir: (state.info && state.info.dev ? p.dev || "" : p.mod).trim(),
     merge_dir: (p.merge || "").trim(),
     mod_name: p.name,
     host: p.host || "eden",
@@ -68,6 +68,7 @@ async function build(res) {
     if (job.finished) {
       state.build_note = job.message || job.state;
       if (job.state !== "done") throw new Error(job.message || "The build failed.");
+      if (state.info && state.info.dev) return;
       try {
         await save_zip(mod_name(p.name, res.seed));
       } catch (e) {

@@ -74,8 +74,8 @@ mod tests {
     #[test]
     fn the_rules_switch_on_with_the_skulltula_shuffle_only() {
         assert!(!wanted(&plan_of("off")));
-        assert!(wanted(&plan_of("pinned")));
-        assert!(wanted(&plan_of("matched")));
+        assert!(wanted(&plan_of("all")));
+        assert!(wanted(&plan_of("dungeons")));
     }
 
     #[test]

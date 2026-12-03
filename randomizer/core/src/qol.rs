@@ -5,6 +5,7 @@ pub mod dampe_dig;
 pub mod dampe_race;
 pub mod fishing;
 pub mod gear_cycle;
+pub mod hook_probe;
 pub mod low_health;
 pub mod night_skulls;
 pub mod scarecrow;
@@ -183,7 +184,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    let owls: bool = flag(owl::SETTING);
+    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
+    let owls: bool = false;
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);
@@ -479,8 +481,9 @@ mod tests {
         assert!(n1.len() < n0.len(), "{n0} {n1}");
         let (_, p0): (Vec<ItemId>, String) = rule(&w0, "Market 5 Big Poes");
         let (_, p1): (Vec<ItemId>, String) = rule(&w1, "Market 5 Big Poes");
-        assert!(p0.contains("Has(107, 5)"), "{p0}");
-        assert!(p1.contains("Any(") && !p1.contains("Has(107, 5)"), "{p1}");
+        let poes: String = format!("Has({}, 5)", w0.item("Bottle with Big Poe").unwrap());
+        assert!(p0.contains(&poes), "{p0}");
+        assert!(p1.contains("Any(") && !p1.contains(&poes), "{p1}");
         let (q, _): (Vec<ItemId>, String) = rule(&world_with(&d, &[]).unwrap(), "Kak Anju as Child");
         assert!(q.is_empty());
     }

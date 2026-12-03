@@ -633,7 +633,7 @@ mod tests {
     /// Bombs from another world gave a player without a Bomb Bag a working one.
     #[test]
     fn ammo_without_its_bag_gives_rupees_and_with_it_gives_ammo() {
-        for (item, bag) in [("Bombs (5)", "Item_BombBag_Small"), ("Arrows (10)", "Item_Quiver_Small"), ("Deku Seeds (30)", "Item_BulletBag_Small")] {
+        for (item, bag) in [("Bombs (5)", "Item_BombBag_Small"), ("Arrows (10)", "Item_Quiver_Small"), ("Deku Seeds (30)", "Item_BulletBag_Small"), ("Bombchus (10)", crate::bombchu_bag::CHU)] {
             let r: Record = rec(1, item);
             let Style::Get(actor) = r.style.clone() else { panic!("{item}: {:?}", r.style) };
             assert!(crate::progressive::bags_of(&actor).is_some(), "{item}");
