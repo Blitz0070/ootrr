@@ -1,4 +1,4 @@
-use ootrr_game::{bfres, byml, error, files, json, murmur, rng, romfs, rsizetable, tex, zs};
+use ootrr_game::{bfres, byml, elink, error, files, json, murmur, rng, romfs, rsizetable, tex, zs};
 
 #[cfg(test)]
 macro_rules! parts {

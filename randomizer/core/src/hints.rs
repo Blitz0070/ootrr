@@ -3,12 +3,16 @@ use std::collections::BTreeSet as BS;
 use crate::bfevfl::{Bf, Kind};
 use crate::error::{Error, Res};
 use crate::msbt;
-use crate::rng::Rng;
 use crate::romfs::Romfs;
 use crate::sarc;
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::staging::{rewrite, Out};
+
+pub mod jokes;
+pub mod mix;
+
+pub use mix::{pick, spread, Said};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
 pub const FLOW: &str = "Event/EventFlow/GossipStone.bfevfl.zs";
@@ -25,7 +29,23 @@ pub const PAGE: &str = "{0.4}";
 pub const WIDTH: usize = 56;
 pub const LINES: usize = 2;
 pub const PAGES: usize = 3;
-pub const SKIP: [&str; 6] = ["SmallKey", "BossKey", "GanonBossKey", "Map", "Compass", "Token"];
+/// The GOSSIP_ labels of the game: one per stone.
+pub const STONES: usize = 40;
+/// Item kinds no hint names: dungeon items and tokens.
+pub const SKIP: [&str; 12] = [
+    "SmallKey",
+    "BossKey",
+    "GanonBossKey",
+    "Map",
+    "Compass",
+    "Token",
+    "SmallKeyRing",
+    "SilverRupee",
+    "HideoutSmallKey",
+    "HideoutSmallKeyRing",
+    "TCGSmallKey",
+    "TCGSmallKeyRing",
+];
 pub const MINOR: [&str; 4] = ["Piece of Heart", "Piece of Heart (Out of Logic)", "Piece of Heart (Treasure Chest Game)", "Heart Container"];
 
 const PREFIXES: [(&str, &str); 22] = [
@@ -99,7 +119,8 @@ pub fn item_text(name: &str) -> String {
     if let Some(t) = crate::slice::data::away().shown.get(name) {
         return t.clone();
     }
-    let name: &str = crate::spoiler::hinted(name);
+    // Variants of a junk item that only matter to the logic read as the item itself.
+    let name: String = crate::spoiler::hinted(name).replace(" (Out of Logic)", "").replace(" (Treasure Chest Game)", "");
     if name.starts_with("Progressive ") {
         format!("a {name}")
     } else {
@@ -129,16 +150,6 @@ pub fn candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         }
     }
     out
-}
-
-pub fn pick(d: &Data, seed: &SeedFile, slots: usize) -> Vec<Hint> {
-    let mut all: Vec<Hint> = candidates(d, seed);
-    if all.is_empty() || slots == 0 {
-        return Vec::new();
-    }
-    let mut rng: Rng = Rng::from_text(&format!("{}/hints", seed.seed));
-    rng.shuffle(&mut all);
-    (0..slots).map(|i| all[i % all.len()].clone()).collect()
 }
 
 pub fn sentence(h: &Hint) -> String {
@@ -194,7 +205,7 @@ pub fn labels(m: &msbt::Msbt) -> Vec<String> {
     v
 }
 
-pub fn apply(raw: &[u8], hints: &[Hint]) -> Res<Vec<u8>> {
+pub fn apply(raw: &[u8], hints: &[Said]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let e: &sarc::Entry = sarc::get(&es, FILE).ok_or(Error::Format("hints: the language archive has no gossip stone text"))?;
     let mut m: msbt::Msbt = msbt::parse(&e.data)?;
@@ -202,8 +213,8 @@ pub fn apply(raw: &[u8], hints: &[Hint]) -> Res<Vec<u8>> {
     if ls.is_empty() {
         return Err(Error::Format("hints: no gossip stone labels found"));
     }
-    for (l, h) in ls.iter().zip(hints.iter().cycle()) {
-        m.set_markup(l, &markup(&sentence(h))?)?;
+    for (l, h) in ls.iter().zip(spread(&ls, hints).iter()) {
+        m.set_markup(l, &markup(&h.text())?)?;
     }
     sarc::set(&mut es, FILE, m.write()?);
     sarc::write(&es)
@@ -259,7 +270,7 @@ pub fn languages(rf: &Romfs) -> Res<Vec<String>> {
 }
 
 pub fn stage(rf: &mut Romfs, d: &Data, seed: &SeedFile, on: bool, keys: &[&'static str], npc: &crate::npc_hints::Opts) -> Res<Vec<Out>> {
-    let hints: Vec<Hint> = if on { pick(d, seed, 40) } else { Vec::new() };
+    let hints: Vec<Said> = if on { pick(d, seed, STONES) } else { Vec::new() };
     let told: Vec<crate::npc_hints::Edit> = crate::npc_hints::edits(d, seed, npc);
     if hints.is_empty() && keys.is_empty() && told.is_empty() {
         return Ok(Vec::new());
@@ -347,8 +358,38 @@ mod tests {
     }
 
     #[test]
+    fn every_stone_gets_a_hint_and_copies_stand_apart() {
+        let root: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS");
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs("Mals/USen.Product.110.sarc.zs").unwrap();
+        let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();
+        let m: msbt::Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
+        let ls: Vec<String> = labels(&m);
+        assert_eq!(ls.len(), STONES);
+        let hs: Vec<Said> = (0..STONES / 2).flat_map(|n| [Said::Hero(format!("Area {n}")), Said::Hero(format!("Area {n}"))]).collect();
+        let out: Vec<u8> = apply(&raw, &hs).unwrap();
+        let es: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
+        let m: msbt::Msbt = msbt::parse(&sarc::get(&es, FILE).unwrap().data).unwrap();
+        let said: Vec<String> = ls.iter().map(|l| msbt::to_markup(&m.text(l).unwrap())).collect();
+        for (i, a) in said.iter().enumerate() {
+            assert!(a.contains("on the way of the hero"), "{a}");
+            for (k, b) in said.iter().enumerate() {
+                if i != k && a == b {
+                    assert_ne!(mix::stone_area(&ls[i]), mix::stone_area(&ls[k]), "{a}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_item_article_follows_the_progressive_name() {
         assert_eq!(item_text("Hookshot"), "the Hookshot");
         assert_eq!(item_text("Progressive Hookshot"), "a Progressive Hookshot");
+        assert_eq!(item_text("Rupees (Treasure Chest Game) (20)"), "the Rupees (20)");
+        assert_eq!(item_text("Piece of Heart (Out of Logic)"), "the Piece of Heart");
     }
 }

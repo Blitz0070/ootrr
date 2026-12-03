@@ -484,7 +484,7 @@ function draw_top() {
 
 export function start_menu() {
   pages = state.schema.menu || [];
-  index = build_index(state.schema, pages, FIELDS);
+  index = build_index(state.schema, pages, FIELDS.filter((f) => !f.dev || (state.info && state.info.dev)));
   set_pages(pages);
   topbar();
   sidebar();

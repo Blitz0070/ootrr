@@ -27,7 +27,9 @@ pub fn of(pouch: &Byml, actor: &str) -> Option<String> {
     let r: &Node = rows::find(pouch, actor)?;
     let unit: &str = r.get(UNIT)?.as_str()?;
     let n: i64 = int(r, COUNT)?;
-    (n > 1 && !unit.contains(MONEY)).then(|| format!("{BUNDLE}_{n:02}"))
+    // The Bombchu Bag is one item that comes full, not a pack of 40 to count.
+    let bag: bool = n == crate::bombchu_bag::CAPACITY as i64 && unit == crate::bombchu_bag::actor_path(crate::bombchu_bag::CHU);
+    (n > 1 && !bag && !unit.contains(MONEY)).then(|| format!("{BUNDLE}_{n:02}"))
 }
 
 fn by(y: &Byml, h: u64) -> Option<&Node> {

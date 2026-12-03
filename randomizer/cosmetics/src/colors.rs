@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::bfres::{self, Mat};
+use crate::elink::{self, Link, Param};
 use crate::error::{Error as E, Res};
 use crate::rng::Rng;
 use crate::romfs::Romfs;
@@ -131,6 +132,12 @@ pub struct Item {
     /// A part split off another: with no pick of its own it takes the other part's pick, so
     /// one colour still paints the whole tunic.
     pub parent: Option<&'static str>,
+    /// Zero, or the `whole` textures are a shine map: painted flat in the picked colour made this
+    /// many times brighter, the brightness the game's map has over the part's own texture.
+    pub shine: f32,
+    /// Particle effects tinted through the effect link: (ELink user, effect name). The game
+    /// multiplies the effect's colour by the call's Red, Green and Blue.
+    pub fx: &'static [(&'static str, &'static str)],
 }
 
 const C0: &str = "ns_param_color0";
@@ -172,10 +179,19 @@ pub const LINK_MODELS: [&str; 6] = [
 pub const IRIS: &str = "Eye_Inner_Iris_CmnTex_Chara_Eye_Alb";
 pub const LINK_IRIS: &str = "Eye_Inner_Iris_CmnTex_Plyer_Eye_Alb";
 pub const EYE_MODELS: [&str; 3] = ["Player_Adult.Player_Adult", "Player_Child.Player_Child", "Player_Child_Op.Player_Child_Op"];
+/// The colour ramp of the shine on hair, golden, shared by 52 models. Adult Link is the only
+/// player model that reads it, so his hair reads a renamed copy painted with the hair colour:
+/// the game's gold shine made dark hair look blond where the light hits the top of the head.
+pub const HAIR_LUT: &str = "CmnTex_Chara_Hair_LUT_A_Gn0";
+pub const LINK_HAIR_LUT: &str = "CmnTex_Chara_Hair_LUT_L_Gn0";
+pub const HAIR_MODELS: [&str; 1] = ["Player_Adult.Player_Adult"];
+/// The game's hair shine is this many times brighter than the adult hair albedo (mean
+/// lightness, measured on the game files; a test checks it still holds).
+pub const HAIR_SHINE: f32 = 2.45;
 
 /// Shared game textures Link's models are pointed away from: the game's name, the copy's
 /// name (the same length), and the models that read the copy.
-pub const COPIES: [(&str, &str, &[&str]); 2] = [(TILE, LINK_TILE, &LINK_MODELS), (IRIS, LINK_IRIS, &EYE_MODELS)];
+pub const COPIES: [(&str, &str, &[&str]); 3] = [(TILE, LINK_TILE, &LINK_MODELS), (IRIS, LINK_IRIS, &EYE_MODELS), (HAIR_LUT, LINK_HAIR_LUT, &HAIR_MODELS)];
 
 const ADULT_BELT: &str = "Mt_Leater_Upper_Player_Adult_Alb";
 const CHILD_LEATHER: &str = "Mt_Leather_Player_Child_Alb";
@@ -187,6 +203,13 @@ const BIGGORON: &str = "Mt_Weapon_Sword_Biggoron_Alb.00";
 const HYLIAN: &str = "Mt_Weapon_Shield_Hylian_Alb";
 const MIRROR: &str = "Mt_Weapon_Shield_Mirror_Alb";
 const BRACELET: &str = "Mt_Item_Gauntlet_Goron_Alb";
+const KOKIRI_SWORD: &str = "Mt_Weapon_Sword_Kokiri_Alb";
+const KOKIRI_SHEATH: &str = "Mt_Weapon_Sheath_Kokiri_Alb";
+/// Dark Link's scabbard reads it too, as his tunic reads Link's.
+const MASTER_SHEATH: &str = "Mt_Weapon_Sheath_Master_Alb";
+const BIGGORON_SHEATH: &str = "Mt_Weapon_Sheath_Biggoron_Alb";
+const ECHO_GEM: &str = "Item_AgonyStone.Item_AgonyStone";
+const GOLD: Option<(f32, f32)> = Some((38.0, 12.0));
 const ADULT: &str = "Player_Adult.Player_Adult";
 const CHILD: &str = "Player_Child.Player_Child";
 const CHILD_OP: &str = "Player_Child_Op.Player_Child_Op";
@@ -197,17 +220,17 @@ const GOLD_HANDS: &str = "Armor_Adult_Gauntlet_Gold.Armor_Adult_Gauntlet_Gold";
 const BRACELET_MODEL: &str = "Item_Gauntlet_Goron.Item_Gauntlet_Goron";
 
 const fn part(id: &'static str, label: &'static str, group: &'static str, tex: &'static [&'static str], band: Option<(f32, f32)>, look: Look) -> Item {
-    Item { id, label, group, tex, band, look, vals: &[], light: ANY_LIGHT, whole: &[], parent: None }
+    Item { id, label, group, tex, band, look, vals: &[], light: ANY_LIGHT, whole: &[], parent: None, shine: 0.0, fx: &[] }
 }
 
 /// A part painted only through material colour values.
 const fn vals(id: &'static str, label: &'static str, group: &'static str, vals: &'static [(&'static str, &'static str, &'static str)]) -> Item {
-    Item { id, label, group, tex: &[], band: None, look: Look::Plain, vals, light: ANY_LIGHT, whole: &[], parent: None }
+    Item { id, label, group, tex: &[], band: None, look: Look::Plain, vals, light: ANY_LIGHT, whole: &[], parent: None, shine: 0.0, fx: &[] }
 }
 
 /// The near-grey steel or silver of a texture, within a lightness window.
 const fn metal(id: &'static str, label: &'static str, group: &'static str, tex: &'static [&'static str], light: (f32, f32)) -> Item {
-    Item { id, label, group, tex, band: None, look: Look::Metal, vals: &[], light, whole: &[], parent: None }
+    Item { id, label, group, tex, band: None, look: Look::Metal, vals: &[], light, whole: &[], parent: None, shine: 0.0, fx: &[] }
 }
 
 /// A part split off `parent`, which it follows when it has no pick of its own.
@@ -215,7 +238,26 @@ const fn split(parent: &'static str, it: Item) -> Item {
     Item { parent: Some(parent), ..it }
 }
 
-pub const ITEMS: [Item; 43] = [
+/// Navi's glow is a particle effect, white-blue, whose colour the effect shaders hold: only
+/// the colour the effect link multiplies it by can change. These are her idle, trail, talk
+/// and attention glows; lock-on and the red talk glow keep the game's colour, they warn of
+/// enemies.
+pub const NAVI: &str = "Npc_Navi";
+pub const NAVI_GLOW: [(&str, &str); 6] = [
+    (NAVI, "Npc_Navi_Wait_00"),
+    (NAVI, "Npc_Navi_Trail_00"),
+    (NAVI, "Npc_Navi_Talk_00"),
+    (NAVI, "Npc_Navi_Attention_Gimmick_00"),
+    (NAVI, "Npc_Navi_Attention_Enemy_00"),
+    (NAVI, "Npc_Navi_Attention_Enemy_01"),
+];
+/// Effect link parameter bits: the effect name the game runs, and the colour.
+const RUNTIME_NAME: u32 = 1;
+const RGB_BITS: [u32; 3] = [20, 21, 22];
+/// How much a size table entry grows beyond the new size of an edited file.
+const ROOM: u32 = 0x400;
+
+pub const ITEMS: [Item; 52] = [
     part("kokiri", "Tunic", KOKIRI, &["Mt_Vest_Player_Adult_Alb", "Mt_Vest_Player_Child_Alb"], GREEN, Look::Cloth),
     split("kokiri", part("kokiri_cloth", "Cloth weave", KOKIRI, &[LINK_TILE], GREEN, Look::Cloth)),
     split("kokiri", part("kokiri_ropes", "Ropes and collar", KOKIRI, &["Mt_Angin_Acs_Player_Adult_Alb", "Mt_Cloth_Parts_Player_Child_Alb"], GREEN, Look::Cloth)),
@@ -237,7 +279,14 @@ pub const ITEMS: [Item; 43] = [
     part("boots", "Boots", GEAR, &[BOOTS], LEATHER, Look::Cloth),
     part("gloves", "Gloves", GEAR, &[GLOVE, GAUNTLET_GLOVE], LEATHER, Look::Cloth),
     part("leather_trim", "Red leather trim", GEAR, &[ADULT_BELT, CHILD_LEATHER, BOOTS, GLOVE, GAUNTLET_GLOVE], RED, Look::Cloth),
-    part("kokiri_sword", "Kokiri Sword", GEAR, &["Mt_Weapon_Sword_Kokiri_Alb"], Some((350.0, 18.0)), Look::Plain),
+    part("kokiri_sword", "Kokiri Sword gem", GEAR, &[KOKIRI_SWORD], Some((350.0, 18.0)), Look::Plain),
+    // The Kokiri Sword's sheet holds the red eye, the brown wood of the hilt and the pale
+    // grey blade; the blade is told from greyish wood by its lightness.
+    part("kokiri_hilt", "Kokiri Sword hilt", GEAR, &[KOKIRI_SWORD], LEATHER, Look::Cloth),
+    metal("kokiri_blade", "Kokiri Sword blade", GEAR, &[KOKIRI_SWORD], (0.52, 1.0)),
+    // Scabbards: wood and leather, the Master Sword's blue panels and their gold. Grey clips
+    // and the Kokiri scabbard's red stripe keep their colour.
+    part("kokiri_sheath", "Kokiri Sword scabbard", GEAR, &[KOKIRI_SHEATH], LEATHER, Look::Cloth),
     // The Master Sword's one texture holds the pale steel blade, the violet guard and its
     // gold. color1 is the grip, color0 the wrap stripes (seen in game). The first value of a
     // model is the one that takes the picked colour exactly, the others keep their brightness
@@ -247,9 +296,12 @@ pub const ITEMS: [Item; 43] = [
         ..part("master_sword", "Master Sword hilt", GEAR, &[MASTER], Some((250.0, 20.0)), Look::Plain)
     },
     part("master_blade", "Master Sword blade", GEAR, &[MASTER], Some((195.0, 20.0)), Look::Cloth),
+    part("master_sheath", "Master Sword scabbard", GEAR, &[MASTER_SHEATH], Some((225.0, 30.0)), Look::Plain),
+    part("master_sheath_gold", "Master Sword scabbard gold", GEAR, &[MASTER_SHEATH], GOLD, Look::Vivid),
     part("biggoron_sword", "Biggoron Sword hilt", GEAR, &[BIGGORON, "Mt_Weapon_Sword_Biggoron_Alb.01"], ZORA_BLUE, Look::Plain),
     part("biggoron_gold", "Biggoron Sword gold", GEAR, &[BIGGORON], Some((40.0, 18.0)), Look::Vivid),
     metal("biggoron_blade", "Biggoron Sword blade", GEAR, &[BIGGORON], (0.62, 1.0)),
+    part("biggoron_sheath", "Biggoron Sword scabbard", GEAR, &[BIGGORON_SHEATH], LEATHER, Look::Cloth),
     part("deku_shield", "Deku Shield", GEAR, &["Mt_Body_Weapon_Shield_Deku_Alb"], Some((2.0, 14.0)), Look::Plain),
     part("hylian_shield", "Hylian Shield", GEAR, &[HYLIAN], Some((231.0, 35.0)), Look::Plain),
     metal("hylian_trim", "Hylian Shield trim", GEAR, &[HYLIAN], (0.42, 1.0)),
@@ -274,9 +326,12 @@ pub const ITEMS: [Item; 43] = [
         ..part("bracelet_gem", "Goron's Bracelet gem", GEAR, &[BRACELET], Some((345.0, 18.0)), Look::Plain)
     },
     Item {
-        // Adult hair takes its colour from its BC7 albedo: its Mt_Hairs colour values change
-        // nothing that shows (tried in game). Child hair has no albedo file, so its values stay.
-        vals: &[(CHILD, "Mt_Hairs", C0), (CHILD, "Mt_Hairs", C1), (CHILD, "Mt_Hairs", C3)],
+        // Adult hair takes its colour from its BC7 albedo and its shine from the hair LUT (see
+        // HAIR_LUT); its Mt_Hairs colour values showed no change in game, they follow anyway.
+        // Child hair has no albedo file, so its values are its colour.
+        vals: &[(CHILD, "Mt_Hairs", C0), (CHILD, "Mt_Hairs", C1), (CHILD, "Mt_Hairs", C3), (ADULT, "Mt_Hairs", C0), (ADULT, "Mt_Hairs", C1), (ADULT, "Mt_Hairs", C3)],
+        whole: &[LINK_HAIR_LUT],
+        shine: HAIR_SHINE,
         ..part("hair", "Hair", OTHER, &["Mt_Hairs_Player_Adult_Alb"], None, Look::Plain)
     },
     // The eyebrow texture is grey: its colour is the material's, the brown of the hair.
@@ -307,7 +362,15 @@ pub const ITEMS: [Item; 43] = [
         vals: &[("Npc_Navi.Npc_Navi", "Mt_Body", C1), ("Npc_Navi.Npc_Navi", "Mt_Body_AlphaMask", C1)],
         ..part("navi", "Navi", OTHER, &["Npc_Navi_Body_Alb.00", "Npc_Navi_Body_Alb.01", "Npc_Navi_Wings_Alb.00", "Npc_Navi_Wings_Emc.00", "Npc_Navi_Wings_Emc.01"], None, Look::Plain)
     },
+    split("navi", Item { fx: &NAVI_GLOW, ..vals("navi_glow", "Navi glow", OTHER, &[]) }),
     part("hearts", "Recovery hearts", OTHER, &["Mt_Obj_Heart_Alb", "Mt_Heart_Container_Alb"], None, Look::Plain),
+    // The Echo Gem (Stone of Agony): the gem has no albedo, its green is three material values
+    // (the brightest leads) and the swirl of its emission sheet; the frame is the gold albedo.
+    Item {
+        vals: &[(ECHO_GEM, "Mt_Item_AgonyStone", C2), (ECHO_GEM, "Mt_Item_AgonyStone", C0), (ECHO_GEM, "Mt_Item_AgonyStone", C1)],
+        ..part("echo_gem", "Echo Gem glow", OTHER, &["Mt_Item_AgonyStone_Emc"], Some((90.0, 30.0)), Look::Plain)
+    },
+    part("echo_gem_frame", "Echo Gem frame", OTHER, &["Mt_Item_AgonyStone_Alb"], GOLD, Look::Cloth),
 ];
 
 impl Item {
@@ -324,15 +387,25 @@ impl Item {
         t.light(self.light.0, self.light.1)
     }
 
-    /// The tint of one of the part's textures: those in `whole` take the colour outright.
+    /// The tint of one of the part's textures: those in `whole` take the colour outright, or
+    /// as a shine map, flat and `shine` times brighter.
     pub fn tint_on(&self, whole: bool, to: [u8; 3]) -> Tint {
-        if whole { Tint::new(to).chroma(ALL.0, ALL.1) } else { self.tint(to) }
+        match (whole, self.shine > 0.0) {
+            (false, _) => self.tint(to),
+            (true, false) => Tint::new(to).chroma(ALL.0, ALL.1),
+            (true, true) => Tint::new(brighter(to, self.shine)).chroma(ALL.0, ALL.1).flat(),
+        }
     }
 
     /// Every texture the part paints, with whether it is painted outright.
     pub fn textures(&self) -> impl Iterator<Item = (&'static str, bool)> {
         self.tex.iter().map(|t| (*t, false)).chain(self.whole.iter().map(|t| (*t, true)))
     }
+}
+
+/// `c` made `k` times brighter in linear light, each channel stopping at white.
+pub fn brighter(c: [u8; 3], k: f32) -> [u8; 3] {
+    crate::tex::shift::srgb(crate::tex::shift::lin(c).map(|v| v * k))
 }
 
 /// A part's name as the notes and the page show it.
@@ -560,9 +633,48 @@ fn by_texture(todo: &[Planned]) -> BM<&'static str, Vec<(Planned, Tint)>> {
     out
 }
 
-/// Gives each new file of the mod the size table entry of the game file it was made from.
-fn size_new(mod_root: &P, rf: &mut Romfs, made: &[(String, String)]) -> Res<()> {
-    if made.is_empty() {
+/// Tints the effect calls named in `fx`: each call gets its own copy of its parameter record
+/// with Red, Green and Blue set to the stored values nearest the colour in linear light.
+/// Returns the new file and the number of calls changed.
+pub fn tint_fx(raw: &[u8], fx: &[(&str, &str, [u8; 3])]) -> Res<(Vec<u8>, usize)> {
+    let mut l: Link = Link::parse(raw)?;
+    let mut n: usize = 0;
+    for (user, effect, to) in fx {
+        let Some(u) = l.user(user) else {
+            continue;
+        };
+        let lin: [f32; 3] = crate::tex::shift::lin(*to);
+        let mut rgb: [u32; 3] = [0; 3];
+        for (i, v) in lin.iter().enumerate() {
+            rgb[i] = l.nearest_f32(*v, 0.0, 1.0).ok_or(E::Format("colours: the effect link stores no colour values"))?;
+        }
+        for c in 0..l.users[u].calls.len() {
+            let call: &elink::Call = &l.users[u].calls[c];
+            if call.asset() == elink::CONTAINER {
+                continue;
+            }
+            let Some(p) = l.param_at(call.param_pos()).cloned() else {
+                continue;
+            };
+            if p.get(RUNTIME_NAME).and_then(|v| l.text(v)) != Some(*effect) {
+                continue;
+            }
+            let mut q: Param = p;
+            for (bit, v) in RGB_BITS.iter().zip(rgb) {
+                q = q.with(*bit, v)?;
+            }
+            let pos: u64 = l.add_param(q);
+            l.users[u].calls[c].set_param_pos(pos);
+            n += 1;
+        }
+    }
+    Ok((l.write()?, n))
+}
+
+/// Gives each new file of the mod the size table entry of the game file it was made from, and
+/// grows the entries of edited files that got larger: (path, size read, size written).
+fn size_new(mod_root: &P, rf: &mut Romfs, made: &[(String, String)], grown: &[(String, usize, usize)]) -> Res<()> {
+    if made.is_empty() && grown.iter().all(|g| g.2 <= g.1) {
         return Ok(());
     }
     let at: PB = mod_root.join("romfs").join(rsizetable::TABLE_PATH);
@@ -573,6 +685,9 @@ fn size_new(mod_root: &P, rf: &mut Romfs, made: &[(String, String)]) -> Res<()> 
     for (new, from) in made {
         let n: u32 = t.get(from).ok_or_else(|| E::Msg(format!("colours: the size table has no entry for {from}")))?;
         t.set_size(new, n)?;
+    }
+    for (path, old, new) in grown {
+        t.grow(path, *old as u64, *new as u64, ROOM)?;
     }
     if let Some(d) = at.parent() {
         fs::create_dir_all(d)?;
@@ -658,10 +773,26 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
         files += 1;
         bytes += raw.len() as u64;
     }
+    let fx: Vec<(&str, &str, [u8; 3])> = todo.iter().flat_map(|(it, to)| it.fx.iter().map(move |(u, e)| (*u, *e, *to))).collect();
+    let mut grown: Vec<(String, usize, usize)> = Vec::new();
+    if !fx.is_empty() {
+        // The seed may have edited the effect link already (Deku Nut flash, heal, frost).
+        let built: PB = mod_root.join("romfs").join(elink::FILE);
+        let z: Vec<u8> = if built.is_file() { fs::read(&built)? } else { rf.read(elink::FILE)? };
+        let raw: Vec<u8> = rf.zs.decompress(&z)?;
+        let (new, n): (Vec<u8>, usize) = tint_fx(&raw, &fx)?;
+        if n > 0 {
+            put(mod_root, elink::FILE, &new, &z)?;
+            hit.extend(todo.iter().filter(|(it, _)| !it.fx.is_empty()).map(|(it, _)| it.id));
+            grown.push((elink::FILE.to_string(), raw.len(), new.len()));
+            files += 1;
+            bytes += new.len() as u64;
+        }
+    }
     if files == 0 {
         return Err(E::Format("no colour could be changed"));
     }
-    size_new(mod_root, &mut rf, &made)?;
+    size_new(mod_root, &mut rf, &made, &grown)?;
     let done: Vec<String> = todo.iter().filter(|(it, _)| hit.contains(&it.id)).map(|(it, to)| format!("{} {}", name_of(it), hex(*to))).collect();
     let how: &str = match c {
         Colors::Off => "not at all",
@@ -670,7 +801,7 @@ pub fn apply(mod_root: &P, romfs: &P, c: Colors, picks: &Picks, seed: &str) -> R
         Colors::Shared => "in shades of one random colour",
     };
     notes.push(format!(
-        "Colours are changed {how}. {} files rewritten, {} MB added to the mod. Changed: {}. Particle glows, trails and the menu keep their own colours.",
+        "Colours are changed {how}. {} files rewritten, {} MB added to the mod. Changed: {}. Particle effects other than Navi's glow, and the menu, keep their own colours.",
         files,
         bytes / 1_000_000,
         done.join(", ")
@@ -918,7 +1049,7 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), ITEMS.len());
-        assert!(ITEMS.iter().all(|i| !i.tex.is_empty() || !i.vals.is_empty()));
+        assert!(ITEMS.iter().all(|i| !i.tex.is_empty() || !i.vals.is_empty() || !i.fx.is_empty()));
         assert!(ITEMS.iter().all(|i| !i.label.is_empty() && !i.group.is_empty()));
         for it in ITEMS.iter().filter(|i| i.parent.is_some()) {
             let at: usize = ITEMS.iter().position(|i| i.id == it.id).unwrap();
@@ -1117,6 +1248,165 @@ mod tests {
     }
 
     #[test]
+    fn navi_glow_follows_navi_until_it_has_its_own_pick() {
+        let of = |p: &[(&Item, [u8; 3])], id: &str| p.iter().find(|x| x.0.id == id).map(|x| x.1);
+        let body: Picks = [("navi".to_string(), Pick::Rgb([200, 40, 160]))].into_iter().collect();
+        assert_eq!(of(&plan(Colors::Custom, "s", &body), "navi_glow"), Some([200, 40, 160]));
+        let mut own: Picks = body.clone();
+        own.insert("navi_glow".to_string(), Pick::Rgb([10, 220, 30]));
+        let p: Vec<(&Item, [u8; 3])> = plan(Colors::Custom, "s", &own);
+        assert_eq!((of(&p, "navi"), of(&p, "navi_glow")), (Some([200, 40, 160]), Some([10, 220, 30])));
+        assert!(item("navi_glow").fx.iter().all(|f| f.0 == NAVI && f.1.starts_with("Npc_Navi_")));
+        assert!(!item("navi_glow").fx.iter().any(|f| f.1.contains("LockOn") || f.1.ends_with("Talk_01")));
+    }
+
+    fn navi_rgb(l: &Link, effect: &str) -> Vec<Option<[f32; 3]>> {
+        let u: usize = l.user(NAVI).unwrap();
+        let mut out: Vec<Option<[f32; 3]>> = Vec::new();
+        for c in &l.users[u].calls {
+            let Some(p) = l.param_at(c.param_pos()).filter(|_| c.asset() != elink::CONTAINER) else {
+                continue;
+            };
+            if p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(effect) {
+                let ch = |b: u32| p.get(b).and_then(|v| l.direct(v as usize)).map(f32::from_bits);
+                out.push(match (ch(20), ch(21), ch(22)) {
+                    (Some(r), Some(g), Some(b)) => Some([r, g, b]),
+                    _ => None,
+                });
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_real_navi_glow_tints_her_glow_calls_and_nothing_else() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(elink::FILE).unwrap();
+        let was: Link = Link::parse(&raw).unwrap();
+        for (_, e) in NAVI_GLOW {
+            assert!(!navi_rgb(&was, e).is_empty() && navi_rgb(&was, e).iter().all(|c| c.is_none()), "{e}");
+        }
+        let fx: Vec<(&str, &str, [u8; 3])> = NAVI_GLOW.iter().map(|(u, e)| (*u, *e, [255, 128, 0])).collect();
+        let (out, n): (Vec<u8>, usize) = tint_fx(&raw, &fx).unwrap();
+        let now: Link = Link::parse(&out).unwrap();
+        assert_eq!(now.write().unwrap(), out);
+        let want: [f32; 3] = crate::tex::shift::lin([255, 128, 0]);
+        let mut calls: usize = 0;
+        for (_, e) in NAVI_GLOW {
+            for c in navi_rgb(&now, e) {
+                let c: [f32; 3] = c.unwrap();
+                assert!((0..3).all(|i| (c[i] - want[i]).abs() < 0.02), "{e} {c:?}");
+                calls += 1;
+            }
+        }
+        assert_eq!(n, calls);
+        assert!(n >= NAVI_GLOW.len());
+        assert_eq!(navi_rgb(&now, "Npc_Navi_LockOn_Enemy_00"), navi_rgb(&was, "Npc_Navi_LockOn_Enemy_00"));
+        assert_eq!(navi_rgb(&now, "Npc_Navi_Talk_01"), navi_rgb(&was, "Npc_Navi_Talk_01"));
+        let u: usize = was.user(NAVI).unwrap();
+        for (i, user) in now.users.iter().enumerate() {
+            if i != u {
+                assert_eq!(user, &was.users[i]);
+            }
+        }
+        assert_eq!(&now.params[..was.params.len()], &was.params[..]);
+    }
+
+    #[test]
+    fn the_real_navi_glow_layers_on_the_seed_effect_link_and_grows_its_size() {
+        let Some(root) = real() else {
+            return;
+        };
+        let out: PB = std::env::temp_dir().join(format!("ootrr_colors_navi_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        // A seed that already added a call of its own to the effect link.
+        let z: Vec<u8> = rf.read(elink::FILE).unwrap();
+        let mut seed: Link = Link::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+        let u: usize = seed.user("Enemy_Keese").unwrap();
+        let key: u32 = (elink::TEXT << 24) | seed.add_name("OotrrSeedCall").unwrap() as u32;
+        seed.add_call(u, "OotrrSeedCall", Param::from_pairs(&[(0, key)]).unwrap()).unwrap();
+        let seeded: Vec<u8> = seed.write().unwrap();
+        put(&out, elink::FILE, &seeded, &z).unwrap();
+        let picks: Picks = [("navi_glow".to_string(), Pick::Rgb([40, 220, 90]))].into_iter().collect();
+        let notes: Vec<String> = apply(&out, &root, Colors::Custom, &picks, "s").unwrap();
+        assert!(notes[0].contains("Navi glow #28DC5A"), "{notes:?}");
+        let rom: PB = out.join("romfs");
+        let new: Vec<u8> = rf.zs.decompress(&fs::read(rom.join(elink::FILE)).unwrap()).unwrap();
+        let l: Link = Link::parse(&new).unwrap();
+        assert!(l.find_key(u, "OotrrSeedCall").is_some(), "the seed's own call stays");
+        assert!(navi_rgb(&l, "Npc_Navi_Wait_00").iter().all(|c| c.is_some()));
+        assert!(new.len() > seeded.len());
+        let table: Rst = Rst::parse(&rf.zs.decompress(&fs::read(rom.join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        let game: Rst = rsizetable::load(&mut rf).unwrap();
+        let (had, has): (u32, u32) = (game.get(elink::FILE).unwrap(), table.get(elink::FILE).unwrap());
+        assert!(has as usize >= had as usize + (new.len() - seeded.len()), "{had} {has}");
+        // Navi's body was not picked: no texture or model of hers is written.
+        assert!(!rom.join(tex_path("Npc_Navi_Body_Alb.00")).exists() && !rom.join(model_path("Npc_Navi.Npc_Navi")).exists());
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn the_hair_shine_is_painted_flat_and_brighter_than_the_hair() {
+        let hair: &Item = item("hair");
+        assert!(hair.whole.contains(&LINK_HAIR_LUT) && hair.shine > 1.0);
+        let t: Tint = hair.tint_on(true, [100, 60, 20]);
+        assert!(t.flat && t.to == brighter([100, 60, 20], HAIR_SHINE), "{t:?}");
+        assert_eq!(hair.tint_on(false, [100, 60, 20]), hair.tint([100, 60, 20]));
+        // The mirror's sphere map is no shine map: it takes the colour as it is.
+        let m: Tint = item("mirror_face").tint_on(true, [100, 60, 20]);
+        assert!(!m.flat && m.to == [100, 60, 20]);
+        assert_eq!(brighter([255, 255, 255], 3.0), [255, 255, 255]);
+        assert_eq!(brighter([0, 0, 0], 3.0), [0, 0, 0]);
+        let b: [u8; 3] = brighter([20, 20, 20], HAIR_SHINE);
+        assert!(b[0] > 20 && b[0] == b[1] && b[1] == b[2], "{b:?}");
+    }
+
+    #[test]
+    fn the_real_hair_shine_is_links_own_and_follows_the_hair() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let load = |rf: &mut Romfs, n: &str| -> Img {
+            let raw: Vec<u8> = rf.read_zs(&tex_path(n)).unwrap();
+            let mut all: Img = Img::new(0, 0);
+            for t in bntx::parse(&raw).unwrap() {
+                all.px.extend_from_slice(&surface::decode(&raw, &t).unwrap().px);
+            }
+            all
+        };
+        // HAIR_SHINE is the game's own ratio of shine to hair lightness.
+        let hair: Tint = item("hair").tint([100, 60, 20]).fit(&load(&mut rf, "Mt_Hairs_Player_Adult_Alb")).unwrap();
+        let lut: Tint = Tint::new([100, 60, 20]).chroma(ALL.0, ALL.1).fit(&load(&mut rf, HAIR_LUT)).unwrap();
+        assert!((lut.from / hair.from - HAIR_SHINE).abs() < 0.1, "{} {}", lut.from, hair.from);
+        let out: PB = std::env::temp_dir().join(format!("ootrr_colors_hair_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        let picks: Picks = [("hair".to_string(), Pick::Rgb([20, 20, 20]))].into_iter().collect();
+        apply(&out, &root, Colors::Custom, &picks, "s").unwrap();
+        let rom: PB = out.join("romfs");
+        assert!(!rom.join(tex_path(HAIR_LUT)).exists() && rom.join(tex_path(LINK_HAIR_LUT)).is_file());
+        let new: Vec<u8> = rf.zs.decompress(&fs::read(rom.join(tex_path(LINK_HAIR_LUT))).unwrap()).unwrap();
+        let t: Tex = bntx::parse(&new).unwrap().into_iter().next().unwrap();
+        assert_eq!(t.name, LINK_HAIR_LUT);
+        let (old, now): (Img, Img) = (load(&mut rf, HAIR_LUT), surface::decode(&new, &t).unwrap());
+        let mean = |i: &Img| i.px.chunks_exact(4).map(|p| luma(crate::tex::shift::lin([p[0], p[1], p[2]]))).sum::<f32>() / (i.px.len() / 4) as f32;
+        let grey = |i: &Img| i.px.chunks_exact(4).all(|p| p[0].abs_diff(p[1]) <= 3 && p[1].abs_diff(p[2]) <= 3);
+        assert!(mean(&now) < mean(&old) * 0.1 && grey(&now) && !grey(&old), "{} {}", mean(&now), mean(&old));
+        let b: Vec<u8> = rf.zs.decompress(&fs::read(rom.join(model_path(HAIR_MODELS[0]))).unwrap()).unwrap();
+        let s: String = String::from_utf8_lossy(&b).into_owned();
+        assert!(s.contains(LINK_HAIR_LUT) && !s.contains(HAIR_LUT));
+        // The child and Dark Link keep the game's shine; only adult Link's file names the copy.
+        assert!(!rom.join(model_path("Player_Adult_Dark.Player_Adult_Dark")).exists());
+        let table: Rst = Rst::parse(&rf.zs.decompress(&fs::read(rom.join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        assert_eq!(table.get(&tex_path(LINK_HAIR_LUT)), rsizetable::load(&mut rf).unwrap().get(&tex_path(HAIR_LUT)));
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
     fn every_real_part_finds_pixels_on_each_of_its_textures() {
         let Some(root) = real() else {
             return;
@@ -1124,9 +1414,10 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         // Older parts may list a sheet with nothing in their band (the heart container is
         // grey); the parts split since must hit every sheet they name.
-        const SPLIT: [&str; 17] = [
+        const SPLIT: [&str; 26] = [
             "kokiri", "kokiri_cloth", "kokiri_ropes", "zora", "zora_pattern", "zora_ropes", "zora_feather", "master_blade", "biggoron_gold", "biggoron_blade", "hylian_trim", "mirror_face", "silver_gauntlets",
-            "golden_gauntlets", "goron_bracelet", "bracelet_gem", "eyes",
+            "golden_gauntlets", "goron_bracelet", "bracelet_gem", "eyes", "hair", "kokiri_hilt", "kokiri_blade", "kokiri_sheath", "master_sheath", "master_sheath_gold", "biggoron_sheath", "echo_gem",
+            "echo_gem_frame",
         ];
         for it in ITEMS.iter().filter(|i| !i.tex.is_empty()) {
             let mut hits: usize = 0;

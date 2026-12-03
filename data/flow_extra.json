@@ -264,11 +264,13 @@
 },
 {
 "name": "Market Potion Shop Free Bottle",
-"why": "the tutorial bars the shop door until the escaped bug is caught, and the bug needs an empty bottle, so with another item in place of the gift the offer first asks for an empty bottle: the per talk flag check of event 16 becomes that pouch check, with one the flow runs the vanilla offer and tutorial unchanged except the first talk lines, without one the keeper says the shop opens soon (event 62) and nothing is given or started",
+"why": "the tutorial bars the shop door until the escaped bug is caught, and the bug needs an empty bottle, so with another item in place of the gift the offer first asks for an empty bottle: the per talk flag check of event 16 becomes that pouch check, with one the flow runs the vanilla offer and tutorial unchanged except the first talk lines, without one the keeper asks for an empty bottle (event 11, the first talk line nothing else reaches now, with a line of its own from flow_extra/potion_line.rs) and nothing is given or started",
 "ops": [
 {"kind": "query", "file": "Npc_Hylia_020_Shop_Child.bfevfl", "index": 16, "event": "Event33",
  "from": "GameDataActor.EventQueryIsGameDataBool", "to": "PouchSystemActor.EventQueryIsAnyBottleEmpty", "params": []},
-{"kind": "retarget", "file": "Npc_Hylia_020_Shop_Child.bfevfl", "index": 16, "event": "Event33", "case": 1, "old": 15, "new": 62}
+{"kind": "retarget", "file": "Npc_Hylia_020_Shop_Child.bfevfl", "index": 16, "event": "Event33", "case": 1, "old": 15, "new": 11},
+{"kind": "set", "file": "Npc_Hylia_020_Shop_Child.bfevfl", "index": 11, "event": "Event28", "param": "MessageId", "old": "EventFlowMsg/Npc_Hylia_020_Shop_Child:Talk_101", "new": "EventFlowMsg/Npc_Hylia_020_Shop_Child:OOTRR_NeedBottle"},
+{"kind": "next", "file": "Npc_Hylia_020_Shop_Child.bfevfl", "index": 11, "event": "Event28", "old": 41, "new": 65535}
 ]
 },
 {

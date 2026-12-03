@@ -69,7 +69,7 @@ pub fn names(family: &str, tier: usize) -> Res<Vec<String>> {
     Ok(out.into_iter().collect())
 }
 
-fn idx(n: usize) -> Res<u16> {
+pub(crate) fn idx(n: usize) -> Res<u16> {
     u16::try_from(n).ok().filter(|i| *i != NONE).ok_or(E::Format("pickup tiers: the flow has too many events"))
 }
 
@@ -79,21 +79,21 @@ fn push(f: &mut Flow, kind: Kind) -> Res<u16> {
     Ok(i)
 }
 
-fn action_is(f: &Flow, i: usize, who: &str, what: &str) -> bool {
+pub(crate) fn action_is(f: &Flow, i: usize, who: &str, what: &str) -> bool {
     match f.events.get(i).map(|e| &e.kind) {
         Some(Kind::Action { actor, act, .. }) => f.actors.get(usize::from(*actor)).is_some_and(|a| a.name == who && a.actions.get(usize::from(*act)).is_some_and(|x| x == what)),
         _ => false,
     }
 }
 
-fn next_of(k: &Kind) -> Option<u16> {
+pub(crate) fn next_of(k: &Kind) -> Option<u16> {
     match k {
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),
         _ => None,
     }
 }
 
-fn with_next(k: &Kind, to: u16) -> Kind {
+pub(crate) fn with_next(k: &Kind, to: u16) -> Kind {
     let mut k: Kind = k.clone();
     if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut k {
         *next = to;
@@ -110,7 +110,7 @@ fn targets(k: &Kind) -> Vec<u16> {
     }
 }
 
-fn reach(events: &[Event], from: u16) -> BS<u16> {
+pub(crate) fn reach(events: &[Event], from: u16) -> BS<u16> {
     let mut seen: BS<u16> = BS::new();
     let mut todo: Vec<u16> = vec![from];
     while let Some(i) = todo.pop() {

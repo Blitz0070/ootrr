@@ -547,6 +547,17 @@ pub fn child_tunics(f: &mut Flow) -> Res<bool> {
 /// The shelf actors that sell Bombs. None names another pouch actor, so Shop_SelectItemName holds
 /// these names, like the game's own captions for them ("Bomb bag required for purchase").
 pub const BOMB_SHELVES: [&str; 4] = ["Shop_BombBundle_01", "Shop_BombBundle_02", "Shop_BombBundle_03", "Shop_BombBundle_04"];
+/// The Bombchu shelves every shop sells from, which ask for the Bombchu Bag (crate::bombchu_bag).
+pub const CHU_SHELVES: [&str; 8] = [
+    "Shop_BombchuBundle_01",
+    "Shop_BombchuBundle_02",
+    "Shop_BombchuBundle_03",
+    "Shop_BombchuBundle_04",
+    "Shop_BombchuBundle_05",
+    "Shop_BombchuBundle_06",
+    "Shop_BombchuBundle_07",
+    "Shop_BombchuBundle_08",
+];
 /// The item category of Bombs and Bombchus.
 const BOMBS: u32 = 4;
 /// Whether Goron's Ruby is done, which is all [`AVAILABLE`] asks for [`BOMBS`].
@@ -559,7 +570,8 @@ const MESSAGE: &str = "MessageId";
 
 /// The shop sells Bombs only to a player with a Bomb Bag, as it asks for the Quiver and the Bullet
 /// Bag. The game has no such question, since its Dodongo's Cavern needs the bag; without one the
-/// purchase set up a usable Bomb slot. Bombchus share the category and keep the game's answer. The
+/// purchase set up a usable Bomb slot. Bombchus share the category and ask for the Bombchu Bag the
+/// same way, as Bombchus bought without it would count as owning it. The
 /// game's refusal says the Gorons cannot get into the cavern, so once the Ruby is done it says
 /// [`crate::shelf::text::NO_BAG`] instead. Idempotent. Returns whether it changed the flow.
 pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
@@ -602,6 +614,14 @@ pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
     for s in BOMB_SHELVES.iter().rev() {
         head = is_name(f, s, ask, head)?;
     }
+    let chu_bags: &[&str] = crate::progressive::bags_of(crate::bombchu_bag::BUNDLE).ok_or(E::Format("bomb bag: Bombchus need no bag"))?;
+    let mut ask_chu: u16 = refuse;
+    for b in chu_bags.iter().rev() {
+        ask_chu = owned(f, b, pick, ask_chu)?;
+    }
+    for s in CHU_SHELVES.iter().rev() {
+        head = is_name(f, s, ask_chu, head)?;
+    }
     let say: u16 = push(f, say)?;
     let mut which: Kind = ruby;
     if let Kind::Switch { cases, .. } = &mut which {
@@ -613,6 +633,22 @@ pub fn bomb_bag(f: &mut Flow) -> Res<bool> {
             cases.iter_mut().filter(|c| c.val == BOMBS).for_each(|c| c.ev = to);
         }
     }
+    // A deal shelf is known to the shop by the item it sells, which sorts as an ordinary item and
+    // meets none of the questions above. Those names are asked in front of the category question:
+    // with the bag the selection goes on as before, without it the keeper says the bag line.
+    let sel: u16 = idx(AVAILABLE.0)?;
+    let n: usize = f.events.len();
+    let mut deal: u16 = sel;
+    for bs in [chu_bags, bags] {
+        let mut has: u16 = say;
+        for b in bs.iter().rev() {
+            has = owned(f, b, sel, has)?;
+        }
+        for a in crate::progressive::ammo_of(bs).iter().rev() {
+            deal = is_name(f, a, has, deal)?;
+        }
+    }
+    front(f, n, sel, deal)?;
     Ok(true)
 }
 
@@ -1307,8 +1343,27 @@ mod tests {
         panic!("the questions do not end");
     }
 
+    /// Where the questions from `at` lead with the deal `name` selected, up to the category question.
+    fn deal_lead(f: &Flow, at: u16, name: &str, bag: Option<&str>) -> u16 {
+        let mut at: u16 = at;
+        for _ in 0..256 {
+            let Kind::Switch { actor, query, cases, params } = &f.events[usize::from(at)].kind else { return at };
+            let text = |k: &str| match params.as_ref().and_then(|c| c.get(k)) {
+                Some(Val::Str(s)) => s.as_str(),
+                _ => "",
+            };
+            let val: u32 = match f.actors[usize::from(*actor)].queries[usize::from(*query)].as_str() {
+                ASK => u32::from(text("Value") != name),
+                OWNS => u32::from(bag != Some(text("ActorName"))),
+                _ => return at,
+            };
+            at = cases.iter().find(|c| c.val == val).unwrap().ev;
+        }
+        panic!("the questions do not end");
+    }
+
     #[test]
-    fn bombs_need_a_bomb_bag_and_bombchus_sell_as_before() {
+    fn bombs_need_a_bomb_bag_and_bombchus_need_the_bombchu_bag() {
         let Some(mut rf) = real() else { return };
         let raw: Vec<u8> = rf.read_zs(FLOW).unwrap();
         let vanilla: Bf = Bf::parse(&raw).unwrap();
@@ -1339,10 +1394,23 @@ mod tests {
                     }
                 }
             }
-            for i in 1..=8 {
-                let chu: String = format!("Shop_BombchuBundle_{i:02}");
-                assert_eq!(bombs_lead(&f, main, &chu, None, true), sells, "{chu}");
-                assert_eq!(bombs_lead(&f, main, &chu, None, false), shut, "{chu}");
+            for chu in CHU_SHELVES {
+                assert_eq!(bombs_lead(&f, main, chu, Some(crate::bombchu_bag::CHU), true), sells, "{chu}");
+                assert_eq!(bombs_lead(&f, main, chu, Some(crate::bombchu_bag::CHU), false), shut, "{chu}");
+                assert_eq!(bombs_lead(&f, main, chu, None, true), shut, "{chu}");
+                assert_eq!(bombs_lead(&f, main, chu, Some("Item_BombBag_Small"), true), shut, "{chu}: a bomb bag is not the Bombchu Bag");
+            }
+            // A deal shelf goes by the name of its item and sorts as an ordinary item.
+            let pass: u16 = AVAILABLE.0 as u16;
+            for (deal, bag, other) in [("Item_BombchuBundle_Large", crate::bombchu_bag::CHU, "Item_BombBag_Large"), ("Item_BombchuBundle_Small", crate::bombchu_bag::CHU, "Item_BombBag_Small"), ("Item_BombBundle_Small", "Item_BombBag_Medium", crate::bombchu_bag::CHU), ("Item_Bomb", "Item_BombBag_Small", "Item_Quiver_Small")] {
+                assert_eq!(deal_lead(&f, main, deal, Some(bag)), pass, "{deal}");
+                for none in [None, Some(other)] {
+                    let no: u16 = deal_lead(&f, main, deal, none);
+                    assert_eq!(f.events[usize::from(no)].kind.params().and_then(|c| c.get(MESSAGE)), Some(&Val::Str(format!("EventFlowMsg/Npc_Kokiri_001_Shop_Child:{}", crate::shelf::text::NO_BAG))), "{deal} {none:?}");
+                }
+            }
+            for free in [crate::bombchu_bag::ACTOR, "Item_Hookshot", "Shop_Heart"] {
+                assert_eq!(deal_lead(&f, main, free, None), pass, "{free}");
             }
             // Before the Ruby the game's own line, after it the one about the missing bag.
             let why: u16 = REFUSED.0 as u16;

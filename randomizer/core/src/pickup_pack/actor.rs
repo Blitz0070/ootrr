@@ -213,7 +213,7 @@ pub fn make_with(p: &Pool, s: &Spec, l: &Layers) -> Res<Made> {
         pouch.set(DEAL_PARAM, Node::U32(crate::flags::hash_name(deal)));
         pouch.set(STOCK_PARAM, Node::Bool(stock));
     }
-    if dealt.is_some() || crate::pickup_tiers::replays(&s.item) {
+    if dealt.is_some() || crate::pickup_tiers::replays(&s.item) || crate::bombchu_bag::guard::replays(&s.item) {
         for k in [crate::pickup_pack::kit::MANY, crate::pickup_pack::kit::AT_MAX] {
             pouch.set(k, Node::Bool(true));
         }

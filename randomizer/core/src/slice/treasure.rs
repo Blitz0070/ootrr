@@ -56,6 +56,7 @@ pub fn view_of(actor: &str) -> String {
     match VIEWS.iter().find(|(a, _)| *a == actor) {
         Some((_, v)) => v.to_string(),
         None if actor.starts_with("Item_") => actor.to_string(),
+        None if crate::boss_souls::tbox::is(actor) => VIEWS[1].1.to_string(),
         None => VIEWS[0].1.to_string(),
     }
 }

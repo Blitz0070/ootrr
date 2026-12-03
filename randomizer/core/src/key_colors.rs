@@ -45,7 +45,7 @@ pub fn of(p: Pack) -> Option<&'static Paint> {
     match p.kind {
         Kind::Small => Some(x),
         Kind::Boss => x.gem.is_some().then_some(x),
-        Kind::Map | Kind::Compass => None,
+        Kind::Map | Kind::Compass | Kind::Soul => None,
     }
 }
 
@@ -85,7 +85,7 @@ impl Colors {
         match kind {
             Kind::Small => self.small,
             Kind::Boss => self.boss,
-            Kind::Map | Kind::Compass => false,
+            Kind::Map | Kind::Compass | Kind::Soul => false,
         }
     }
 
@@ -116,6 +116,14 @@ mod tests {
             assert_eq!(of(p).is_some(), matches!(p.kind, Kind::Small | Kind::Boss), "{}", i.name);
         }
         assert_eq!((painted(Kind::Small).len(), painted(Kind::Boss).len()), (8, 6));
+    }
+
+    #[test]
+    fn a_soul_is_not_coloured_as_a_key() {
+        let p: Pack = Pack { kind: Kind::Soul, dungeon: "ForestTemple" };
+        assert!(of(p).is_none());
+        assert!(!(Colors { small: true, boss: true }).on(Kind::Soul));
+        assert_eq!((Colors { small: true, boss: true }).item(p), None);
     }
 
     #[test]

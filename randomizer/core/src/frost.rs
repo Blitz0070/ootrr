@@ -916,7 +916,7 @@ mod tests {
 
     fn wide() -> Settings {
         let mut s: Settings = Settings::default();
-        for (k, v) in [("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_rocks", "all"), ("shuffle_grass", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_skulltulas", "pinned"), ("shuffle_songs", "anywhere"), ("shuffle_dungeon_rewards", "anywhere")] {
+        for (k, v) in [("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_rocks", "all"), ("shuffle_grass", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_skulltulas", "all"), ("shuffle_songs", "anywhere"), ("shuffle_dungeon_rewards", "anywhere")] {
             s.set(k, Value::s(v)).unwrap();
         }
         s.set(SETTING, Value::Bool(true)).unwrap();

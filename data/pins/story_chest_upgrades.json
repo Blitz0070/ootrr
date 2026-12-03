@@ -1,5 +1,5 @@
 {
-  "default 1": "none",
+  "default 1": "Ice Cavern Iron Boots Chest=Bow",
   "default 10": "none",
   "default 11": "none",
   "default 12": "none",
@@ -10,9 +10,9 @@
   "default 17": "none",
   "default 18": "none",
   "default 19": "none",
-  "default 2": "Gerudo Training Ground Maze Path Final Chest=Bow",
+  "default 2": "Gerudo Training Ground Maze Path Final Chest=Progressive Hookshot",
   "default 20": "none",
-  "default 3": "Gerudo Training Ground Maze Path Final Chest=Bomb Bag",
+  "default 3": "none",
   "default 4": "none",
   "default 5": "none",
   "default 6": "none",

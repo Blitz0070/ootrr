@@ -39,6 +39,9 @@ pub fn open(l: &Loc, p: &Plan) -> bool {
     if crate::flow_extra::potion::is(&l.name) {
         return p.rewards.potion;
     }
+    if crate::master_sword::is(&l.name) {
+        return p.master_sword;
+    }
     if crate::flow_extra::scripted(&l.name) {
         return true;
     }

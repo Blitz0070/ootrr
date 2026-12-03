@@ -3,11 +3,11 @@ use crate::settings::Settings;
 pub const SETTING: &str = "bombchus_in_logic";
 pub const LOGIC_KEY: &str = "free_bombchu_drops";
 
-pub const NOTE: &str = "Bombchus count as explosives in the logic without a Bomb Bag. Experimental and untested in the game. In our test Bombchus only worked once a Bomb Bag and its ammo maximum were set, so a seed may expect Bombchus where the game will not let you use them.";
+pub const NOTE: &str = "Bombchus in logic: the Bombchu Bag counts wherever the logic asks for Bombs, so blast walls, switches, bosses and enemies that need Bombs may expect Bombchus and no Bomb Bag. Experimental and untested in the game.";
 
-/// Forced off: the setting still reads (so old settings strings that tick it stay valid), but
-/// Bombchus never count as explosives in the logic, whatever it says.
-pub const FORCED_OFF: bool = true;
+/// Bombchus in logic is live again since the Bombchu Bag has its own pouch: ticked, the logic
+/// helper Bombs (data/logic/LogicHelpers.json) also takes the Bombchu Bag.
+pub const FORCED_OFF: bool = false;
 
 pub fn mode(s: &Settings, bad: &mut Vec<String>) -> bool {
     let ticked: bool = s.flag(SETTING).unwrap_or_else(|e| {
@@ -79,21 +79,12 @@ mod tests {
     }
 
     #[test]
-    fn a_ticked_setting_is_accepted_but_forced_off() {
-        let p: Plan = plan(&on()).unwrap();
-        assert!(!p.chus);
-        assert!(!p.logic().contains(&(LOGIC_KEY, "true")));
-        assert!(!p.notes.iter().any(|n| n == NOTE));
-    }
-
-    #[test]
-    #[ignore = "bombchus_in_logic is forced off"]
     fn on_is_accepted_sets_the_logic_flag_and_adds_the_caution() {
         let p: Plan = plan(&on()).unwrap();
         assert!(p.chus);
         assert_eq!(p.logic(), [&crate::slice::support::OWN_KEYS[..], &[(LOGIC_KEY, "true"), (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]]].concat());
         assert!(p.notes.iter().any(|n| n == NOTE));
-        assert!(NOTE.contains("Bomb Bag") && NOTE.contains("Experimental"));
+        assert!(NOTE.contains("Bombchu Bag") && NOTE.contains("Experimental"));
     }
 
     #[test]
@@ -101,7 +92,7 @@ mod tests {
         let st: &crate::settings::model::Setting = crate::settings::schema().get(SETTING).unwrap();
         assert_eq!(st.default, Value::Bool(false));
         assert!(st.label.to_lowercase().contains("experimental"));
-        for w in ["Bomb Bag", "ammo", "count of 0", "Dodongo"] {
+        for w in ["Bombchu Bag", "Bombs", "Bomb Bag"] {
             assert!(st.tip.contains(w), "{w}");
         }
         assert!(!st.tip.contains(';') && !st.tip.contains('\u{2014}'));
@@ -115,46 +106,34 @@ mod tests {
         assert_eq!(chu_world(&d).real.len(), world(&d).unwrap().real.len());
     }
 
-    /// The remake only lets Bombchus be used with a Bomb Bag, so the logic's explosives are Bombs
-    /// alone: no rule reads a has_explosives helper, and Bombchus open no blast wall, whatever
-    /// the logic flag says.
+    /// Ticked, the Bombchu Bag opens what Bombs open (a blast wall here) and the Bombchu ammo
+    /// alone does not. Unticked, only the Bomb Bag does. No rule reads a has_explosives helper:
+    /// the switch lives in the Bombs helper.
     #[test]
-    fn bombchus_never_open_a_blast_wall_without_a_bomb_bag() {
+    fn the_bombchu_bag_opens_a_blast_wall_only_when_ticked() {
         let d: Data = Data::load().unwrap();
         let off: World = world(&d).unwrap();
         let on: World = chu_world(&d);
-        let chus: [&str; 4] = ["Bombchus", "Bombchus (5)", "Bombchus (10)", "Bombchus (20)"];
-        let mut gone: Vec<&str> = chus.to_vec();
+        let ammo: [&str; 4] = ["Bombchus", "Bombchus (5)", "Bombchus (10)", "Bombchus (20)"];
+        let mut gone: Vec<&str> = ammo.to_vec();
+        gone.push(crate::bombchu_bag::ITEM);
         gone.push("Bomb Bag");
         for (w, ticked) in [(&off, false), (&on, true)] {
             let p: Placement = without(w, &d, &gone);
             let none: Search = explore(w, &p, &[]);
             assert!(!open(&none, w, Age::Child), "{ticked} no explosive");
-            for c in chus {
+            for c in ammo {
                 let have: Search = explore(w, &p, &[w.item(c).unwrap()]);
                 assert!(!open(&have, w, Age::Child), "{ticked} {c}");
             }
-            let bag: Search = explore(w, &without(w, &d, &chus), &[]);
-            assert!(open(&bag, w, Age::Child), "{ticked} bag");
+            let bag: Search = explore(w, &p, &[w.item(crate::bombchu_bag::ITEM).unwrap()]);
+            assert_eq!(open(&bag, w, Age::Child), ticked, "{ticked} Bombchu Bag");
+            let bombs: Search = explore(w, &p, &[w.item("Bomb Bag").unwrap()]);
+            assert!(open(&bombs, w, Age::Child), "{ticked} Bomb Bag");
         }
         let mut texts: Vec<&str> = crate::slice::world_files::all();
         texts.push(include_str!("../../../../data/logic/LogicHelpers.json"));
         assert!(texts.iter().all(|t| !t.contains("has_explosives")), "has_explosives is back in the logic");
-    }
-
-    #[test]
-    fn a_bomb_bag_only_matters_for_bombchus_when_not_ticked() {
-        let d: Data = Data::load().unwrap();
-        let off: World = world(&d).unwrap();
-        let on: World = chu_world(&d);
-        let p_off: Placement = without(&off, &d, &["Bomb Bag"]);
-        let p_on: Placement = without(&on, &d, &["Bomb Bag"]);
-        let chu: ItemId = off.item("Bombchus (20)").unwrap();
-        let s_off: Search = explore(&off, &p_off, &[chu]);
-        let s_on: Search = explore(&on, &p_on, &[on.item("Bombchus (20)").unwrap()]);
-        let l_off: usize = off.real.iter().filter(|l| s_off.loc_access(**l)).count();
-        let l_on: usize = on.real.iter().filter(|l| s_on.loc_access(**l)).count();
-        assert!(l_on > l_off, "{l_on} vs {l_off}");
     }
 
     #[test]
@@ -172,7 +151,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bombchus_in_logic is forced off"]
     fn off_matches_the_default_and_both_settings_generate_beatable_seeds() {
         let d: Data = Data::load().unwrap();
         let mut explicit: Settings = Settings::default();
@@ -193,54 +171,35 @@ mod tests {
         }
     }
 
-    fn wide(tick: bool) -> Settings {
-        let mut s: Settings = Settings::default();
-        for (k, v) in [
-            ("shuffle_smallkeys", "keysanity"),
-            ("shuffle_pots", "all"),
-            ("shuffle_crates", "all"),
-            ("shuffle_freestanding_items", "all"),
-        ] {
-            s.set(k, Value::s(v)).unwrap();
-        }
-        s.set(SETTING, Value::Bool(tick)).unwrap();
-        s
-    }
-
     #[test]
-    #[ignore = "bombchus_in_logic is forced off"]
     fn a_ticked_seed_can_need_bombchus_that_the_unticked_logic_cannot_use() {
+        // The vanilla seed with every Bomb Bag turned to junk and the Bombchu Bag in Mido's
+        // first chest: only the ticked logic can blast its way through it.
         let d: Data = Data::load().unwrap();
-        let p_on: Plan = plan(&wide(true)).unwrap();
-        let p_off: Plan = plan(&wide(false)).unwrap();
-        let w: World = world_with(&d, &p_on.logic()).unwrap();
-        let chus: Vec<ItemId> = ["Bombchus", "Bombchus (5)", "Bombchus (10)", "Bombchus (20)"].iter().map(|x| w.item(x).unwrap()).collect();
-        let f: ItemId = w.item("Rupees (5)").unwrap();
-        let mut stuck_off: usize = 0;
-        let mut stuck_bare: usize = 0;
-        for n in 0..6 {
-            let seed: String = format!("probe {n}");
-            let on: Generated = generate_data(&d, &wide(true), &seed, &GenOpts::default()).unwrap();
-            let off: Generated = generate_data(&d, &wide(false), &seed, &GenOpts::default()).unwrap();
-            assert!(beatable(&d, &p_on.logic(), &on), "{seed} on");
-            assert!(beatable(&d, &p_off.logic(), &off), "{seed} off");
-            if !beatable(&d, &p_off.logic(), &on) {
-                stuck_off += 1;
-            }
-            let mut p: Placement = vanilla_place(&w, &d).unwrap();
-            for (loc, item) in &on.seed_file.placements {
-                p.put(w.loc(loc).unwrap(), w.item(item).unwrap());
-            }
-            for l in &w.real {
-                if p.get(*l).is_some_and(|i| chus.contains(&i)) {
-                    p.put(*l, f);
+        // Keys stay home so the vanilla seed can win.
+        let keys_home = |tick: bool| -> Plan {
+            let mut s: Settings = Settings::default();
+            s.set("shuffle_smallkeys", Value::s("vanilla")).unwrap();
+            s.set(SETTING, Value::Bool(tick)).unwrap();
+            plan(&s).unwrap()
+        };
+        let p_on: Plan = keys_home(true);
+        let p_off: Plan = keys_home(false);
+        let won = |p: &Plan| -> bool {
+            let w: World = world_with(&d, &p.logic()).unwrap();
+            let mut pl: Placement = vanilla_place(&w, &d).unwrap();
+            let bag: ItemId = w.item("Bomb Bag").unwrap();
+            let junk: ItemId = w.item("Rupees (5)").unwrap();
+            for l in w.real.clone() {
+                if pl.get(l) == Some(bag) {
+                    pl.put(l, junk);
                 }
             }
-            if !explore(&w, &p, &[]).won() {
-                stuck_bare += 1;
-            }
-        }
-        assert!(stuck_off >= 1, "{stuck_off}");
-        assert!(stuck_bare >= 1, "{stuck_bare}");
+            pl.put(w.loc("KF Midos Top Left Chest").unwrap(), w.item(crate::bombchu_bag::ITEM).unwrap());
+            assert!(explore(&w, &vanilla_place(&w, &d).unwrap(), &[]).won(), "the vanilla seed wins");
+            explore(&w, &pl, &[]).won()
+        };
+        assert!(won(&p_on), "ticked, the Bombchu Bag stands in for the Bomb Bag");
+        assert!(!won(&p_off), "unticked, Bombchus never stand in for Bombs");
     }
 }

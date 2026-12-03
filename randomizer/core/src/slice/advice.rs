@@ -7,8 +7,8 @@ use crate::slice::watch::{OVER, STOPPED};
 pub fn changes(p: &Plan) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     match p.skulls {
-        Skulls::Matched => out.push("set Gold Skulltulas to Confident matches"),
-        Skulls::Pinned => out.push("set Gold Skulltulas to Vanilla"),
+        Skulls::All => out.push("set Gold Skulltulas to Only Dungeons"),
+        Skulls::Dungeons => out.push("set Gold Skulltulas to Off"),
         Skulls::Off => {}
     }
     if p.rewards.on {
@@ -79,12 +79,12 @@ mod tests {
 
     #[test]
     fn the_advice_names_the_settings_that_crowd_the_pool() {
-        let p: Plan = plan_of(&[("shuffle_rewards", "supported"), ("shuffle_skulltulas", "matched")]);
+        let p: Plan = plan_of(&[("shuffle_rewards", "supported"), ("shuffle_skulltulas", "all")]);
         let t: String = explain(&p, E::Msg(format!("{SHORT}: 3 items (Boss Key (Forest Temple)) can only go to 0 free locations"))).to_string();
         assert!(t.starts_with("No seed can be made with these settings, the shuffled items"), "{t}");
         assert!(t.ends_with("or shuffle more locations."), "{t}");
         let l: String = explain(&p, E::Msg(format!("{OVER} of 90 seconds"))).to_string();
-        assert!(l.contains("Try another seed text, or set Gold Skulltulas to Confident matches, or set Story and NPC rewards to Vanilla."), "{l}");
+        assert!(l.contains("Try another seed text, or set Gold Skulltulas to Only Dungeons, or set Story and NPC rewards to Vanilla."), "{l}");
         let f: String = explain(&p, E::Format("the game is not beatable after the fill")).to_string();
         assert!(f.starts_with("No seed was made with these settings, the game is not beatable"), "{f}");
         assert!(!l.contains(';') && !t.contains(';') && !t.contains(".."));

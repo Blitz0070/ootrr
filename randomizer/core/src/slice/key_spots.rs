@@ -106,19 +106,31 @@ pub fn own_identity(name: &str) -> bool {
 
 pub fn dungeon_pick(d: &Data, item: &str) -> Option<Pick> {
     let i: &Item = d.item(item)?;
-    let dungeon: &str = i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?;
+    let soul: Option<&'static str> = crate::boss_souls::of_item(item).map(|b| b.tag);
+    let dungeon: &str = match soul {
+        Some(t) => t,
+        None => i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of)?,
+    };
     let tag: &str = match i.kind.as_str() {
         "SmallKey" | "HideoutSmallKey" => "SmallKey",
         "BossKey" | "GanonBossKey" => "BossKey",
         "Map" => "Map",
         "Compass" => "Compass",
+        crate::boss_souls::KIND => crate::dungeon_packs::Kind::Soul.tag(),
         _ => return None,
     };
-    let actor: String = i.actor.clone()?;
+    let actor: String = match soul {
+        Some(_) => crate::dungeon_packs::Kind::Soul.template().to_string(),
+        None => i.actor.clone()?,
+    };
     let name: String = format!("{DUNGEON_PREFIX}{tag}_{dungeon}");
     // Pressed, so its get runs the Dm_SY_Get add that the key sweep follows
     // (crate::debug_names::key_sweep_after_add). A skulltula kit is always taken by touch.
-    Some(Pick { content: actor, pack: name.clone(), args: vec!["--name".to_string(), name, "--heap".to_string(), "199928".to_string(), "--press".to_string()] })
+    let mut args: Vec<String> = vec!["--name".to_string(), name.clone(), "--heap".to_string(), "199928".to_string(), "--press".to_string()];
+    if soul.is_some() {
+        args.extend(["--model-from".to_string(), crate::soul_model::TOKEN.to_string()]);
+    }
+    Some(Pick { content: actor, pack: name, args })
 }
 
 /// The same pick taken by touch, as a skulltula kit must be.
@@ -162,6 +174,9 @@ pub fn contents(d: &Data, item: &str) -> Vec<String> {
     let kind: bool = matches!(i.kind.as_str(), "Item" | "DungeonReward" | "Token") || crate::slice::song_spots::is_song_item(i);
     if NEVER.contains(&item) || !kind || i.dungeon.is_some() {
         return Vec::new();
+    }
+    if item == crate::bombchu_bag::ITEM {
+        return vec![crate::bombchu_bag::BUNDLE.to_string()];
     }
     match family(i) {
         Some(f) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().into_iter().collect(),
@@ -213,6 +228,9 @@ pub fn resolve(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
     if let Some(p) = crate::dungeon_packs::of_item(i).map(|p| p.pick()).or_else(|| crate::ap::pickup::pick_of_item(i)) {
         return Ok(p);
     }
+    if item == crate::bombchu_bag::ITEM {
+        return Ok(crate::bombchu_bag::pick());
+    }
     let content: String = match (tier, family(i)) {
         (Some(t), _) => t.to_string(),
         (None, Some(f)) if TOP_ONLY.contains(&f) => i.tiers.last().cloned().unwrap_or_default(),
@@ -236,6 +254,10 @@ pub fn resolve_kit(d: &Data, item: &str, tier: Option<&str>) -> Res<Pick> {
         return Ok(p);
     }
     let p: Pick = resolve(d, item, tier)?;
+    if item == crate::bombchu_bag::ITEM {
+        p.kit_spec()?;
+        return Ok(p);
+    }
     kit_pick(&p.content).ok_or_else(|| E::Msg(format!("{item} has no pickup pack a kit can carry ({})", p.content)))
 }
 

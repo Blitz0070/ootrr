@@ -315,7 +315,7 @@
    "via": "drop",
    "age": "both",
    "region": "Ice Cavern Behind Ice Walls",
-   "rule": "Blue_Fire",
+   "rule": "can_melt_red_ice",
    "refs": [
     {
      "hash": "17314383705983097019",
@@ -341,7 +341,7 @@
    "via": "drop",
    "age": "both",
    "region": "Ice Cavern Behind Ice Walls",
-   "rule": "Blue_Fire",
+   "rule": "can_melt_red_ice",
    "refs": [
     {
      "hash": "15011057361189787608",
@@ -2936,7 +2936,7 @@
    "via": "drop",
    "age": "both",
    "region": "Ice Cavern Beginning",
-   "rule": "Blue_Fire",
+   "rule": "can_melt_red_ice",
    "refs": [
     {
      "hash": "15712947819189423505",

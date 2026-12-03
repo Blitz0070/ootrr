@@ -259,7 +259,7 @@ mod tests {
             ("shuffle_freestanding_items", "all"),
             ("shuffle_pots", "all"),
             ("shuffle_crates", "all"),
-            ("shuffle_skulltulas", "matched"),
+            ("shuffle_skulltulas", "all"),
             ("shuffle_rocks", "all"),
             ("shuffle_grass", "all"),
             ("shuffle_cows", "true"),

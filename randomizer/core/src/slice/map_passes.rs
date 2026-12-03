@@ -10,6 +10,9 @@ pub struct State<'a> {
     pub silver: &'a BM<u64, &'static str>,
     pub silver_used: BS<&'static str>,
     pub silver_hit: BS<u64>,
+    pub souls: BM<u64, &'static str>,
+    pub souls_used: BS<&'static str>,
+    pub souls_hit: BS<u64>,
     pub grants: &'a Grants,
     pub marks: Marks,
     pub skulls: &'a [Drop],
@@ -22,17 +25,17 @@ pub struct State<'a> {
 
 impl<'a> State<'a> {
     pub fn new(silver: &'a BM<u64, &'static str>, grants: &'a Grants, skulls: &'a [Drop]) -> State<'a> {
-        State { silver, silver_used: BS::new(), silver_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2] }
+        State { silver, silver_used: BS::new(), silver_hit: BS::new(), souls: BM::new(), souls_used: BS::new(), souls_hit: BS::new(), grants, marks: Marks::default(), skulls, skull_hit: BS::new(), day: false, day_woke: 0, qol: crate::qol::Opts::default(), qol_hits: [0; 2] }
     }
 }
 
 pub type Pass = fn(&str, &[u8], Option<Edited>, &mut State) -> Res<Option<Edited>>;
 
-pub const PASSES: [(&str, Pass); 5] = [("silver rupees", silver), ("dungeon item grants", grants), ("skulltula drops", skulls), ("skulltulas by day", day), ("qol map edits", qol_maps)];
+pub const PASSES: [(&str, Pass); 6] = [("silver rupees", silver), ("boss souls", souls), ("dungeon item grants", grants), ("skulltula drops", skulls), ("skulltulas by day", day), ("qol map edits", qol_maps)];
 
 pub type Check = fn(&State) -> Res<()>;
 
-pub const CHECKS: [(&str, Check); 5] = [("every skulltula drop was placed", skulls_found), ("every dungeon item grant was marked", grants_marked), ("every silver rupee was placed", silver_found), ("night skulltulas were found", day_woke), ("every qol map edit was made", qol_found)];
+pub const CHECKS: [(&str, Check); 6] = [("every boss soul chest was routed", souls_found), ("every skulltula drop was placed", skulls_found), ("every dungeon item grant was marked", grants_marked), ("every silver rupee was placed", silver_found), ("night skulltulas were found", day_woke), ("every qol map edit was made", qol_found)];
 
 pub fn run(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
     let mut e: Option<Edited> = e;
@@ -51,6 +54,14 @@ pub fn finish(st: &State) -> Res<()> {
 
 fn silver(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
     crate::slice::silver::apply(file, raw, e, st.silver, &mut st.silver_used, &mut st.silver_hit)
+}
+
+fn souls(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {
+    crate::boss_souls::chest::apply(file, raw, e, &st.souls, &mut st.souls_used, &mut st.souls_hit)
+}
+
+fn souls_found(st: &State) -> Res<()> {
+    crate::boss_souls::chest::all_found(&st.souls, &st.souls_hit)
 }
 
 fn grants(file: &str, raw: &[u8], e: Option<Edited>, st: &mut State) -> Res<Option<Edited>> {

@@ -17,7 +17,7 @@
         "dungeon": "Fire Temple",
         "exits": {
             "DMC Fire Temple Entrance": "True",
-            "Fire Temple Near Boss": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love)",
+            "Fire Temple Near Boss": "logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love) and can_use(Hover_Boots)",
             "Fire Temple Big Lava Room": "
                 fire_keys(2) and
                 (logic_fewer_tunic_requirements or can_use(Goron_Tunic) or can_use(Nayrus_Love))",
@@ -43,7 +43,7 @@
         # the top floor, so the way in is from Fire Temple Upper.
         "exits": {
             "Fire Temple Lower": "True",
-            "Volvagia Boss Room": "Boss_Key_Fire_Temple and is_adult and can_use(Hover_Boots)"
+            "Volvagia Boss Room": "Boss_Key_Fire_Temple"
         }
     },
     {

@@ -1,4 +1,6 @@
-pub const PICKUPS: [(&str, &str); 31] = [
+/// Bombchus are not listed: a Bombchu pack at a pickup spot is a built pack that plays its get
+/// event every time, so the Bombchu Bag question (crate::bombchu_bag::guard) is always asked.
+pub const PICKUPS: [(&str, &str); 30] = [
     ("Rupee (1)", "Obj_Rupee_Green"),
     ("Rupees (5)", "Obj_Rupee_Blue"),
     ("Rupees (20)", "Obj_Rupee_Red"),
@@ -26,7 +28,6 @@ pub const PICKUPS: [(&str, &str); 31] = [
     ("Piece of Heart", "Obj_Heart_Piece"),
     ("Piece of Heart (Out of Logic)", "Obj_Heart_Piece"),
     ("Piece of Heart (Treasure Chest Game)", "Obj_Heart_Piece"),
-    ("Bombchus (5)", "Obj_Bombchu"),
     ("Gold Skulltula Token", "Obj_Token_Gold"),
     ("Business Scrub Seed", "Obj_ScrubBusinessSeed"),
     ("Magic Jar (Large)", "Obj_MagicJar_Large"),
