@@ -94,7 +94,9 @@ pub const SKULL_KIDS: [(&str, &str, &str); 5] = [
     ("EventFlowMsg/Npc_SkullChild_001.msbt", "Kak 50 Gold Skulltula Reward", "50"),
 ];
 pub const SKULL_KID_LABEL: &str = "Talk_00";
-pub const SKULL_DAD: (&str, &str) = ("Talk_27", "Kak 100 Gold Skulltula Reward");
+pub const SKULL_DAD: &str = "Kak 100 Gold Skulltula Reward";
+pub const SKULL_DAD_GOALS: [&str; 6] = ["Talk_28", "Talk_23", "Talk_24", "Talk_25", "Talk_26", "Talk_27"];
+pub const SKULL_DAD_LATE: [&str; 2] = ["Talk_201", "Talk_202"];
 
 /// Each fountain asks its own price, so the offer lines with that price
 /// belong to one fountain even though they live in the shared Din file.
@@ -403,20 +405,23 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
     if o.has(Kind::Skulltulas) {
         for (file, loc, n) in SKULL_KIDS {
             if let Some(item) = item_at(d, seed, loc) {
-                push(Kind::Skulltulas, file, SKULL_KID_LABEL, Op::Append(format!("For collecting {HI}{n}{LO} tokens, I will reward you with {}.", hi(&item_phrase(&item)))), "");
+                push(Kind::Skulltulas, file, SKULL_KID_LABEL, Op::Append(format!("For collecting {HI}{n}{LO} tokens, we will reward you with {}.", hi(&item_phrase(&item)))), "");
             }
         }
-        if let Some(item) = item_at(d, seed, SKULL_DAD.1) {
-            push(
-                Kind::Skulltulas,
-                SKULL_FILE,
-                SKULL_DAD.0,
-                Op::Set(format!(
-                    "If you collect a total of {HI}100{LO} tokens, I believe you would at last free me from this ghastly curse...|And in my gratitude, I would bestow upon you {}.",
-                    hi(&item_phrase(&item))
-                )),
-                "",
-            );
+        if let Some(item) = item_at(d, seed, SKULL_DAD) {
+            let gift: String = format!("And in my gratitude, I would bestow upon you {}.", hi(&item_phrase(&item)));
+            for l in SKULL_DAD_GOALS {
+                push(
+                    Kind::Skulltulas,
+                    SKULL_FILE,
+                    l,
+                    Op::Set(format!("If you collect a total of {HI}100{LO} tokens, I believe you would at last free me from this ghastly curse...|{gift}")),
+                    "",
+                );
+            }
+            for l in SKULL_DAD_LATE {
+                push(Kind::Skulltulas, SKULL_FILE, l, Op::Append(gift.clone()), "");
+            }
         }
     }
     if o.has(Kind::Frogs) {
