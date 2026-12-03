@@ -71,6 +71,23 @@ export function with_value(schema, vals, id, v) {
   return out;
 }
 
+export function bulk_set(schema, vals, ids, on) {
+  const by_id = new Map(schema.settings.map((s) => [s.id, s]));
+  const want = {};
+  let out = vals;
+  for (const id of ids) {
+    const s = by_id.get(id);
+    if (!s) continue;
+    if (s.kind === "toggle") want[id] = on;
+    else if (s.kind === "multi") want[id] = on ? s.choices.map((c) => c.id) : [];
+    else continue;
+    out = with_value(schema, out, id, clone(want[id]));
+  }
+  const eff = effective(schema, out);
+  const skipped = Object.keys(want).filter((id) => !same(eff[id], want[id]));
+  return { vals: out, skipped };
+}
+
 export function from_preset(schema, p) {
   let v = defaults(schema);
   for (const [k, x] of Object.entries(p.settings)) v = with_value(schema, v, k, clone(x));

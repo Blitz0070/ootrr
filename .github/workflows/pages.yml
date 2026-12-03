@@ -54,6 +54,8 @@ jobs:
         run: python3 -I tools/audit.py target/wasm32-wasip1/release/ootrr.wasm
       - name: Parity with the native build
         run: node site/test/parity.mjs --exe target/release/ootrr --wasm target/wasm32-wasip1/release/ootrr.wasm
+      - name: Bulk toggles
+        run: node site/test/bulk.mjs
       - name: Site
         run: |
           node site/make.mjs
