@@ -37,6 +37,7 @@ fn swap_anim(n: &mut Node) -> usize {
 pub fn repack(raw: &[u8], info: &Entry, name: &str) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     let (mut owner, mut model): (usize, usize) = (0, 0);
+    let mut gone: Vec<String> = Vec::new();
     for e in es.iter_mut() {
         let ours: bool = EDITED.iter().any(|d| e.name.starts_with(d));
         if !(ours && e.name.ends_with(".bgyml") && crate::pickup_pack::closure::is_byml(&e.data)) {
@@ -56,6 +57,9 @@ pub fn repack(raw: &[u8], info: &Entry, name: &str) -> Res<Vec<u8>> {
         if let Some(c) = y.root.get_mut(COMPONENTS)
             && c.get(MODEL_REF).is_some()
         {
+            if let Some(was) = c.get(MODEL_REF).and_then(|v| v.as_str()) {
+                gone.push(was.to_string());
+            }
             c.set(MODEL_REF, Node::Str(local(&info_file())));
             model += 1;
             changed = true;
@@ -71,6 +75,15 @@ pub fn repack(raw: &[u8], info: &Entry, name: &str) -> Res<Vec<u8>> {
         return Err(bad(format!("{name} does not hand out {BUNDLE} with a model, the pickup build changed")));
     }
     sarc::set(&mut es, &info.name, info.data.clone());
+    // The Bombchu model info the actor no longer names would be a file nothing reaches, which the
+    // skulltula kit audit refuses: drop it unless another file still names it.
+    for was in gone {
+        let file: &str = was.trim_start_matches('?');
+        if file == info.name || es.iter().any(|e| e.name != file && e.data.windows(file.len()).any(|w| w == file.as_bytes())) {
+            continue;
+        }
+        es.retain(|e| e.name != file);
+    }
     sarc::write(&es)
 }
 
