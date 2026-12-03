@@ -60,7 +60,7 @@ pub fn int(n: &Node, k: &str) -> Option<i64> {
 /// A song shelf shows the shared harp (crate::shops song_models donor). When the seed mod's song
 /// pack already points its model info at the song's coloured harp (crate::song_models::stage), the
 /// shelf takes that model info and project too, as the song pickups do (song_models::color_packs).
-fn tinted_harp(p: &Pool, item: &str, look: &str) -> Option<(String, String)> {
+pub fn tinted_harp(p: &Pool, item: &str, look: &str) -> Option<(String, String)> {
     let song: &str = crate::song_models::SONGS.iter().copied().find(|s| item == format!("Item_Melody_{s}"))?;
     if look != crate::song_models::DONOR {
         return None;

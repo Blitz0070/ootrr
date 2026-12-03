@@ -635,7 +635,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::prize_text::REVEAL_NUM, crate::prize_text::REVEAL, "world", "NPCs Reveal Shuffled Rewards", false)
-            .tip("Minigame hosts, NPCs and signs name their shuffled item before you earn it. Untested in game.")
+            .tip("Minigame hosts, NPCs and signs name their shuffled item before you earn it, and Talon's and the Potion Shop's counters show it. Untested in game.")
             .when_on(crate::prize_text::SETTING),
     );
     s.push(

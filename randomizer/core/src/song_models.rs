@@ -227,6 +227,11 @@ pub fn song_of_pack(name: &str) -> Option<&'static str> {
     SONGS.iter().copied().find(|x| *x == s)
 }
 
+pub fn song_of_item(content: &str) -> Option<&'static str> {
+    let rest: &str = content.strip_prefix("Item_Melody_")?;
+    SONGS.iter().copied().find(|x| *x == rest)
+}
+
 pub fn actor_of(name: &str) -> String {
     format!("Actor/{name}.engine__actor__ActorParam.bgyml")
 }
@@ -258,17 +263,15 @@ pub fn color_row(raw: &[u8], name: &str, song: &str) -> Res<Vec<u8>> {
     y.write()
 }
 
-pub fn color_packs(rf: &mut Romfs, base: &std::path::Path, names: &[String]) -> Res<Vec<String>> {
+pub fn color_packs(rf: &mut Romfs, base: &std::path::Path, packs: &[(String, &'static str)]) -> Res<Vec<String>> {
     let mut done: Vec<String> = Vec::new();
     let tp: std::path::PathBuf = base.join(crate::rsizetable::TABLE_PATH);
     let mut rst: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(&tp)?)?)?;
     let ap: std::path::PathBuf = base.join(ACTOR_INFO);
     let az: Vec<u8> = std::fs::read(&ap)?;
     let mut table: Vec<u8> = rf.zs.decompress(&az)?;
-    for n in names {
-        let Some(song) = song_of_pack(n) else {
-            continue;
-        };
+    for (n, song) in packs {
+        let song: &str = song;
         let item: Vec<u8> = rf.zs.decompress(&std::fs::read(base.join(pack_of(song)))?)?;
         let info: Vec<u8> = sarc::get(&sarc::parse(&item)?, &info_of(song)).ok_or(Error::Format("song models: the song pack lost its model info"))?.data.clone();
         let pp: std::path::PathBuf = base.join(crate::pickup_pack::pack_of(n));

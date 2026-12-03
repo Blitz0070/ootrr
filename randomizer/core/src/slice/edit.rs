@@ -161,6 +161,7 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::prize_text::show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::scrub::after(&seed, romfs, load, mod_name, host, b)?;
@@ -701,6 +702,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
     if p.rewards.prize_text {
         crate::prize_text::ammo::stage(&mut rf, &mut late, &work, &d, seed, p.qol.any_fish, &p.npc, p.rewards.prize_reveal)?;
+        crate::prize_text::dig::stage(&mut rf, &mut late, &work, &d, seed, &order.assign)?;
     }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
@@ -903,6 +905,7 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if p.rewards.prize_text {
         notes.push(crate::prize_text::note(p.rewards.prize_reveal).to_string());
+        notes.extend(crate::prize_text::dig::note(&d, seed, &order.assign));
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));

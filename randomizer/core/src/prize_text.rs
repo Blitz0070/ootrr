@@ -1,6 +1,8 @@
 pub mod ammo;
 pub mod data;
+pub mod dig;
 pub mod plan;
+pub mod show;
 
 use std::collections::BTreeSet as BS;
 
@@ -22,7 +24,7 @@ pub const REVEAL: &str = "prize_reveal";
 pub const REVEAL_NUM: u16 = 750;
 pub const MYSTERY: &str = "a mystery item";
 pub const NOTE: &str = "Minigame hosts and NPCs say a mystery item until the reward is earned, then name what the seed places (all languages, English text).";
-pub const NOTE_REVEAL: &str = "Minigame hosts, NPCs and signs name their shuffled item from the start, and 10 rupees for ammo while Link lacks its bag (all languages, English text).";
+pub const NOTE_REVEAL: &str = "Minigame hosts, NPCs and signs name their shuffled item from the start, and 10 rupees for ammo while Link lacks its bag (all languages, English text). The counters at Talon's and the Potion Shop show the real item.";
 
 const BIG: &str = "{0.2:7d00}";
 const SHEIK_HINT: &str = "One more thing, Link.";
