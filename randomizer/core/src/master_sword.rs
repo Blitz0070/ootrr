@@ -193,6 +193,30 @@ fn past_wait(f: &Flow, at: u16) -> u16 {
     }
 }
 
+fn asks_held(f: &Flow, at: u16) -> bool {
+    let Some(e) = f.events.get(at as usize) else { return false };
+    let Kind::Switch { actor, query, .. } = &e.kind else { return false };
+    let Some(a) = f.actors.get(*actor as usize) else { return false };
+    a.name == "Player_Event" && a.queries.get(*query as usize).map(|q| q.as_str()) == Some("EventQueryPlayerIsEquipWeapon") && text(e, "ArmorName") == Some(SWORD)
+}
+
+fn give_span(f: &Flow, at: u16, after: u16) -> Res<(u16, u16)> {
+    for (i, e) in f.events.iter().enumerate() {
+        let Kind::Fork { join, forks } = &e.kind else { continue };
+        if !forks.contains(&at) || !forks.iter().any(|&b| asks_held(f, b)) {
+            continue;
+        }
+        if forks.iter().any(|&b| b != at && !asks_held(f, b)) {
+            return Err(Error::Msg(format!("master sword: {} does something else while it hands Link the Master Sword, the game files differ", f.name)));
+        }
+        let Some(Kind::Join { next }) = f.events.get(*join as usize).map(|x| &x.kind) else {
+            return Err(Error::Msg(format!("master sword: {} has a fork with no join, the game files differ", f.name)));
+        };
+        return Ok((idx(i)?, *next));
+    }
+    Ok((at, after))
+}
+
 fn guard_grants(f: &mut Flow) -> Res<usize> {
     let gives: Vec<usize> = (0..f.events.len())
         .filter(|&i| {
@@ -204,6 +228,7 @@ fn guard_grants(f: &mut Flow) -> Res<usize> {
         let at: u16 = idx(i)?;
         let Kind::Action { next: after, .. } = f.events[i].kind else { unreachable!() };
         let after: u16 = past_wait(f, after);
+        let (at, after): (u16, u16) = give_span(f, at, after)?;
         let ask: u16 = ask_bool(f, GOT, at, after)?;
         let last: usize = f.events.len() - 1;
         for j in 0..last {
@@ -303,4 +328,139 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, g: &Sc
     }
     crate::story_skip::stage_late(rf, late, work, FIELD_FLOW, patch_field)?;
     crate::story_skip::stage_late(rf, late, work, GANON_FLOW, patch_ganon)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bfevfl::{Actor, Entry};
+
+    const WAIT_SCENES: [&str; 2] = ["Dm_TimeTemple_0070", "Dm_TimeTemple_0088"];
+
+    fn actor(n: &str, acts: &[&str], qs: &[&str]) -> Actor {
+        Actor {
+            name: n.to_string(),
+            sub: String::new(),
+            arg: String::new(),
+            actions: acts.iter().map(|s| s.to_string()).collect(),
+            queries: qs.iter().map(|s| s.to_string()).collect(),
+            params: Some(Cont { items: vec![("EventMemberCreateMethod".to_string(), Val::Int(0))] }),
+            ep: 0xFFFF,
+            cut: 1,
+        }
+    }
+
+    fn params(k: &str) -> Option<Cont> {
+        Some(Cont { items: vec![item(k, Val::Str(SWORD.to_string()))] })
+    }
+
+    fn held(cases: Vec<Case>) -> Kind {
+        Kind::Switch { actor: 0, query: 0, cases, params: params("ArmorName") }
+    }
+
+    fn scene(extra: Option<u16>) -> Flow {
+        let kinds: Vec<Kind> = vec![
+            held(vec![Case { val: 0, ev: 5 }, Case { val: 1, ev: 1 }]),
+            Kind::Fork { join: 4, forks: [2, 3].into_iter().chain(extra).collect() },
+            Kind::Action { next: NONE, actor: 0, act: 0, params: params("EquipmentActorName") },
+            held(vec![Case { val: 1, ev: 6 }]),
+            Kind::Join { next: 5 },
+            Kind::Action { next: NONE, actor: 1, act: 0, params: None },
+            Kind::Action { next: 3, actor: 1, act: 0, params: None },
+            Kind::Action { next: NONE, actor: 1, act: 0, params: None },
+        ];
+        Flow {
+            name: "Scene".to_string(),
+            actors: vec![
+                actor("Player_Event", &["EventTriggerEquipmentUserRequestCreateStaticEquipment"], &["EventQueryPlayerIsEquipWeapon"]),
+                actor("EventSystemActor", &["EventWait"], &[]),
+                actor(DATA, &["EventTriggerSetGameDataBool"], &["EventQueryIsGameDataBool"]),
+            ],
+            events: kinds.into_iter().enumerate().map(|(i, kind)| Event { name: format!("E{i}"), kind }).collect(),
+            entries: vec![Entry { name: "Scene".to_string(), subs: Vec::new(), vars: Vec::new(), main: 0, pad: 0 }],
+        }
+    }
+
+    fn nexts(f: &Flow, i: usize, got: bool) -> Vec<u16> {
+        let pick = |cases: &[Case], val: u32| cases.iter().filter(|c| c.val == val).map(|c| c.ev).collect::<Vec<u16>>();
+        match &f.events[i].kind {
+            Kind::Action { next, .. } | Kind::Sub { next, .. } | Kind::Join { next } => vec![*next],
+            Kind::Switch { cases, .. } if text(&f.events[i], "GameDataName") == Some(GOT) => pick(cases, u32::from(!got)),
+            Kind::Switch { cases, .. } if asks_held(f, i as u16) => pick(cases, 1),
+            Kind::Switch { cases, .. } | Kind::SubSwitch { cases, .. } => cases.iter().map(|c| c.ev).collect(),
+            Kind::Fork { join, forks } => forks.iter().copied().chain([*join]).collect(),
+            Kind::Label { .. } => Vec::new(),
+        }
+    }
+
+    fn reach(f: &Flow, from: &[u16], got: bool) -> Vec<usize> {
+        let mut seen: Vec<bool> = vec![false; f.events.len()];
+        let mut todo: Vec<u16> = from.to_vec();
+        while let Some(i) = todo.pop() {
+            let i: usize = i as usize;
+            if i < seen.len() && !seen[i] {
+                seen[i] = true;
+                todo.extend(nexts(f, i, got));
+            }
+        }
+        (0..seen.len()).filter(|&i| seen[i]).collect()
+    }
+
+    fn stuck_waits(f: &Flow, got: bool) -> usize {
+        let mains: Vec<u16> = f.entries.iter().map(|e| e.main).collect();
+        reach(f, &mains, got).into_iter().filter(|&i| asks_held(f, i as u16) && reach(f, &nexts(f, i, got), got).contains(&i)).count()
+    }
+
+    fn gives(f: &Flow) -> Vec<usize> {
+        (0..f.events.len()).filter(|&i| text(&f.events[i], "EquipmentActorName") == Some(SWORD)).collect()
+    }
+
+    #[test]
+    fn a_scene_never_waits_for_a_sword_that_link_is_not_given() {
+        let mut f: Flow = scene(None);
+        assert_eq!(stuck_waits(&f, false), 1);
+        assert_eq!(guard_grants(&mut f).unwrap(), 1);
+        assert_eq!(stuck_waits(&f, false), 0);
+        assert_eq!(stuck_waits(&f, true), 1);
+        assert!(reach(&f, &[0], false).contains(&5));
+        assert!(!reach(&f, &[0], false).contains(&2));
+        assert!(reach(&f, &[0], true).contains(&2));
+    }
+
+    #[test]
+    fn a_fork_that_does_more_than_hand_over_the_sword_is_refused() {
+        assert!(guard_grants(&mut scene(Some(7))).is_err());
+    }
+
+    fn patched(rf: &mut Romfs, name: &str) -> (Flow, Flow) {
+        let mut b: Bf = Bf::parse(&rf.read_zs(&format!("Event/EventFlow/{name}.bfevfl.zs")).unwrap()).unwrap();
+        let old: Flow = b.flows[0].clone();
+        if ARRIVALS.contains(&name) {
+            patch_scene(&mut b).unwrap();
+        } else {
+            patch_grants(&mut b, name).unwrap();
+        }
+        (old, b.flows.remove(0))
+    }
+
+    #[test]
+    fn no_time_travel_scene_waits_for_the_sword_without_it() {
+        let Some(root) = std::env::var_os("OOTRR_ROMFS") else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(std::path::Path::new(&root)).unwrap();
+        for name in ARRIVALS.into_iter().chain(GRANTS) {
+            let (old, f): (Flow, Flow) = patched(&mut rf, name);
+            let waits: usize = usize::from(WAIT_SCENES.contains(&name));
+            assert_eq!(stuck_waits(&old, false), waits, "{name}");
+            assert_eq!(stuck_waits(&f, false), 0, "{name}");
+            assert_eq!(stuck_waits(&f, true), waits, "{name}");
+            let mains: Vec<u16> = f.entries.iter().map(|e| e.main).collect();
+            let without: Vec<usize> = reach(&f, &mains, false);
+            let with: Vec<usize> = reach(&f, &mains, true);
+            let all: Vec<usize> = reach(&old, &mains, true);
+            assert!(gives(&f).iter().all(|i| !without.contains(i)), "{name}");
+            assert!(gives(&f).iter().all(|i| with.contains(i) == all.contains(i)), "{name}");
+        }
+    }
 }
