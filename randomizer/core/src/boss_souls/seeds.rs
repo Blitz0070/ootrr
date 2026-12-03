@@ -235,7 +235,7 @@ mod tests {
 
     pub fn plando_settings() -> Settings {
         let mut s: Settings = on(&Settings::default(), Mode::Ganon);
-        s.set("shuffle_skulltulas", Value::s("matched")).unwrap();
+        s.set(crate::slice::skulls::SETTING, Value::s(crate::slice::skulls::ALL)).unwrap();
         s.set("shuffle_shops", Value::s("deals_4")).unwrap();
         s
     }

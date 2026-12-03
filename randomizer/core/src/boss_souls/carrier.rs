@@ -99,7 +99,7 @@ mod tests {
     fn every_on() -> Settings {
         let mut s: Settings = Settings::default();
         s.set(crate::boss_souls::SETTING, Value::s("ganon")).unwrap();
-        for (k, v) in [("shuffle_skulltulas", "matched"), ("shuffle_shops", "deals_4"), ("shuffle_pots", "all"), ("shuffle_freestanding_items", "all")] {
+        for (k, v) in [(crate::slice::skulls::SETTING, crate::slice::skulls::ALL), ("shuffle_shops", "deals_4"), ("shuffle_pots", "all"), ("shuffle_freestanding_items", "all")] {
             s.set(k, Value::s(v)).unwrap();
         }
         s

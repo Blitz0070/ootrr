@@ -358,4 +358,30 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
             "Rupees",
         ],
     ),
+    (
+        "no row yet: the Bombchu Bag came after the matrix (bombchu_bag gives it through its own pouch row)",
+        &[
+            "Bombchu Bag",
+        ],
+    ),
+    (
+        "no row yet: Master Sword Shuffle (#207) came after the matrix; master_sword's own tests cover its give",
+        &[
+            "Master Sword",
+        ],
+    ),
+    (
+        "a mod item with no actor: a soul only sets its saved flag where it is found, boss_souls::seeds credits every carrier family",
+        &[
+            "Queen Gohma Soul",
+            "King Dodongo Soul",
+            "Barinade Soul",
+            "Phantom Ganon Soul",
+            "Volvagia Soul",
+            "Morpha Soul",
+            "Bongo Bongo Soul",
+            "Twinrova Soul",
+            "Ganondorf Soul",
+        ],
+    ),
 ];
