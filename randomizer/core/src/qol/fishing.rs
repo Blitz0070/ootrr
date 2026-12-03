@@ -1,9 +1,15 @@
 use crate::bfevfl::{Bf, Event, Flow, Kind, Val};
+use crate::dungeon_text::is_english;
 use crate::error::{Error, Res};
+use crate::msbt::{self, Msbt, Tok};
+use crate::romfs::Romfs;
+use crate::sarc;
+use crate::staging::Out;
 
 pub const SETTING: &str = "fishing_any_fish";
 pub const NUM: u16 = 162;
 pub const FLOW: &str = "MiniGame_Fishing";
+pub const MSG_FILE: &str = "EventFlowMsg/MiniGame_Fishing.msbt";
 pub const SIZE: &str = "MiniGame_Fishing_KeepFishSize";
 pub const SINKING: &str = "MiniGame_Fishing_UseSinkingLure";
 pub const LOACH: &str = "MiniGame_Fishing_KeepLoach";
@@ -15,7 +21,20 @@ const TALK: &str = "Npc_EventStarter.EventTalk";
 const YES: u32 = 0;
 const NO: u32 = 1;
 
-pub const NOTE: &str = "The fishing pond owner gives the child prize and the adult prize for any fish you hand in, whatever its size, a loach or a fish caught with the sinking lure. The size checks at 40, 50 and 60 in MiniGame_Fishing read 0, and the loach and sinking lure branches go the normal prize way. The size record and the texts are unchanged. Always on.";
+pub const SWAPS: [(&str, &str, &str); 10] = [
+    ("Talk_01", "a big enough", "any"),
+    ("Talk_01_2", "a big enough", "any"),
+    ("Talk_51", "a big enough", "any"),
+    ("Talk_129", "a big enough", "any"),
+    ("Talk_129_2", "a big enough", "any"),
+    ("Talk_144", "It's seriously huge!", "That's a fine catch!"),
+    ("Talk_145", "a BIG fish", "a fish"),
+    ("Talk_152", "The\nbigger the fish, the fancier the", "Big or small,\nany fish wins a"),
+    ("Talk_153", "a fish that's bigger than {0.3:0000}50 cm{0.3:ffff}", "{0.3:0000}any fish{0.3:ffff}, big or small"),
+    ("Talk_154", "a fish that's bigger than {0.3:0000}60 cm{0.3:ffff}", "{0.3:0000}any fish{0.3:ffff}, big or small"),
+];
+
+pub const NOTE: &str = "The fishing pond owner gives the child prize and the adult prize for any fish you hand in, whatever its size, a loach or a fish caught with the sinking lure. The size checks at 40, 50 and 60 in MiniGame_Fishing read 0, the loach and sinking lure branches go the normal prize way, and the English pond lines say any fish wins. Always on.";
 
 fn call(f: &Flow, e: &Event) -> Option<String> {
     match &e.kind {
@@ -90,5 +109,126 @@ pub fn patch(b: &mut Bf) -> Res<()> {
     };
     set_case(&mut f.events[*l], YES, first);
     Ok(())
+}
+
+pub fn text_file(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
+    let e: &sarc::Entry = sarc::get(&es, MSG_FILE).ok_or_else(|| Error::Msg(format!("any fish: the language archive has no {MSG_FILE}")))?;
+    let mut m: Msbt = msbt::parse(&e.data)?;
+    for (key, from, to) in SWAPS {
+        let old: Vec<Tok> = m.text(key)?;
+        let text: String = msbt::to_markup(&old);
+        if text.matches(from).count() != 1 {
+            return Err(Error::Msg(format!("any fish: {key} no longer says \"{from}\" once, the game files differ")));
+        }
+        m.put_tokens(key, &msbt::from_markup(&text.replacen(from, to, 1))?)?;
+    }
+    sarc::set(&mut es, MSG_FILE, m.write()?);
+    sarc::write(&es)
+}
+
+pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>) -> Res<()> {
+    for l in crate::hints::languages(rf)? {
+        if is_english(&l) {
+            crate::dungeon_grant::merge(rf, more, &l, text_file)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    const STALE: [&str; 6] = ["big enough", "bigger than 50", "bigger than 60", "the bigger the fish", "caught a big fish", "seriously huge"];
+
+    fn romfs() -> Option<Romfs> {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            Romfs::open(&p).ok()
+        } else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            None
+        }
+    }
+
+    fn markup(raw: &[u8], key: &str) -> String {
+        let es: Vec<sarc::Entry> = sarc::parse(raw).unwrap();
+        let m: Msbt = msbt::parse(&sarc::get(&es, MSG_FILE).unwrap().data).unwrap();
+        msbt::to_markup(&m.text(key).unwrap())
+    }
+
+    fn plain(t: &str) -> String {
+        let mut out: String = String::new();
+        let mut code: bool = false;
+        for c in t.replace(crate::npc_hints::PAGE, " ").chars() {
+            match c {
+                '{' => code = true,
+                '}' => code = false,
+                _ if !code => out.push(c),
+                _ => {}
+            }
+        }
+        out.split_whitespace().collect::<Vec<&str>>().join(" ").to_lowercase()
+    }
+
+    fn reachable(f: &Flow) -> BTreeSet<String> {
+        let mut todo: Vec<u16> = f.entries.iter().map(|e| e.main).collect();
+        let mut seen: BTreeSet<u16> = BTreeSet::new();
+        let mut said: BTreeSet<String> = BTreeSet::new();
+        while let Some(i) = todo.pop() {
+            let Some(e) = f.events.get(usize::from(i)) else {
+                continue;
+            };
+            if !seen.insert(i) {
+                continue;
+            }
+            for (_, v) in e.kind.params().map(|c| c.items.as_slice()).unwrap_or(&[]) {
+                if let Val::Str(s) = v
+                    && let Some(key) = s.strip_prefix("EventFlowMsg/MiniGame_Fishing:")
+                {
+                    said.insert(key.to_string());
+                }
+            }
+            match &e.kind {
+                Kind::Action { next, .. } | Kind::Join { next } | Kind::Sub { next, .. } => todo.push(*next),
+                Kind::Switch { cases, params, .. } => {
+                    let word = |k: &str| params.as_ref().and_then(|c| c.get(k)).cloned();
+                    let any: bool = word("GameDataName") == Some(Val::Str(SIZE.to_string())) && word("Value") == Some(Val::Int(0));
+                    todo.extend(cases.iter().filter(|c| !(any && c.val == 0)).map(|c| c.ev));
+                }
+                Kind::SubSwitch { cases, .. } => todo.extend(cases.iter().map(|c| c.ev)),
+                Kind::Fork { join, forks } => {
+                    todo.push(*join);
+                    todo.extend(forks);
+                }
+                Kind::Label { .. } => {}
+            }
+        }
+        said
+    }
+
+    #[test]
+    fn with_any_fish_no_reachable_pond_line_asks_for_a_big_one() {
+        let Some(mut rf) = romfs() else {
+            return;
+        };
+        let mut b: Bf = Bf::parse(&rf.read_zs("Event/EventFlow/MiniGame_Fishing.bfevfl.zs").unwrap()).unwrap();
+        patch(&mut b).unwrap();
+        let keys: BTreeSet<String> = reachable(&b.flows[0]);
+        let mut seen: usize = 0;
+        for l in crate::hints::languages(&rf).unwrap().into_iter().filter(|l| is_english(l)) {
+            let raw: Vec<u8> = rf.read_zs(&l).unwrap();
+            let before: Vec<String> = keys.iter().filter(|k| STALE.iter().any(|w| plain(&markup(&raw, k)).contains(w))).cloned().collect();
+            assert_eq!(before, vec!["Talk_01", "Talk_01_2", "Talk_129", "Talk_129_2", "Talk_144", "Talk_145", "Talk_152", "Talk_153", "Talk_154", "Talk_51"]);
+            let out: Vec<u8> = text_file(&raw).unwrap();
+            let after: Vec<String> = keys.iter().filter(|k| STALE.iter().any(|w| plain(&markup(&out, k)).contains(w))).cloned().collect();
+            assert!(after.is_empty(), "{l}: {after:?}");
+            assert!(text_file(&out).is_err(), "{l}: second pass refused");
+            seen += 1;
+        }
+        assert!(seen > 0);
+    }
 }
 

@@ -244,11 +244,15 @@ fn model(f: &Flow, a: u16, q: u16) -> Res<Cont> {
 }
 
 pub fn open_gate(f: &mut Flow, hash: u64) -> Res<usize> {
+    open_gate_at(f, hash, &GATES)
+}
+
+pub fn open_gate_at(f: &mut Flow, hash: u64, gates: &[(usize, &str)]) -> Res<usize> {
     let (a, q): (u16, u16) = query_slot(f)?;
     let flag: String = open_flag(hash);
     let proto: Cont = model(f, a, q)?;
     let mut n: usize = 0;
-    for (i, name) in GATES {
+    for &(i, name) in gates {
         let e: &mut Event = f.events.get_mut(i).ok_or(Error::Format("special: a gate event index is out of range"))?;
         if e.name != name {
             return Err(Error::Msg(format!("event {i} is named {} and not {name}, the game files differ", e.name)));
