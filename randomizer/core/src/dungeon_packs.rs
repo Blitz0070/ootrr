@@ -576,7 +576,7 @@ mod tests {
 
     #[test]
     fn a_soul_on_a_shelf_describes_the_soul_not_the_compass() {
-        for b in crate::boss_souls::Mode::Ganon.bosses() {
+        for b in crate::boss_souls::Mode::All.bosses() {
             let t: String = shop_text(b);
             assert!(t.starts_with("The soul of "), "{t}");
             assert!(!t.contains("You found") && !t.contains(" now "), "{t}");
@@ -602,7 +602,7 @@ mod tests {
     #[test]
     fn an_english_shelf_keeps_the_capitals_of_a_soul_name() {
         let Some(mut rf) = real() else { return };
-        let bosses: &[crate::boss_souls::Boss] = crate::boss_souls::Mode::Ganon.bosses();
+        let bosses: &[crate::boss_souls::Boss] = crate::boss_souls::Mode::All.bosses();
         let packs: BS<Pack> = bosses.iter().map(|b| Pack { kind: Kind::Soul, dungeon: b.tag }).collect();
         let keep: Tok = msbt::from_markup("{201.13}").unwrap().remove(0);
         let mut english: usize = 0;

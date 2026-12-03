@@ -74,7 +74,11 @@ pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, m: Mode) -> Res<()> 
     for b in m.bosses() {
         edit_staged(rf, more, work, b.module, false, |raw: &[u8]| patch(raw, b))?;
     }
-    crate::boss_souls::door::stage(rf, more, work)
+    // The Jabu-Jabu boss door gate is Barinade's, so Ganondorf's soul alone leaves it.
+    if m.dungeons() {
+        crate::boss_souls::door::stage(rf, more, work)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -324,7 +328,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let raw: Vec<u8> = rf.read_zs(crate::chest_slot::LIST).unwrap();
         let count = |b: &[u8]| Byml::parse(b).unwrap().root.get("Data").unwrap().get("Bool").unwrap().as_arr().unwrap().len();
-        for (m, n) in [(Mode::Dungeons, 8), (Mode::Ganon, 9)] {
+        for (m, n) in [(Mode::Dungeons, 8), (Mode::Ganon, 1), (Mode::All, 9)] {
             let out: Vec<u8> = add_flags(&raw, m).unwrap();
             assert_eq!(count(&out), count(&raw) + n);
             assert!(add_flags(&out, m).is_err(), "a second patch is refused");

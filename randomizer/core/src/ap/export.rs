@@ -868,9 +868,9 @@ mod tests {
         let n: Json = names(&d).unwrap();
         let items: BS<&str> = arr(&n, "items").iter().filter_map(|x| x.as_str()).collect();
         let mut s: Settings = preset("full_shuffle");
-        s.set(crate::boss_souls::SETTING, crate::settings::model::Value::s("ganon")).unwrap();
+        crate::boss_souls::set(&mut s, crate::boss_souls::Mode::All).unwrap();
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
-        for boss in crate::boss_souls::Mode::Ganon.bosses() {
+        for boss in crate::boss_souls::Mode::All.bosses() {
             assert!(items.contains(boss.item), "{} is not in the names list", boss.item);
             assert!(local(&b, boss.item), "{}", boss.item);
         }

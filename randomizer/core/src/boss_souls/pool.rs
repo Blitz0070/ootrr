@@ -98,7 +98,7 @@ mod tests {
     fn of(m: Mode, chests: &str) -> (Data, World, Plan) {
         let d: Data = Data::load().unwrap();
         let mut s: Settings = Settings::default();
-        s.set(crate::boss_souls::SETTING, Value::s(m.id())).unwrap();
+        crate::boss_souls::set(&mut s, m).unwrap();
         s.set("shuffle_chests", Value::s(chests)).unwrap();
         let p: Plan = plan(&s).unwrap();
         let w: World = world_with(&d, &p.logic()).unwrap();
@@ -107,7 +107,7 @@ mod tests {
 
     #[test]
     fn each_soul_takes_the_place_of_one_low_rupee_wherever_it_lies() {
-        for m in [Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Dungeons, Mode::All] {
             let (d, w, p): (Data, World, Plan) = of(m, "all");
             let v: Placement = vanilla_place(&w, &d).unwrap();
             let free: Vec<LocId> = w.real.clone();
@@ -141,12 +141,12 @@ mod tests {
 
     #[test]
     fn with_chests_off_the_souls_still_find_homes() {
-        let (d, w, p): (Data, World, Plan) = of(Mode::Ganon, "off");
+        let (d, w, p): (Data, World, Plan) = of(Mode::All, "off");
         let pk: crate::slice::pick::Pick = crate::slice::pick::pick(&d, &w, &p);
-        for b in Mode::Ganon.bosses() {
+        for b in Mode::All.bosses() {
             let h: usize = homes(&d, &w, &p, &pk.free, b);
             eprintln!("chests off: {h} shuffled spots can hold {}", b.item);
-            assert!(h >= Mode::Ganon.bosses().len(), "{} {h}", b.item);
+            assert!(h >= Mode::All.bosses().len(), "{} {h}", b.item);
         }
     }
 

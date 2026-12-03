@@ -128,7 +128,7 @@ pub fn patch(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, m: Mode) -> Res<()> {
-    if m != Mode::Ganon {
+    if !m.ganon() {
         return Ok(());
     }
     merge(rf, more, PATH, patch)

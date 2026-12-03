@@ -60,7 +60,7 @@ mod tests {
     use crate::boss_souls::BOSSES;
     use crate::logic_items::ItemId;
     use crate::search::explore;
-    use crate::settings::{Settings, Value};
+    use crate::settings::Settings;
     use crate::slice::data::Data;
     use crate::slice::logic::world_with;
     use crate::slice::support::plan;
@@ -68,7 +68,7 @@ mod tests {
 
     fn logic_of(m: Mode) -> Vec<(&'static str, &'static str)> {
         let mut s: Settings = Settings::default();
-        s.set(crate::boss_souls::SETTING, Value::s(m.id())).unwrap();
+        crate::boss_souls::set(&mut s, m).unwrap();
         plan(&s).unwrap().logic()
     }
 
@@ -76,12 +76,13 @@ mod tests {
     fn the_rules_switch_on_with_the_setting_only() {
         assert_eq!(wanted(&logic_of(Mode::Off)), Mode::Off);
         assert_eq!(wanted(&logic_of(Mode::Dungeons)), Mode::Dungeons);
+        assert_eq!(wanted(&logic_of(Mode::All)), Mode::All);
         assert_eq!(wanted(&logic_of(Mode::Ganon)), Mode::Ganon);
     }
 
     #[test]
     fn every_boss_rule_is_wrapped_once_and_nothing_else_changes() {
-        for (m, n) in [(Mode::Dungeons, 8), (Mode::Ganon, 9)] {
+        for (m, n) in [(Mode::Dungeons, 8), (Mode::Ganon, 1), (Mode::All, 9)] {
             let mut files: Vec<Json> = crate::slice::world_files::all().iter().map(|t| crate::logic_json::parse(t).unwrap()).collect();
             let before: Vec<Json> = files.clone();
             assert_eq!(apply(&mut files, m).unwrap(), n);
@@ -100,7 +101,7 @@ mod tests {
     #[test]
     fn a_boss_and_its_heart_are_out_of_reach_without_its_soul_and_in_reach_with_it() {
         let d: Data = Data::load().unwrap();
-        for m in [Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Dungeons, Mode::Ganon, Mode::All] {
             let w: World = world_with(&d, &logic_of(m)).unwrap();
             let mut none: Placement = Placement::new(w.locs.len());
             let tri: ItemId = w.item("Triforce").unwrap();
@@ -126,7 +127,7 @@ mod tests {
             }
             let ganon: ItemId = w.item(BOSSES[8].item).unwrap();
             let no_ganon: Vec<ItemId> = every.iter().copied().filter(|i| *i != ganon).collect();
-            assert_eq!(explore(&w, &none, &no_ganon).won(), m == Mode::Dungeons, "{m:?}");
+            assert_eq!(explore(&w, &none, &no_ganon).won(), !m.ganon(), "{m:?}");
         }
         let off: World = world_with(&d, &logic_of(Mode::Off)).unwrap();
         let tri: ItemId = off.item("Triforce").unwrap();

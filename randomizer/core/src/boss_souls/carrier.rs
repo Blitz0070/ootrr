@@ -98,7 +98,7 @@ mod tests {
 
     fn every_on() -> Settings {
         let mut s: Settings = Settings::default();
-        s.set(crate::boss_souls::SETTING, Value::s("ganon")).unwrap();
+        crate::boss_souls::set(&mut s, crate::boss_souls::Mode::All).unwrap();
         for (k, v) in [(crate::slice::skulls::SETTING, crate::slice::skulls::ALL), ("shuffle_shops", "deals_4"), ("shuffle_pots", "all"), ("shuffle_freestanding_items", "all")] {
             s.set(k, Value::s(v)).unwrap();
         }
@@ -132,7 +132,7 @@ mod tests {
         }
         assert!(held > 0);
         let mut off: Settings = s.clone();
-        off.set(crate::boss_souls::SETTING, Value::s("dungeons")).unwrap();
+        crate::boss_souls::set(&mut off, crate::boss_souls::Mode::Dungeons).unwrap();
         let po: Plan = plan(&off).unwrap();
         let wo: World = world_with(&d, &po.logic()).unwrap();
         let g: ItemId = wo.item("Ganondorf Soul").unwrap();

@@ -494,10 +494,10 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if silver {
         notes.push(crate::slice::silver::NOTE.to_string());
     }
-    if souls.on() {
+    if souls.dungeons() {
         notes.push(crate::boss_souls::NOTE.to_string());
     }
-    if souls == crate::boss_souls::Mode::Ganon {
+    if souls.ganon() {
         notes.push(crate::boss_souls::GANON_NOTE.to_string());
     }
     if rainbow.is_some() {

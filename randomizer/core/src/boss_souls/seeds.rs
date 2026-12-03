@@ -17,7 +17,7 @@ mod tests {
 
     pub fn on(base: &Settings, m: Mode) -> Settings {
         let mut s: Settings = base.clone();
-        s.set(SETTING, Value::s(m.id())).unwrap();
+        crate::boss_souls::set(&mut s, m).unwrap();
         if s.text(crate::qol::NAVI).is_ok_and(|v| v == "off") {
             s.set(crate::qol::NAVI, Value::s("dungeons")).unwrap();
         }
@@ -50,7 +50,8 @@ mod tests {
             let l: LocId = w.loc(loc).unwrap();
             assert!(allowed(d, &w, &p, w.item(item).unwrap(), l), "{item} at {loc}");
         }
-        assert!(g.report.contains(NOTE));
+        assert_eq!(g.report.contains(NOTE), p.souls.dungeons());
+        assert_eq!(g.report.contains(crate::boss_souls::GANON_NOTE), p.souls.ganon());
         let won: bool = explore(&w, &pl, &[]).won();
         assert!(won || !full, "the seed cannot be won");
         if !won {
@@ -75,7 +76,7 @@ mod tests {
     fn default_settings_with_souls_place_each_soul_once_before_its_boss() {
         let d: Data = Data::load().unwrap();
         let mut by: BM<Carrier, usize> = BM::new();
-        for m in [Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Dungeons, Mode::Ganon, Mode::All] {
             let s: Settings = on(&Settings::default(), m);
             for n in 0..4 {
                 let g: Generated = generate_data(&d, &s, &format!("boss souls {} {n}", m.id()), &GenOpts { spoiler: true, ..GenOpts::default() }).unwrap();
@@ -86,7 +87,7 @@ mod tests {
                 }
             }
         }
-        eprintln!("souls by carrier over 8 default seeds: {by:?}");
+        eprintln!("souls by carrier over 12 default seeds: {by:?}");
     }
 
     #[test]
@@ -95,7 +96,7 @@ mod tests {
         let mut by: BM<Carrier, usize> = BM::new();
         let mut failed: Vec<String> = Vec::new();
         let mut total: usize = 0;
-        for m in [Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Dungeons, Mode::All] {
             let mut s: Settings = on(&Settings::default(), m);
             s.set(crate::entr::mode::SETTING, Value::s("dungeons")).unwrap();
             for n in 0..3 {
@@ -125,7 +126,7 @@ mod tests {
         for p in &ps {
             let base: Settings = p.apply(&Settings::default()).unwrap();
             for chests in [None, Some("off")] {
-                let mut s: Settings = on(&base, Mode::Ganon);
+                let mut s: Settings = on(&base, Mode::All);
                 if let Some(c) = chests {
                     s.set("shuffle_chests", Value::s(c)).unwrap();
                 }
@@ -163,7 +164,7 @@ mod tests {
     #[test]
     fn with_chests_off_the_souls_land_at_other_carriers() {
         let d: Data = Data::load().unwrap();
-        let mut s: Settings = on(&Settings::default(), Mode::Ganon);
+        let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set("shuffle_chests", Value::s("off")).unwrap();
         let e: String = generate_data(&d, &s, "souls no chests no junk", &GenOpts::default()).unwrap_err().to_string();
         assert!(e.contains(crate::boss_souls::pool::SHORT), "{e}");
@@ -198,7 +199,7 @@ mod tests {
     fn every_chest_setting_generates_with_souls() {
         let d: Data = Data::load().unwrap();
         for (chests, keys) in [("all", "dungeon"), ("all", "keysanity"), ("dungeons", "dungeon"), ("overworld", "vanilla"), ("off", "dungeon")] {
-            let mut s: Settings = on(&Settings::default(), Mode::Ganon);
+            let mut s: Settings = on(&Settings::default(), Mode::All);
             s.set("shuffle_chests", Value::s(chests)).unwrap();
             if chests == "off" {
                 s.set("shuffle_freestanding_items", Value::s("all")).unwrap();
@@ -234,7 +235,7 @@ mod tests {
     ];
 
     pub fn plando_settings() -> Settings {
-        let mut s: Settings = on(&Settings::default(), Mode::Ganon);
+        let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set(crate::slice::skulls::SETTING, Value::s(crate::slice::skulls::ALL)).unwrap();
         s.set("shuffle_shops", Value::s("deals_4")).unwrap();
         s
@@ -615,7 +616,7 @@ mod tests {
             return;
         }
         let d: Data = Data::load().unwrap();
-        let mut s: Settings = on(&Settings::default(), Mode::Ganon);
+        let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set("shuffle_cows", Value::Bool(true)).unwrap();
         let mut g: Generated = generate_data(&d, &s, "souls at cows", &GenOpts::default()).unwrap();
         let cows: Vec<&str> = LOCS.iter().chain(OTHER.iter()).copied().collect();
@@ -743,7 +744,7 @@ mod tests {
             return;
         }
         let d: Data = Data::load().unwrap();
-        let mut s: Settings = on(&Settings::default(), Mode::Ganon);
+        let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set(crate::slice::silver::SETTING, Value::Bool(true)).unwrap();
         let g: Generated = generate_data(&d, &s, "souls and silver", &GenOpts::default()).unwrap();
         assert_eq!(g.seed_file.placements.values().filter(|i| crate::slice::silver::is_item(i)).count(), 25);
@@ -764,7 +765,7 @@ mod tests {
             }
         };
         let added: Vec<u64> = new.iter().map(hash).filter(|h| !old.iter().any(|o| hash(o) == *h)).collect();
-        let want: Vec<u64> = crate::boss_souls::flags(Mode::Ganon).iter().map(|f| crate::ap::saved::hash(f) as u64).collect();
+        let want: Vec<u64> = crate::boss_souls::flags(Mode::All).iter().map(|f| crate::ap::saved::hash(f) as u64).collect();
         assert_eq!(new.len(), old.len() + want.len(), "only the nine soul rows are added");
         assert_eq!(added.len(), want.len());
         assert!(want.iter().all(|h| added.contains(h)));
@@ -793,7 +794,7 @@ mod tests {
             return;
         }
         let d: Data = Data::load().unwrap();
-        let mut s: Settings = on(&Settings::default(), Mode::Ganon);
+        let mut s: Settings = on(&Settings::default(), Mode::All);
         s.set(crate::frost::SETTING, Value::Bool(true)).unwrap();
         let loc: &str = crate::slice::trap_chests::NAMES[0];
         let es: Vec<crate::slice::plando::Entry> = vec![crate::slice::plando::parse(&format!("{loc}=Morpha Soul")).unwrap()];

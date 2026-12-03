@@ -964,7 +964,7 @@ mod tests {
         for dn in &DUNGEONS {
             assert!(!list_of(&off, &child_id(dn)).iter().any(|x| x.starts_with("Ootrr_BossSoul_")), "{}", dn.data);
         }
-        for m in [Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Dungeons, Mode::All] {
             let mut on: Byml = base.clone();
             assert_eq!(edit_menu(&mut on, &[], m, false).unwrap(), 1 + SOUL_ONLY.len() + DUNGEONS.len());
             let names: Vec<String> = panels(&on);
@@ -994,8 +994,8 @@ mod tests {
             assert_eq!(seen, want, "{m:?}: every boss in play has exactly one soul line");
         }
         assert!(soul_of("InsideGanonCastle", Mode::Dungeons).is_none());
-        assert!(soul_of("InsideGanonCastle", Mode::Ganon).is_some());
-        assert!(soul_of("BottomOfTheWell", Mode::Ganon).is_none());
+        assert!(soul_of("InsideGanonCastle", Mode::All).is_some());
+        assert!(soul_of("BottomOfTheWell", Mode::All).is_none());
     }
 
     #[test]
@@ -1003,7 +1003,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let y: Byml = rf.read_byml(crate::chest_slot::LIST).unwrap();
         let raw: Vec<u8> = y.write().unwrap();
-        let m: Mode = Mode::Ganon;
+        let m: Mode = Mode::All;
         let with: Vec<u8> = crate::boss_souls::room::add_flags(&raw, m).unwrap();
         let mut y: Byml = Byml::parse(&with).unwrap();
         let mut off: Byml = Byml::parse(&raw).unwrap();
@@ -1046,7 +1046,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let mut t: Rst = rsizetable::load(&mut rf).unwrap();
         let vanilla: u32 = t.get(MENU_FILE).unwrap();
-        for (m, raised) in [(Mode::Off, false), (Mode::Dungeons, true), (Mode::Ganon, true)] {
+        for (m, raised) in [(Mode::Off, false), (Mode::Dungeons, true), (Mode::All, true)] {
             let mut more: Vec<Out> = Vec::new();
             stage_menu(&mut rf, &mut more, &[], m, false).unwrap();
             let mut tt: Rst = rsizetable::load(&mut rf).unwrap();
@@ -1068,8 +1068,8 @@ mod tests {
         let off: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls: Mode::Off, events: Vec::new(), silver: false }).unwrap();
         assert_eq!(off.len(), 1 + DUNGEONS.len());
         assert!(!off.iter().any(|q| q.texts.iter().any(|(_, t)| t.contains("Boss Soul"))));
-        let on: Vec<Quest> = quests(&Plan { caps, souls: Mode::Ganon, events: Vec::new(), silver: false }).unwrap();
-        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(Mode::Ganon, false));
+        let on: Vec<Quest> = quests(&Plan { caps, souls: Mode::All, events: Vec::new(), silver: false }).unwrap();
+        assert_eq!(on.iter().map(|q| q.id.clone()).collect::<Vec<String>>(), ids(Mode::All, false));
         let get = |q: &Quest, k: &str| -> Option<String> { q.texts.iter().find(|(l, _)| l == k).map(|(_, s)| s.clone()) };
         for (r, q) in SOUL_ONLY.iter().zip(&on[1..]) {
             assert_eq!(get(q, "Name").as_deref(), Some(r.title));
@@ -1114,7 +1114,7 @@ mod tests {
             assert_eq!(first, chain(UPDATE), "{m:?}");
             first
         };
-        for m in [Mode::Off, Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Off, Mode::Dungeons, Mode::All] {
             let want: Vec<String> = child_ids(m, false).into_iter().chain([PARENT.to_string()]).collect();
             assert_eq!(asked(m), want, "{m:?}");
         }
@@ -1125,7 +1125,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         let evs: Vec<Ev> = vec![Ev { key: "Lacs", title: "Ganon's Key", after: "x", goal: crate::medal_gate::Goal::Medallions(6) }];
         let base: Byml = rf.read_byml(TABLE).unwrap();
-        for m in [Mode::Off, Mode::Dungeons, Mode::Ganon] {
+        for m in [Mode::Off, Mode::Dungeons, Mode::All] {
             let mut y: Byml = base.clone();
             assert_eq!(edit_table(&mut y, &evs, m, false).unwrap(), 1 + ids(m, false).len());
             let ours: Vec<&Node> = y.root.as_arr().unwrap().iter().filter(|r| id_of(r).starts_with(&format!("Work/Challenge/{OURS}"))).collect();
@@ -1140,7 +1140,7 @@ mod tests {
     #[test]
     fn ganons_castle_keeps_its_soul_and_leaves_the_trial_counts_out_when_both_do_not_fit() {
         let caps: Vec<u32> = vec![1; DUNGEONS.len()];
-        for souls in [Mode::Off, Mode::Dungeons, Mode::Ganon] {
+        for souls in [Mode::Off, Mode::Dungeons, Mode::All] {
             let on: Vec<Quest> = quests(&Plan { caps: caps.clone(), souls, events: Vec::new(), silver: true }).unwrap();
             for q in &on {
                 let lines: usize = q.texts.iter().filter(|(l, _)| l.contains("_NextActionContent_")).count();
@@ -1148,7 +1148,7 @@ mod tests {
             }
             let castle: &Quest = on.iter().find(|q| q.id == "OOTRR_Keys_InsideGanonCastle").unwrap();
             let trials: bool = castle.texts.iter().any(|(_, t)| t.contains("Trial Silver Rupees"));
-            assert_eq!(trials, !matches!(souls, Mode::Ganon), "{souls:?}");
+            assert_eq!(trials, !matches!(souls, Mode::All), "{souls:?}");
         }
     }
 }
