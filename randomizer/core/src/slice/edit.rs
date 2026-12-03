@@ -161,6 +161,7 @@ pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
+    let b: Built = crate::prize_text::show::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::frost::after(&cold, &seed.seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::story::after(&seed, romfs, load, mod_name, host, b)?;
     let b: Built = crate::giver_test::scrub::after(&seed, romfs, load, mod_name, host, b)?;
@@ -713,6 +714,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
+    if p.rewards.prize_text {
+        crate::prize_text::ammo::stage(&mut rf, &mut late, &work, &d, seed, p.qol.any_fish, &p.npc, p.rewards.prize_reveal)?;
+        crate::prize_text::dig::stage(&mut rf, &mut late, &work, &d, seed, &order.assign)?;
+    }
     if p.difficulty.hurt == crate::difficulty::hurt::Hurt::God {
         for pack in crate::no_knockback::PACKS {
             crate::story_skip::stage_late_file(&mut rf, &mut late, &work, pack, crate::no_knockback::patch_pack)?;
@@ -916,6 +921,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
+    }
+    if p.rewards.prize_text {
+        notes.push(crate::prize_text::note(p.rewards.prize_reveal).to_string());
+        notes.extend(crate::prize_text::dig::note(&d, seed, &order.assign));
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));

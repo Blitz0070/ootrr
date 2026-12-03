@@ -31,7 +31,7 @@ pub struct SeedFile {
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
-    pub cold: std::collections::BTreeSet<String>,
+    pub cold: Map<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -36,6 +36,7 @@ pub const STAGES: [(&str, Stage); 35] = [
     ("dungeon item text", dungeon_text),
     ("scrub hint text", scrub_hints),
     ("fairy price text", fairy_text),
+    ("minigame prize text", prize_text),
     ("potion keeper text", potion_text),
     ("silver rupee text", silver_text),
     ("boss souls", boss_souls),
@@ -123,6 +124,9 @@ fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::fairy_prices::stage_text(rf, c.p.rewards.fairy_prices, c.seed, more)
 }
 
+fn prize_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::prize_text::stage_text(rf, c.d, c.p.rewards.prize_text, c.p.rewards.prize_reveal, c.p.qol.any_fish, &c.p.npc, c.seed, more)
+}
 fn potion_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::flow_extra::potion_line::stage_text(rf, c.work, more)
 }

@@ -283,7 +283,7 @@ pub fn fixed_actors(d: &Data, seed: &SeedFile) -> Res<Verdict> {
         seed
     } else {
         let mut s: SeedFile = seed.clone();
-        for loc in &seed.cold {
+        for loc in seed.cold.keys() {
             s.placements.insert(loc.clone(), crate::frost::fake::RUPEE_ITEM.to_string());
             // A shop deal's entry names the same item as its placement (shops::seed::layout).
             if let Some(e) = s.shops.get_mut(loc).filter(|e| e.deal) {
