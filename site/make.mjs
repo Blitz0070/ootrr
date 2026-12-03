@@ -60,9 +60,9 @@ edit(js("run.js"), (t) => must(t, "Check the server window.", "Reload the page a
 edit(js("ap.js"), (t) => must(t, "Check the server window.", "Reload the page and try again."));
 
 edit(js("config.js"), (t) => {
-  let s = must(t, '  if (f.id === "game" || f.id === "mod") {',
+  let s = must(t, '  if (f.id === "game" || f.id === "mod" || f.id === "dev") {',
     `  if (f.id === "mod") return row(f, terms, h("p", { class: "muted" }, "In the browser the mod is built in memory on your computer and offered as a zip download when it is ready. Unzip it into the folder your emulator loads mods from."));
-  if (f.id === "game" || f.id === "mod") {`);
+  if (f.id === "game" || f.id === "mod" || f.id === "dev") {`);
   s = must(s, "  return `${base}${base.endsWith(sep) ? \"\" : sep}${mid}${state.paths.name}`;", "  return `${mid}${state.paths.name}, in the zip`;");
   s = must(s, 'import { pick_folder, pick_package } from "./picker.js";', 'import { pick_folder, pick_package } from "./picker.js";\nimport { drop_zone } from "./drop.js";');
   s = must(s, 'return row(f, terms, h("div", { class: "pathrow" }, inp, browse, pack), [out, upd && upd.el], stat);',
@@ -71,7 +71,7 @@ edit(js("config.js"), (t) => {
 });
 
 edit(js("store.js"), (t) => {
-  let s = must(t, 'paths: { game: "", update: "", mod: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },`);
+  let s = must(t, 'paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },', `paths: { game: "", update: "", mod: "${MODS}", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },`);
   s = must(s, 'if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";',
     `if (!["eden", "hookshot", "longshot", "nx2navi"].includes(state.paths.host)) state.paths.host = "eden";\n    state.paths.mod = "${MODS}";`);
   return s;
