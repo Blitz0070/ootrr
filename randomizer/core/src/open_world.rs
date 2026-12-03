@@ -1,4 +1,5 @@
 pub mod ainb_edit;
+pub mod cucco_reset;
 pub mod darunia;
 pub mod fortress;
 pub mod gerudo;
@@ -309,6 +310,7 @@ pub fn stage_last(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path) -
     crate::story_skip::stage_late_file(rf, late, work, ARRIVE_FILE, |raw| flow_edit(raw, |b| guard::guard_steps(b, ARRIVE_FLOW, WATER, &BACK_STEPS, MOVED_EXP, Run::WhenFalse, ZORA_PREFIX).map(|_| ())))?;
     darunia::stage_late(rf, late, work)?;
     trade::stage_late(rf, late, work)?;
+    cucco_reset::stage_late(rf, late, work)?;
     zora_tunic::stage_late(rf, late, work)?;
     zelda::stage_late(rf, late, work)?;
     quest_order::stage_late(rf, late, work)
