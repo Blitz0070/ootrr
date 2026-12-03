@@ -1,7 +1,7 @@
 //! Useless hints: jokes about the remake, the randomizer and the bugs that were hard to patch.
 //! Each line must fit a gossip stone message (crate::hints::markup) and hold no markup character.
 
-pub const LINES: [&str; 22] = [
+pub const LINES: [&str; 24] = [
     "Behind you.",
     "They say you can bomb the entrance of Dodongo's Cavern... wait, no, that's not right.",
     "They say an elusive bomb drop might grant you a Bomb Bag.",
