@@ -144,6 +144,10 @@ fn check(f: &mut Flow, needs: &[Need], i: usize, missing: u32, open: u16) -> Res
         if missing == 0 {
             return Ok(open);
         }
+        if needs.iter().position(|n| *n == SOUL).is_some_and(|s| missing & (1 << s) != 0) {
+            let named: u16 = talk(f, missing, NONE)?;
+            return talk(f, 0, named);
+        }
         let (a, q): (u16, u16) = query_slot(f, "GameSystemActor", "EventQueryTalkChoice2")?;
         let pick: u16 = push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: open }, Case { val: 1, ev: NONE }], params: None })?;
         let asked: u16 = talk(f, ASKED, pick)?;
