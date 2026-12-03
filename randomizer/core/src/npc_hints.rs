@@ -95,8 +95,7 @@ pub const SKULL_KIDS: [(&str, &str, &str); 5] = [
 ];
 pub const SKULL_KID_LABEL: &str = "Talk_00";
 pub const SKULL_DAD: &str = "Kak 100 Gold Skulltula Reward";
-pub const SKULL_DAD_GOALS: [&str; 6] = ["Talk_28", "Talk_23", "Talk_24", "Talk_25", "Talk_26", "Talk_27"];
-pub const SKULL_DAD_LATE: [&str; 2] = ["Talk_201", "Talk_202"];
+pub const SKULL_DAD_LINE: &str = "Talk_27";
 
 /// Each fountain asks its own price, so the offer lines with that price
 /// belong to one fountain even though they live in the shared Din file.
@@ -409,19 +408,7 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
             }
         }
         if let Some(item) = item_at(d, seed, SKULL_DAD) {
-            let gift: String = format!("And in my gratitude, I would bestow upon you {}.", hi(&item_phrase(&item)));
-            for l in SKULL_DAD_GOALS {
-                push(
-                    Kind::Skulltulas,
-                    SKULL_FILE,
-                    l,
-                    Op::Set(format!("If you collect a total of {HI}100{LO} tokens, I believe you would at last free me from this ghastly curse...|{gift}")),
-                    "",
-                );
-            }
-            for l in SKULL_DAD_LATE {
-                push(Kind::Skulltulas, SKULL_FILE, l, Op::Append(gift.clone()), "");
-            }
+            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}100{LO} tokens, I will reward you with {}.", hi(&item_phrase(&item)))), "");
         }
     }
     if o.has(Kind::Frogs) {
