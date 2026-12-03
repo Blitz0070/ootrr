@@ -117,7 +117,7 @@ pub fn shared(jobs: &[Job]) -> Vec<Vec<String>> {
     jobs.iter().filter(|j| j.once() && j.counters.len() > 1).map(|j| j.counters.clone()).collect()
 }
 
-fn idx(n: usize) -> Res<u16> {
+pub(super) fn idx(n: usize) -> Res<u16> {
     u16::try_from(n).map_err(|_| E::Format("shelf tiers: index does not fit in 16 bits"))
 }
 
@@ -156,7 +156,7 @@ fn targets(k: &Kind) -> Vec<u16> {
     }
 }
 
-fn retarget(k: &mut Kind, from: u16, to: u16) -> usize {
+pub(super) fn retarget(k: &mut Kind, from: u16, to: u16) -> usize {
     let mut n: usize = 0;
     let mut swap = |t: &mut u16| {
         if *t == from {
@@ -176,7 +176,7 @@ fn retarget(k: &mut Kind, from: u16, to: u16) -> usize {
     n
 }
 
-fn reach(f: &Flow, from: u16) -> BS<u16> {
+pub(super) fn reach(f: &Flow, from: u16) -> BS<u16> {
     let mut seen: BS<u16> = BS::new();
     let mut todo: Vec<u16> = vec![from];
     while let Some(i) = todo.pop() {
@@ -733,7 +733,7 @@ fn is_slot(f: &mut Flow, slot: usize, hit: u16, miss: u16) -> Res<u16> {
 }
 
 /// "Is flag `name` set?": a bool question answers 0 for true.
-fn is_set(f: &mut Flow, name: &str, hit: u16, miss: u16) -> Res<u16> {
+pub(super) fn is_set(f: &mut Flow, name: &str, hit: u16, miss: u16) -> Res<u16> {
     let (a, q): (u16, u16) = query(f, DATA, BOOL)?;
     let c: Cont = cont(&[("GameDataName", Val::Str(name.to_string())), ("Index", Val::Int(-1))]);
     push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: hit }, Case { val: 1, ev: miss }], params: Some(c) })
@@ -908,6 +908,7 @@ pub fn edit_with(raw: &[u8], sold: &[Sold], shared: &[Vec<String>], credits: &[C
     }
     bottle_deals(f, bottles)?;
     tier_sales(f, sold)?;
+    crate::shelf::owned::lines(f)?;
     if !sold.is_empty() || !shared.is_empty() || !credits.is_empty() {
         let before: Flow = f.clone();
         apply_with(f, sold, shared, credits)?;

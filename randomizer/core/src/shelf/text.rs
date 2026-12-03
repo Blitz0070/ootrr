@@ -1,6 +1,7 @@
 use crate::error::{Error as E, Res};
 use crate::msbt::{self, Msbt};
 use crate::sarc::{self, Entry};
+use crate::shelf::owned;
 
 pub const POUCH_MSG: &str = "ActorMsg/PouchContent.msbt";
 pub const ARCHIVE_TAIL: &str = ".Product.110.sarc.zs";
@@ -134,11 +135,35 @@ pub fn stage_no_bag(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging:
     Ok(())
 }
 
+pub fn owned(es: &mut Vec<Entry>) -> Res<usize> {
+    let d: Msbt = msbt::parse(&sarc::get(es, BAZAAR).ok_or_else(|| E::Msg(format!("a message archive has no {BAZAAR}")))?.data)?;
+    let line: Vec<u8> = d.raw(owned::DONOR).ok_or_else(|| E::Msg(format!("{BAZAAR} has no {}", owned::DONOR)))?.to_vec();
+    let mut n: usize = 0;
+    for file in KEEPERS {
+        let b: Vec<u8> = sarc::get(es, file).ok_or_else(|| E::Msg(format!("a message archive has no {file}")))?.data.clone();
+        let mut m: Msbt = msbt::parse(&b)?;
+        if m.write()? != b {
+            return Err(E::Msg(format!("{file} does not round trip")));
+        }
+        if m.find(owned::LABEL).is_some() {
+            continue;
+        }
+        m.add_raw(owned::LABEL, line.clone())?;
+        let w: Vec<u8> = m.write()?;
+        msbt::parse(&w)?;
+        sarc::set(es, file, w);
+        n += 1;
+    }
+    Ok(n)
+}
+
 /// One message archive with the shelf captions of `ids` and the Potion Shop refusals.
 pub fn archive_all(raw: &[u8], ids: &[String]) -> Res<Vec<u8>> {
     let (r, _) = archive(raw, ids)?;
     let mut es: Vec<Entry> = sarc::parse(&r)?;
-    if refusals(&mut es)? == 0 {
+    let a: usize = refusals(&mut es)?;
+    let b: usize = owned(&mut es)?;
+    if a + b == 0 {
         return Ok(r);
     }
     sarc::write(&es)
@@ -222,6 +247,26 @@ mod tests {
                 assert_eq!(m.raw(n), before.raw(n), "{l} {n} kept");
             }
             assert_eq!(archive_all(&out, &[]).unwrap(), out, "{l}: a second pass changes nothing");
+        }
+    }
+    #[test]
+    fn every_keeper_gets_the_bazaars_line_for_an_owned_item_in_every_language() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return;
+        }
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&p).unwrap();
+        let mut langs: Vec<String> = rf.list("Mals").unwrap().into_iter().filter(|f| f.ends_with(ARCHIVE_TAIL)).collect();
+        langs.sort();
+        for l in &langs {
+            let raw: Vec<u8> = rf.read_zs(l).unwrap();
+            let es: Vec<Entry> = sarc::parse(&archive_all(&raw, &[]).unwrap()).unwrap();
+            let line: Vec<u8> = msbt::parse(&sarc::get(&es, BAZAAR).unwrap().data).unwrap().raw(owned::DONOR).unwrap().to_vec();
+            for k in KEEPERS {
+                let m: Msbt = msbt::parse(&sarc::get(&es, k).unwrap().data).unwrap();
+                assert_eq!(m.raw(owned::LABEL), Some(line.as_slice()), "{l} {k}");
+            }
         }
     }
 }
