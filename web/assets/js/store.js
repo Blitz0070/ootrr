@@ -9,7 +9,7 @@ export const state = {
   vals: {},
   seed: "",
   plando: [],
-  paths: { game: "", update: "", mod: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },
+  paths: { game: "", update: "", mod: "", dev: "", merge: "", name: "zz_OOTRR-<seed>", host: "eden" },
   include_update: false,
   cosmetic: { music: "off", sfx: "off", seed: "", title: true, parts: {}, locks: {}, reroll: false, style: "random" },
   game_check: null,
@@ -71,7 +71,7 @@ export function restore(schema) {
       .map((p) => ({ location: p.location.slice(0, 120), item: p.item.slice(0, 120) }));
   }
   if (s && s.paths && typeof s.paths === "object") {
-    for (const k of ["game", "update", "mod", "merge", "name", "host"]) {
+    for (const k of ["game", "update", "mod", "dev", "merge", "name", "host"]) {
       if (typeof s.paths[k] === "string") state.paths[k] = s.paths[k].slice(0, 1000);
     }
     state.paths.name = "zz_OOTRR-<seed>";

@@ -167,7 +167,8 @@ mod tests {
         assert_eq!((by("heart", Conf::Item), by("heart", Conf::Forced), by("heart", Conf::Pool)), (7, 8, 0));
         assert_eq!((by("freestanding", Conf::Item), by("freestanding", Conf::Forced), by("freestanding", Conf::Pool)), (0, 2, 15));
         let gap: Vec<&crate::catalog::GapRem> = d.cat.gap_rem.iter().filter(|g| g.kind == "freestanding").collect();
-        assert_eq!(gap.len(), 114);
+        // 2026-12-02 (#209): the 17 Kokiri Forest gap rows were the free spots and left the report.
+        assert_eq!(gap.len(), 97);
         assert!(gap.iter().all(|g| g.item != "Obj_Heart_Piece" && g.item != "Obj_GerudoValley_Heart_Piece"));
         assert!(d.cat.gap_rem.iter().all(|g| g.kind != "heart" && !PIECE.contains(&g.item.as_str())));
         let pools: BS<&str> = d.cat.locs.iter().filter(|l| l.kind == "freestanding").filter_map(|l| l.pool.as_deref()).collect();

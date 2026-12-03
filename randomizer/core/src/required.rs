@@ -42,6 +42,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::qol::files());
     out.extend(SPOTS.iter().map(|s| s.flow.to_string()));
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
+    out.extend(crate::soul_model::sources());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());

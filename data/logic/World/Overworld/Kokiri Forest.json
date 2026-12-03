@@ -8,24 +8,9 @@
         },
         "locations": {
             "KF Kokiri Sword Chest": "is_child",
-            "KF Top of Sarias Recovery Heart 1": "is_child",
-            "KF Top of Sarias Recovery Heart 2": "is_child",
-            "KF Top of Sarias Recovery Heart 3": "is_child",
-            "KF Child Stepping Stones Wonderitem": "is_child",
-            "KF Child Water Wonderitem": "is_child",
-            "KF Child Sign Wonderitem": "is_child and (Kokiri_Sword or Sticks)",
-            "KF Child Training Wonderitem 1": "is_child",
-            "KF Child Training Wonderitem 2": "is_child",
-            "KF Child Training Wonderitem 3": "is_child",
-            "KF Child Maze Grass Wonderitem 1": "is_child",
-            "KF Child Maze Grass Wonderitem 2": "is_child",
-            "KF Bean Platform Green Rupee 1": "is_adult and (here(can_plant_bean) or Hover_Boots)",
-            "KF Bean Platform Green Rupee 2": "is_adult and (here(can_plant_bean) or Hover_Boots)",
-            "KF Bean Platform Green Rupee 3": "is_adult and (here(can_plant_bean) or Hover_Boots)",
-            "KF Bean Platform Green Rupee 4": "is_adult and (here(can_plant_bean) or Hover_Boots)",
-            "KF Bean Platform Green Rupee 5": "is_adult and (here(can_plant_bean) or Hover_Boots)",
-            "KF Bean Platform Green Rupee 6": "is_adult and (here(can_plant_bean) or Hover_Boots)",
-            "KF Bean Platform Red Rupee": "is_adult and (here(can_plant_bean) or Hover_Boots)",
+            "KF Top of Sarias Recovery Heart 1": "True",
+            "KF Top of Sarias Recovery Heart 2": "True",
+            "KF Top of Sarias Recovery Heart 3": "True",
             "KF GS Know It All House": "
                 is_child and can_child_attack and can_get_night_gs and
                 (had_night_start or can_leave_forest or can_play(Suns_Song) or gold_skulls_ignore_daytime)",
@@ -34,9 +19,22 @@
             "KF GS House of Twins": "
                 is_adult and can_get_night_gs and
                 (Hookshot or (logic_adult_kokiri_gs_hovers and Hover_Boots) or logic_adult_kokiri_gs_nothing)",
-            "KF Gossip Stone": "True",
-            "Gossip Stone Fairy": "can_summon_gossip_fairy_without_suns and has_bottle",
-            "Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle"
+            "KF Near LW Entrance Gossip Stone": "True",
+            "KF Near LW Entrance Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
+            "KF Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",
+            "KF House of Twins Pot 1": "True",
+            "KF House of Twins Pot 2": "True",
+            "KF Know it All House Pot 1": "True",
+            "KF Know it All House Pot 2": "True",
+            "KF Saria's House Front Yard Grass 1": "True",
+            "KF Saria's House Front Yard Grass 2": "True",
+            "KF Saria's House Front Yard Grass 3": "True",
+            "KF Mido's House Back Yard Ledge Grass 1": "True",
+            "KF Mido's House Back Yard Ledge Grass 2": "True",
+            "KF Mido's House Back Yard Ledge Grass 3": "True",
+            "KF Shop Back Yard Grass 1": "True",
+            "KF Shop Back Yard Grass 2": "True",
+            "KF Shop Back Yard Bug Grass": "True"
         },
         "exits": {
             "KF Links House": "True",
@@ -65,8 +63,10 @@
             # repeatable access.
             "Deku Baba Sticks": "(is_adult and not entrance_shuffle) or can_use(Kokiri_Sword) or can_use(Boomerang)",
             "Deku Baba Nuts": "is_adult and not entrance_shuffle",
-            "KF Deku Tree Gossip Stone (Left)": "True",
-            "KF Deku Tree Gossip Stone (Right)": "True"
+            "KF Deku Tree Gossip Stone Left": "True",
+            "KF Deku Tree Gossip Stone Right": "True",
+            "KF Deku Tree Gossip Stone Left Fairy": "can_summon_gossip_fairy and has_bottle",
+            "KF Deku Tree Gossip Stone Right Fairy": "can_summon_gossip_fairy and has_bottle"
         },
         "exits": {
             "Deku Tree Lobby": "
@@ -79,8 +79,7 @@
         "region_name": "KF Links House",
         "scene": "KF Links House",
         "locations": {
-            "KF Links House Cow": "is_adult and can_play(Eponas_Song) and 'Links Cow'",
-            "KF Links House Pot": "True"
+            "KF Links House Cow": "is_adult and can_play(Eponas_Song) and 'Links Cow'"
         },
         "exits": {
             "Kokiri Forest": "True"
@@ -116,8 +115,6 @@
         "region_name": "KF House of Twins",
         "scene": "KF House of Twins",
         "locations": {
-            "KF House of Twins Pot 1": "True",
-            "KF House of Twins Pot 2": "True"
         },
         "exits": {
             "Kokiri Forest": "True"
@@ -127,8 +124,6 @@
         "region_name": "KF Know It All House",
         "scene": "KF Know it All House",
         "locations": {
-            "KF Know it All House Pot 1": "True",
-            "KF Know it All House Pot 2": "True"
         },
         "exits": {
             "Kokiri Forest": "True"
@@ -138,7 +133,6 @@
         "region_name": "KF Kokiri Shop",
         "scene": "KF Kokiri Shop",
         "locations": {
-            "KF Shop Wonderitem": "True",
             "KF Shop Right Side Bottom Left": "True",
             "KF Shop Left Side Bottom Left": "True",
             "KF Shop Left Side Bottom Right": "True",

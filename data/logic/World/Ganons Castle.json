@@ -72,11 +72,11 @@
             "Ganons Castle Water Trial Left Chest": "True",
             "Ganons Castle Water Trial Right Chest": "True",
             "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or Bombs)",
-            "Ganons Castle Water Trial Fairy Pot Drop": " Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))",
-            "Fairy Pot": "Blue_Fire and (is_adult or Bombs or can_use(Dins_Fire))"
+            "Ganons Castle Water Trial Fairy Pot Drop": " can_melt_red_ice and (is_adult or Bombs or can_use(Dins_Fire))",
+            "Fairy Pot": "can_melt_red_ice and (is_adult or Bombs or can_use(Dins_Fire))"
         },
         "exits": {
-            "Ganons Castle Water Trial Ending": "Blue_Fire and can_use(Megaton_Hammer)"
+            "Ganons Castle Water Trial Ending": "can_melt_red_ice and can_use(Megaton_Hammer)"
         }
     },
     {
@@ -250,7 +250,7 @@
             "Ganons Castle Spirit Trial Invisible Chest": "logic_lens_castle or can_use(Lens_of_Truth)"
         },
         "exits": {
-            "Ganons Castle Spirit Trial Ending": "is_adult and Bow and Mirror_Shield"
+            "Ganons Castle Spirit Trial Ending": "is_adult and Bow and can_light_sun_switch"
         }
     },
     {

@@ -115,6 +115,12 @@ impl Call {
         u64::from_le_bytes(self.raw[0x20..0x28].try_into().unwrap_or([0; 8]))
     }
 
+    /// Points the call at another parameter record. Records are shared between calls, so an
+    /// edit for one call is a new record, never a change to the old one.
+    pub fn set_param_pos(&mut self, pos: u64) {
+        self.raw[0x20..0x28].copy_from_slice(&pos.to_le_bytes());
+    }
+
     pub fn new(key_pos: u64, asset: u16, guid: u32, key_hash: u32, param_pos: u64) -> Call {
         let mut raw: [u8; CALL] = [0; CALL];
         raw[0..8].copy_from_slice(&key_pos.to_le_bytes());
@@ -155,6 +161,12 @@ impl Param {
             vals.push(v);
         }
         Ok(Param { mask, vals })
+    }
+
+    /// The record with `bit` set to `v`, added or replaced.
+    pub fn with(&self, bit: u32, v: u32) -> Res<Param> {
+        let pairs: Vec<(u32, u32)> = self.pairs().into_iter().filter(|p| p.0 != bit).chain([(bit, v)]).collect();
+        Param::from_pairs(&pairs)
     }
 
     pub fn pairs(&self) -> Vec<(u32, u32)> {
@@ -330,6 +342,24 @@ impl Link {
     pub fn direct_f32(&self, want: f32) -> Option<u32> {
         let count: usize = u32_at(&self.head, AT_DIRECT).ok()? as usize;
         (0..count).find(|i| self.direct(*i).is_some_and(|v| f32::from_bits(v) == want)).map(|i| i as u32)
+    }
+
+    /// The stored float in `lo..=hi` nearest `want`, as a value index. The table also holds
+    /// integers, whose bits read as tiny floats; those are passed over.
+    pub fn nearest_f32(&self, want: f32, lo: f32, hi: f32) -> Option<u32> {
+        let count: usize = u32_at(&self.head, AT_DIRECT).ok()? as usize;
+        let mut best: Option<(f32, u32)> = None;
+        for i in 0..count {
+            let f: f32 = f32::from_bits(self.direct(i)?);
+            if !(f == 0.0 || f.is_normal()) || f < lo || f > hi {
+                continue;
+            }
+            let d: f32 = (f - want).abs();
+            if best.is_none_or(|b| d < b.0) {
+                best = Some((d, i as u32));
+            }
+        }
+        best.map(|b| b.1)
     }
 
     pub fn param_at(&self, pos: u64) -> Option<&Param> {
@@ -512,6 +542,32 @@ mod tests {
         let dir: std::path::PathBuf = dump()?;
         let mut rf: Romfs = Romfs::open(&dir).ok()?;
         rf.read_zs(FILE).ok()
+    }
+
+    #[test]
+    fn a_param_bit_is_replaced_or_added() {
+        let p: Param = Param::from_pairs(&[(1, 9), (20, 4)]).unwrap();
+        assert_eq!(p.with(20, 5).unwrap().pairs(), vec![(1, 9), (20, 5)]);
+        assert_eq!(p.with(21, 6).unwrap().pairs(), vec![(1, 9), (20, 4), (21, 6)]);
+        let mut c: Call = Call::new(1, 2, 3, 4, 0x40);
+        c.set_param_pos(0x88);
+        assert_eq!((c.param_pos(), c.key_pos(), c.asset()), (0x88, 1, 2));
+    }
+
+    #[test]
+    fn the_game_table_has_a_close_stored_value_for_every_colour_channel() {
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let link: Link = Link::parse(&raw).unwrap();
+        assert_eq!(link.nearest_f32(1.0, 0.0, 1.0).and_then(|i| link.direct(i as usize)), Some(1.0f32.to_bits()));
+        assert_eq!(link.nearest_f32(0.0, 0.0, 1.0).and_then(|i| link.direct(i as usize)), Some(0));
+        for k in 0..=255 {
+            let want: f32 = k as f32 / 255.0;
+            let got: f32 = f32::from_bits(link.direct(link.nearest_f32(want, 0.0, 1.0).unwrap() as usize).unwrap());
+            assert!((got - want).abs() < 0.02, "{want} {got}");
+        }
     }
 
     #[test]

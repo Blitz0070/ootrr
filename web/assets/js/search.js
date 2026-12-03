@@ -10,12 +10,13 @@ const ALIASES = {
   shuffle_songs: "songsanity",
   shuffle_shops: "shopsanity",
   shuffle_cows: "cowsanity",
+  shuffle_boss_souls: "soul souls soulsanity boss gohma dodongo barinade phantom volvagia morpha bongo twinrova",
+  shuffle_ganon_soul: "soul souls soulsanity boss ganon ganondorf tower navi door",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
-  owl_warps: "owl kaepora fly ride warp travel kakariko kokiri lake hylia death mountain",
 };
 
 function hay(label, tip, choices, extra) {

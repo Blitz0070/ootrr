@@ -23,7 +23,7 @@ pub fn pack_of(item: Item, dungeon: &'static str) -> Option<Pack> {
     match item {
         Item::Small => Some(Pack { kind: Kind::Small, dungeon }),
         Item::Other(dungeon_grant::Kind::Boss) => Some(Pack { kind: Kind::Boss, dungeon }),
-        Item::Other(_) => None,
+        Item::Other(_) | Item::Soul(_) => None,
     }
 }
 
@@ -95,6 +95,11 @@ mod tests {
     use super::*;
 
     const ALL: Colors = Colors { small: true, boss: true };
+
+    #[test]
+    fn a_soul_is_not_wrapped_as_a_key() {
+        assert_eq!(pack_of(Item::Soul("PhantomGanon"), "ForestTemple"), None);
+    }
 
     fn chest(hash: u64, drop: &str, ev: &str, view: Option<&str>) -> Node {
         let mut d: Vec<(String, Node)> = vec![(DROP.to_string(), Node::Str(drop.to_string())), (EVENT.to_string(), Node::Str(ev.to_string()))];

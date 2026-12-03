@@ -53,7 +53,7 @@
             "Market Bazaar": "is_child and at_day",
             "Market Mask Shop": "is_child and at_day",
             "Market Shooting Gallery": "is_child and at_day",
-            "Market Bombchu Bowling": "is_child",
+            "Market Bombchu Bowling": "is_child and bombchu_bowling_open",
             "Market Potion Shop": "is_child and at_day",
             "Market Treasure Chest Game": "is_child and at_night",
             "Market Back Alley": "is_child"
@@ -113,7 +113,8 @@
         "hint": "TEMPLE_OF_TIME",
         "locations": {
             "Sheik at Temple": "is_adult and (((medallion_gates or prelude_medallion) and Forest_Medallion) or (not medallion_gates and not prelude_medallion and 'Defeat Phantom Ganon'))",
-            "Master Sword Pedestal": "True"
+            "Master Sword Pedestal": "True",
+            "ToT Master Sword": "is_child"
         },
         "exits": {
             "Temple of Time": "True",

@@ -1029,8 +1029,7 @@ pub fn key_credits(d: &Data, seed: &crate::settings::seed::SeedFile) -> Vec<KeyC
             continue;
         }
         let Some(i) = d.item(item) else { continue };
-        let Some(k) = crate::gift_keys::Item::of(&i.kind) else { continue };
-        let Some(dg) = i.dungeon.as_deref().and_then(crate::dungeon_grant::struct_of) else { continue };
+        let Some((k, dg)) = crate::gift_keys::credited(i) else { continue };
         let Some(p) = crate::slice::key_spots::dungeon_pick(d, item) else { continue };
         let hang: String = p.hang();
         let mut names: Vec<String> = vec![
@@ -1043,7 +1042,7 @@ pub fn key_credits(d: &Data, seed: &crate::settings::seed::SeedFile) -> Vec<KeyC
         names.sort();
         names.dedup();
         if !out.iter().any(|c| c.names == names) {
-            out.push(KeyCredit { names, label: item.clone(), base: i.actor.clone().unwrap_or_default(), item: k, dungeon: dg, pack: crate::dungeon_packs::of(d, item) });
+            out.push(KeyCredit { names, label: item.clone(), base: i.actor.clone().unwrap_or_else(|| p.content.clone()), item: k, dungeon: dg, pack: crate::dungeon_packs::of(d, item) });
         }
     }
     out
@@ -1557,6 +1556,32 @@ pub fn stage_credit_chests(rf: &mut Romfs, d: &Data, work: &P, more: &mut Vec<Ou
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_soul_or_a_key_at_a_cow_is_credited_at_the_once_grant() {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Event/EventFlow").is_dir() {
+            eprintln!("skipped: no romfs at {}, set OOTRR_ROMFS", p.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
+        let os: BM<String, Vec<crate::flow_extra::Op>> = crate::flow_extra::ops_for(&crate::flow_extra::cows::changes(d.by_name("GV Cow").unwrap(), "Item_Longshot").unwrap()).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&crate::flow_locations::path_of("Animal_Cow.bfevfl")).unwrap();
+        let gated: Bf = crate::flow_extra::edit_flow(&raw, &[], &os["Animal_Cow.bfevfl"]).unwrap();
+        let (file, flag): (String, String) = crate::flow_extra::cows::once_of("GV Cow").unwrap();
+        assert_eq!(file, "Animal_Cow.bfevfl");
+        let give: usize = once_grant_at(&gated.flows[0], &flag).unwrap();
+        let milk: usize = gated.flows[0].events.iter().position(|e| e.name == "Event114").unwrap();
+        assert_ne!(give, milk);
+        for (item, dungeon) in [(crate::gift_keys::Item::Small, "FireTemple"), (crate::gift_keys::Item::Soul("Bongo"), "Bongo")] {
+            let mut b: Bf = gated.clone();
+            let c: LocCredit = LocCredit { loc: "GV Cow".to_string(), item, dungeon };
+            assert!(credit_hook(&mut b, &Spot::Once(flag.clone()), &c).unwrap());
+            assert_ne!(b.flows[0].events[give], gated.flows[0].events[give], "{item:?}");
+            assert_eq!(b.flows[0].events[milk], gated.flows[0].events[milk], "{item:?}");
+        }
+    }
 
     #[test]
     fn a_small_key_in_a_pot_of_its_own_dungeon_gets_a_dungeon_credit() {

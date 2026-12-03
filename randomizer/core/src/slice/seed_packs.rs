@@ -163,6 +163,20 @@ pub fn audit(rf: &mut Romfs, base: &P, wants: &BM<String, Want>) -> Res<Vec<Stri
     Ok(out)
 }
 
+fn souls(d: &Data, seed: &SeedFile, romfs: &P, b: &mut Built) -> Res<()> {
+    let tags: std::collections::BTreeSet<&'static str> = crate::boss_souls::tbox::wanted(d, seed);
+    if tags.is_empty() {
+        return Ok(());
+    }
+    let mut rf: Romfs = Romfs::open(romfs)?;
+    let base: PB = b.root.join("romfs");
+    let made: Vec<String> = crate::boss_souls::tbox::stage(&mut rf, &base, &tags)?;
+    crate::boss_souls::tbox::check(&mut rf, &base, &made)?;
+    b.counts.files += made.len();
+    let _ = writeln!(b.report, "{}", crate::boss_souls::tbox::report(&made));
+    Ok(())
+}
+
 pub fn build(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host) -> Res<Built> {
     build_hooked(seed, romfs, load, mod_name, host, None)
 }
@@ -174,7 +188,9 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     let gives: Vec<crate::pot_slice::targets::Give> = crate::pot_slice::targets::targets_with(&d, seed, &order.assign)?;
     let twins: Vec<&str> = fall::wanted(gives.iter().map(|g| g.actor.as_str()));
     if wants.is_empty() && twins.is_empty() {
-        return crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook);
+        let mut b: Built = crate::slice::edit::build_data(Data::load()?, seed, romfs, load, mod_name, host, &Extra::default(), hook)?;
+        souls(&d, seed, romfs, &mut b)?;
+        return Ok(b);
     }
     if let Some(b) = order.bad.first().filter(|_| seed.giver_test.is_none()) {
         return Err(E::Msg(format!("this seed places key items at pickup spots out of upgrade tier order, generate it again with this build: {b}")));
@@ -205,7 +221,17 @@ pub fn build_hooked(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: 
     let picks: Vec<(String, String)> = wants.values().map(|w| (w.name.clone(), w.pick.pack.clone())).collect();
     let keys: Vec<(String, crate::dungeon_packs::Pack)> = crate::key_colors::pickup::wanted(crate::key_colors::Colors::new(&songs.keys), &picks);
     crate::key_colors::pickup::paint(&mut rf, &base, &keys)?;
+    let worn: Vec<String> = crate::soul_model::dress(&mut rf, &base, &wants.keys().cloned().collect::<Vec<String>>())?;
+    if !worn.is_empty() {
+        let _ = writeln!(b.report, "{}", crate::soul_model::report(&worn));
+    }
+    souls(&d, seed, romfs, &mut b)?;
     let lines: Vec<String> = audit(&mut rf, &base, &wants)?;
+    let names: Vec<String> = wants.keys().cloned().collect();
+    let bags: Vec<String> = crate::bombchu_bag::pickup::repoint(&mut rf, &base, &names)?;
+    if !bags.is_empty() {
+        let _ = writeln!(b.report, "Bombchu Bag pickups hand out the bag with its own model: {}", bags.join(", "));
+    }
     b.counts.files += wants.len();
     let _ = writeln!(b.report, "{} pickup packs for key items at pickup spots were added to this mod with their actor rows and size table entries, all audited. None of them is tested in the game yet:", wants.len());
     for l in lines {
@@ -279,7 +305,7 @@ mod tests {
 
     fn wide() -> Settings {
         let mut s: Settings = Settings::default();
-        for (k, v) in [("shuffle_rewards", "off"), ("shuffle_chests", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_skulltulas", "matched")] {
+        for (k, v) in [("shuffle_rewards", "off"), ("shuffle_chests", "all"), ("shuffle_freestanding_items", "all"), ("shuffle_pots", "all"), ("shuffle_crates", "all"), ("shuffle_skulltulas", "all")] {
             s.set(k, crate::settings::Value::s(v)).unwrap();
         }
         s

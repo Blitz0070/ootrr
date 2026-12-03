@@ -25,21 +25,27 @@
     # without editing all logic files.
     # "Bow": "'Bow'",
     # "Slingshot": "'Slingshot'",
-    "Bombs": "Bomb_Bag",
+    # Bombchus in logic (free_bombchu_drops): the Bombchu Bag counts wherever Bombs do.
+    "Bombs": "Bomb_Bag or (free_bombchu_drops and has_bombchus)",
     "Deku_Shield": "'Deku Shield' or Buy_Deku_Shield or Deku_Shield_Drop",
     "Hylian_Shield": "'Hylian Shield' or Buy_Hylian_Shield",
     "Nuts": "Buy_Deku_Nut_5 or Buy_Deku_Nut_10 or Deku_Nut_Drop",
     "Sticks": "Buy_Deku_Stick_1 or Deku_Stick_Drop",
     "Bugs": "'Bugs' or Buy_Bottle_Bug",
     "Blue_Fire": "'Blue Fire' or Buy_Blue_Fire or (blue_fire_arrows and can_use(Blue_Fire_Arrows))",
+    "can_melt_red_ice": "Blue_Fire or (blue_fire_arrows and is_adult and Ice_Arrows and Bow and Magic_Meter)",
+    "can_light_sun_switch": "Mirror_Shield or (sunlight_arrows and can_use(Light_Arrows))",
     "Fish": "'Fish' or Buy_Fish",
     "Fairy": "'Fairy' or Buy_Fairys_Spirit",
     # "Big_Poe": "'Big Poe'",
 
     "can_refill_bombchus": "Buy_Bombchu_5 or Buy_Bombchu_10 or Buy_Bombchu_20 or Bombchu_Drop",
-    "has_bombchus": "(free_bombchu_drops and found_bombchus) or (not free_bombchu_drops and can_refill_bombchus and Bomb_Bag)",
-    "found_bombchus": "(free_bombchu_drops and (Bombchus or Bombchus_5 or Bombchus_10 or Bombchus_20)) or (not free_bombchu_drops and Bomb_Bag)",
-    "has_both_explosives": "Bombs and (free_bombchu_drops and has_bombchus)",
+    "has_bombchus": "found_bombchus and (free_bombchu_drops or can_refill_bombchus)",
+    "found_bombchus": "Bombchu_Bag",
+    "has_both_explosives": "Bombs and has_bombchus",
+    # Setting Bombchu Bowling: vanilla opens with the Goron Ruby quest (King Dodongo), the other
+    # choices with the first Bomb Bag or the Bombchu Bag.
+    "bombchu_bowling_open": "(bombchu_bowling == 'vanilla' and 'Defeat King Dodongo') or (bombchu_bowling == 'bomb_bag' and Bomb_Bag) or (bombchu_bowling == 'bombchu_bag' and Bombchu_Bag)",
     "is_child": "age == 'child'",
     "is_adult": "age == 'adult'",
     "is_starting_age": "age == starting_age",
@@ -57,8 +63,8 @@
     "can_plant_bugs": "is_child and Bugs",
     "can_ride_epona": "is_adult and ((Epona and (can_play_ocarina(Eponas_Song) or (can_hover and not shuffle_overworld_entrances))) or (skip_epona_race and can_play_ocarina(Eponas_Song)))",
     "can_stun_deku": "is_adult or (Slingshot or Boomerang or Sticks or Kokiri_Sword or Bombs or can_use(Dins_Fire) or Nuts or Deku_Shield or can_use(Megaton_Hammer))",
-    "can_summon_gossip_fairy": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time) or can_play(Suns_Song)",
-    "can_summon_gossip_fairy_without_suns": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time)",
+    "can_summon_gossip_fairy": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time) or can_play(Suns_Song) or can_play(Song_of_Storms)",
+    "can_summon_gossip_fairy_without_suns": "can_play(Zeldas_Lullaby) or can_play(Eponas_Song) or can_play(Song_of_Time) or can_play(Song_of_Storms)",
     "can_take_damage": "damage_multiplier != 'ohko' or Fairy or can_use(Nayrus_Love)",
     "can_plant_bean": "plant_beans or (is_child and ((Magic_Bean, 10) or (Buy_Magic_Bean and Progressive_Wallet)))",
     "can_play(song)": "(Ocarina or can_oi)

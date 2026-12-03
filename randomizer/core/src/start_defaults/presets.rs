@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn the_shipped_book_parses_and_names_known_settings() {
         let b: Book = book().unwrap();
-        assert_eq!(b.presets.len(), 10);
+        assert_eq!(b.presets.len(), 11);
         assert_eq!(find(&b, "shuffle_dungeon_rewards", "true").unwrap().edits, crate::medal_gate::exps());
         assert!(find(&b, "open_forest", "closed_deku").is_err());
         assert!(find(&b, "skip_epona_race", "true").is_err());
@@ -137,6 +137,18 @@ mod tests {
         for p in &b.presets {
             assert!(s.get(&p.setting).is_some(), "{}", p.setting);
         }
+    }
+
+    #[test]
+    fn an_open_sleeping_waterfall_starts_with_the_waterfall_split_and_closed_asks_for_nothing() {
+        let b: Book = book().unwrap();
+        let p: &Preset = find(&b, "sleeping_waterfall", "open").unwrap();
+        assert_eq!(p.edits, vec![Edit::Bool("Zorariver_TheWaterfallsplits".to_string(), true)]);
+        assert!(p.note.contains("waterfall in front of Zora's Domain starts open"), "{}", p.note);
+        assert!(find(&b, "sleeping_waterfall", "closed").is_err());
+        assert!(chosen(&[("sleeping_waterfall", "closed")]).is_err());
+        assert_eq!(chosen(&[("sleeping_waterfall", "open")]).unwrap(), vec![Edit::Bool("Zorariver_TheWaterfallsplits".to_string(), true)]);
+        assert!(!b.presets.iter().flat_map(|x| x.edits.iter()).any(|e| matches!(e, Edit::Bool(n, _) if n == "Zorariver_TheWaterfallsplits_Adult")));
     }
 
     #[test]

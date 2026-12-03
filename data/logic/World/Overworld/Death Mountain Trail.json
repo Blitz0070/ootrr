@@ -11,7 +11,7 @@
                 can_plant_bugs and can_child_attack and
                 (Bombs or Progressive_Strength_Upgrade or (logic_dmt_soil_gs and can_use(Boomerang)))",
             "DMT GS Near Kak": "can_blast_or_smash",
-            "DMT GS Above Dodongos Cavern": "is_adult and (Megaton_Hammer or logic_trail_gs_lower)",
+            "DMT GS Above Dodongos Cavern": "is_adult and (Megaton_Hammer or logic_trail_gs_lower) and can_get_night_gs",
             "Bean Plant Fairy": "
                 is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle and
                 (Bombs or Progressive_Strength_Upgrade)"
@@ -43,7 +43,7 @@
             "DMT Trade Eyedrops": "
                 is_adult and (guarantee_trade_path or adult_trade_shuffle) and
                 (('Eyedrops Access' and not adult_trade_shuffle) or (Eyedrops and disable_trade_revert))",
-            "DMT GS Falling Rocks Path": "is_adult and (Megaton_Hammer or logic_trail_gs_upper)",
+            "DMT GS Falling Rocks Path": "is_adult and (Megaton_Hammer or logic_trail_gs_upper) and can_get_night_gs",
             "DMT Gossip Stone": "True",
             "Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
             "Bug Rock": "is_child and has_bottle"

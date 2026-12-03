@@ -87,6 +87,7 @@
             "LW Underwater Entrance": "can_dive or can_use(Iron_Boots)",
             "ZR Storms Grotto": "can_open_storm_grotto",
             "ZR Behind Waterfall": "
+                sleeping_waterfall == 'open' or
                 can_play(Zeldas_Lullaby) or
                 (can_use(Hover_Boots) and logic_zora_with_hovers) or
                 (is_child and logic_zora_with_cucco)"
@@ -98,7 +99,7 @@
         "hint": "ZORA_RIVER",
         "exits": {
             "Zora River": "True",
-            "Zoras Domain": "can_play(Zeldas_Lullaby)"
+            "Zoras Domain": "sleeping_waterfall == 'open' or can_play(Zeldas_Lullaby)"
         }
     },
     {
