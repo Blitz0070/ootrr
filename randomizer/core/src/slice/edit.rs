@@ -699,6 +699,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     // Always on: each age's own trade items in the slot, and switching between the held ones. The
     // hand ins and the quest only follow the trade items when those are shuffled.
     crate::open_world::trade_shuffle::stage(&mut rf, &mut late, &work, p.rewards.trade)?;
+    if p.rewards.prize_text {
+        crate::prize_text::ammo::stage(&mut rf, &mut late, &work, &d, seed, p.qol.any_fish, &p.npc, p.rewards.prize_reveal)?;
+    }
     let mut debug_missed: Vec<String> = Vec::new();
     let mut paths: BS<&str> = BS::new();
     if let Some(o) = late.iter().find(|o| !paths.insert(o.path.as_str())) {
@@ -897,6 +900,9 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
     }
     if ocarina_held {
         notes.push(crate::ocarina_hold::NOTE.to_string());
+    }
+    if p.rewards.prize_text {
+        notes.push(crate::prize_text::note(p.rewards.prize_reveal).to_string());
     }
     if p.chest_sizes {
         notes.push(crate::chest_size::report(resized_n + small_hearts.len()));

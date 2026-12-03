@@ -772,6 +772,7 @@ pub const MENU: &[Page] = &[
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names"]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
+    Page { id: "prizes", label: "Minigame prizes", heading: IN_DEV, sections: &[sec("Prize text", &["prize_text", "prize_reveal"])] },
 ];
 
 pub fn problems(sch: &Schema) -> Vec<String> {

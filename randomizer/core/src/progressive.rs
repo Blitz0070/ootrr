@@ -179,7 +179,7 @@ fn give(f: &mut Flow, actor: &str) -> Res<u16> {
     push(f, Kind::Sub { next: NONE, params: Some(c), flow: String::new(), entry: ROOT_ENTRY.to_string() })
 }
 
-fn ensure_query(f: &mut Flow) -> Res<(u16, u16)> {
+pub(crate) fn ensure_query(f: &mut Flow) -> Res<(u16, u16)> {
     ensure(f, HOLDER, QUERY)
 }
 
