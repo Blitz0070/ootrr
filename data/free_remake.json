@@ -644,7 +644,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (-178, 103, 491) in HyruleField_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 1",
+   "name": "KF Bean Platform Green Rupee 6",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -654,7 +654,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "2512122383157745514",
@@ -670,7 +670,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (22, 117, -14) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 2",
+   "name": "KF Bean Platform Green Rupee 1",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -680,7 +680,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "3669266735444406174",
@@ -696,7 +696,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (21, 117, -13) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 3",
+   "name": "KF Bean Platform Green Rupee 4",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -706,7 +706,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "4462556192312188043",
@@ -722,7 +722,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (21, 117, -13) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 4",
+   "name": "KF Bean Platform Green Rupee 3",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -732,7 +732,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "4576019929976975366",
@@ -748,7 +748,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (21, 117, -15) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 5",
+   "name": "KF Bean Platform Green Rupee 5",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -758,7 +758,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "8686048425858269244",
@@ -774,7 +774,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (22, 117, -13) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 6",
+   "name": "KF Bean Platform Green Rupee 7",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -784,7 +784,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "9667799371071602538",
@@ -800,7 +800,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (22, 117, -15) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 7",
+   "name": "KF Bean Platform Green Rupee 8",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -810,7 +810,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "10327775662812412709",
@@ -826,7 +826,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (22, 117, -14) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Green Rupee 8",
+   "name": "KF Bean Platform Green Rupee 2",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -836,7 +836,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "12079876816721924835",
@@ -852,7 +852,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (21, 117, -14) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Adult Ledge Near Deku Tree Path Purple Rupee",
+   "name": "KF Bean Platform Purple Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (50)",
@@ -862,7 +862,7 @@
    "via": "actor",
    "age": "adult",
    "region": "Kokiri Forest",
-   "rule": "is_adult",
+   "rule": "is_adult and here(can_plant_bean)",
    "refs": [
     {
      "hash": "17212015369679208115",
@@ -878,7 +878,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Purple at (22, 117, -14) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_adult"
   },
   {
-   "name": "KF Boulder Maze Blue Rupee",
+   "name": "KF Boulder Maze Blue Rupee 1",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",
@@ -905,7 +905,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (-87, 119, 19) in KokiriForest_Adult_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Near Fado Blue Rupee",
+   "name": "KF Fado's Lookout Freestanding Blue Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",
@@ -931,7 +931,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (-25, 116, -9) in KokiriForest_Child_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Stream Blue Rupee 1",
+   "name": "KF Underwater Deku Tree Access Blue Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",
@@ -957,7 +957,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (15, 108, -9) in KokiriForest_Child_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Stream Blue Rupee 2",
+   "name": "KF Underwater Near Mido's Blue Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",
@@ -983,7 +983,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (-24, 107, -31) in KokiriForest_Child_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Stream Blue Rupee 3",
+   "name": "KF Water Platform Near Mido's Freestanding Blue Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",
@@ -1009,7 +1009,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (-20, 110, -23) in KokiriForest_Child_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Stream Green Rupee",
+   "name": "KF Water Platform Near Mido's Freestanding Green Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupee (1)",
@@ -1035,7 +1035,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Green at (-21, 110, -19) in KokiriForest_Child_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Shop Blue Rupee",
+   "name": "KF Shop Freestanding Blue Rupee",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",
@@ -1061,7 +1061,7 @@
    "basis": "2026-11-24 name audit: Obj_Rupee_Blue at (1, 110, -27) in KokiriForest_Child_Dynamic; name and region follow the actor position, rule is_child"
   },
   {
-   "name": "KF Child Boulder Maze Blue Rupee",
+   "name": "KF Boulder Maze Blue Rupee 2",
    "area": "Kokiri Forest",
    "kind": "freestanding",
    "vanilla": "Rupees (5)",

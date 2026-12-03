@@ -11,22 +11,6 @@
             "KF Top of Sarias Recovery Heart 1": "True",
             "KF Top of Sarias Recovery Heart 2": "True",
             "KF Top of Sarias Recovery Heart 3": "True",
-            "KF Boulder Maze Blue Rupee 1": "is_child",
-            "KF Boulder Maze Blue Rupee 2": "is_child",
-            "KF Underwater Near Mido's Blue Rupee": "is_child",
-            "KF Water Platform Near Mido's Freestanding Green Rupee": "is_child",
-            "KF Water Platform Near Mido's Freestanding Blue Rupee": "is_child",
-            "KF Fado's Lookout Freestanding Blue Rupee": "is_child",
-            "KF Underwater Deku Tree Access Blue Rupee": "is_child",
-            "KF Bean Platform Green Rupee 1": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 2": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 3": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 4": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 5": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 6": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 7": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Green Rupee 8": "is_adult and here(can_plant_bean)",
-            "KF Bean Platform Purple Rupee": "is_adult and here(can_plant_bean)",
             "KF GS Know It All House": "
                 is_child and can_child_attack and can_get_night_gs and
                 (had_night_start or can_leave_forest or can_play(Suns_Song) or gold_skulls_ignore_daytime)",
@@ -34,9 +18,9 @@
                 can_plant_bugs and can_child_attack",
             "KF GS House of Twins": "
                 is_adult and can_get_night_gs and
-                Hookshot or logic_adult_kokiri_gs_nothing)",
+                (Hookshot or (logic_adult_kokiri_gs_hovers and Hover_Boots) or logic_adult_kokiri_gs_nothing)",
             "KF Near LW Entrance Gossip Stone": "True",
-            "KF Near LW Entrance Gossip Stone Fairy": "can_summon_gossip_fairy or can_summon_gossip_fairy_without_suns and has_bottle",
+            "KF Near LW Entrance Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
             "KF Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",
             "KF House of Twins Pot 1": "True",
             "KF House of Twins Pot 2": "True",
@@ -99,8 +83,8 @@
             "Deku Baba Nuts": "is_adult and not entrance_shuffle",
             "KF Deku Tree Gossip Stone Left": "True",
             "KF Deku Tree Gossip Stone Right": "True",
-            "KF Deku Tree Gossip Stone Left Fairy": "can_summon_gossip_fairy or can_summon_gossip_fairy_without_suns and has_bottle",
-            "KF Deku Tree Gossip Stone Right Fairy": "can_summon_gossip_fairy or can_summon_gossip_fairy_without_suns and has_bottle"
+            "KF Deku Tree Gossip Stone Left Fairy": "can_summon_gossip_fairy and has_bottle",
+            "KF Deku Tree Gossip Stone Right Fairy": "can_summon_gossip_fairy and has_bottle"
         },
         "exits": {
             "Deku Tree Lobby": "
@@ -167,7 +151,6 @@
         "region_name": "KF Kokiri Shop",
         "scene": "KF Kokiri Shop",
         "locations": {
-            "KF Shop Freestanding Blue Rupee" :"True",
             "KF Shop Right Side Bottom Left": "True",
             "KF Shop Left Side Bottom Left": "True",
             "KF Shop Left Side Bottom Right": "True",
