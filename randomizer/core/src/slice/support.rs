@@ -417,6 +417,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         (true, crate::fire_gorons::NOTE),
         (true, crate::dungeon_scenes::NOTE),
         (true, crate::open_world::trade::NOTE),
+        (true, crate::open_world::cucco_reset::NOTE),
         (intro, "The new game intro is skipped. The opening movie and the wake up scene are bypassed, and the harmless first-visit scenes of the areas are marked as played."),
         (start.reward != Reward::Off, "You start the game with one random Stone or Medallion."),
         (!start.pouch.is_empty(), "The ticked Kokiri Sword, Deku Shield or Slingshot is added to the pouch when a new game starts. A ticked Big or Biggest Bullet Bag brings the Slingshot with it."),
