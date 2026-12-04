@@ -13,9 +13,13 @@ pub const MSG_ID: &str = "EventFlowMsg/NaviHint";
 const PREFIX: &str = "OOTRRGanonDoor";
 const LABEL: &str = "OOTRR_GanonDoor_";
 const NONE: u16 = 0xFFFF;
+const ASKED: u32 = u32::MAX;
 const VOICE: &str = "{3.0:0f0100}{4.0:0800526573706f6e736500}";
 const INTRO: &str = "Link, I don't think you're equipped for this fight yet.";
 const HEAD: &str = "You still need to locate:";
+const ASK: &str = "Would you like to enter anyway?";
+const YES: &str = "9996";
+const NO: &str = "9997";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Need {
@@ -46,7 +50,9 @@ pub fn needs(master_sword: bool, skip_escape: bool, ganon_soul: bool) -> Vec<Nee
 }
 
 fn label(missing: u32) -> String {
-    if missing == 0 {
+    if missing == ASKED {
+        format!("{LABEL}Ask")
+    } else if missing == 0 {
         format!("{LABEL}Intro")
     } else {
         format!("{LABEL}{missing}")
@@ -98,19 +104,21 @@ fn cont(items: Vec<(&str, Val)>) -> Cont {
 fn talk(f: &mut Flow, missing: u32, next: u16) -> Res<u16> {
     let (a, x): (u16, u16) = slot(f, "Npc_Navi", "EventTalk")?;
     let no: Val = Val::Bool(0);
+    let asks: bool = missing == ASKED;
+    let n = |v: &str| -> Val { Val::Int(if asks { v.parse().unwrap_or(0) } else { 0 }) };
     let c: Cont = cont(vec![
         ("IsWaitEnd", Val::Bool(1)),
         ("IsCloseDialog", Val::Bool(1)),
         ("EndDialogOption", Val::Int(0)),
         ("IsAnimeDriven", no.clone()),
         ("IsPlayASAllSlot", no.clone()),
-        ("ChoiceNumber", Val::Int(0)),
-        ("ChoiceLabel1", Val::Int(0)),
-        ("ChoiceLabel2", Val::Int(0)),
+        ("ChoiceNumber", Val::Int(if asks { 2 } else { 0 })),
+        ("ChoiceLabel1", n(YES)),
+        ("ChoiceLabel2", n(NO)),
         ("ChoiceLabel3", Val::Int(0)),
         ("ChoiceLabel4", Val::Int(0)),
-        ("ChoiceDefaultNo", Val::Int(0)),
-        ("ChoiceCancelNo", Val::Int(0)),
+        ("ChoiceDefaultNo", Val::Int(if asks { 1 } else { 0 })),
+        ("ChoiceCancelNo", Val::Int(if asks { 1 } else { 0 })),
         ("IsNotBecomeSpeaker", no.clone()),
         ("ChangeMstxtForActor", no.clone()),
         ("IsAnonymous", no.clone()),
@@ -136,7 +144,14 @@ fn check(f: &mut Flow, needs: &[Need], i: usize, missing: u32, open: u16) -> Res
         if missing == 0 {
             return Ok(open);
         }
-        let named: u16 = talk(f, missing, NONE)?;
+        if needs.iter().position(|n| *n == SOUL).is_some_and(|s| missing & (1 << s) != 0) {
+            let named: u16 = talk(f, missing, NONE)?;
+            return talk(f, 0, named);
+        }
+        let (a, q): (u16, u16) = query_slot(f, "GameSystemActor", "EventQueryTalkChoice2")?;
+        let pick: u16 = push(f, Kind::Switch { actor: a, query: q, cases: vec![Case { val: 0, ev: open }, Case { val: 1, ev: NONE }], params: None })?;
+        let asked: u16 = talk(f, ASKED, pick)?;
+        let named: u16 = talk(f, missing, asked)?;
         return talk(f, 0, named);
     }
     let have: u16 = check(f, needs, i + 1, missing, open)?;
@@ -167,6 +182,9 @@ pub fn apply_text(raw: &[u8], needs: &[Need]) -> Res<Vec<u8>> {
     let mut es: Vec<crate::sarc::Entry> = crate::sarc::parse(raw)?;
     let mut m: Msbt = msbt::parse(&crate::sarc::get(&es, MSG).ok_or(Error::Format("ganon door: the language archive has no NaviHint texts"))?.data)?;
     m.put_markup(&label(0), &format!("{VOICE}{INTRO}"))?;
+    m.put_markup(&label(ASKED), ASK)?;
+    m.put_markup(YES, "Yes")?;
+    m.put_markup(NO, "No")?;
     for missing in 1..(1u32 << needs.len()) {
         m.put_markup(&label(missing), &list(needs, missing))?;
     }
