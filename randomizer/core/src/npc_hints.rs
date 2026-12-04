@@ -86,14 +86,16 @@ const EVENT_PLACES: [(&str, &str); 10] = [
     ("Links Pocket", "the Temple of Time"),
 ];
 
-pub const SKULL_REWARDS: [(&str, &str); 6] = [
-    ("Talk_28", "Kak 10 Gold Skulltula Reward"),
-    ("Talk_23", "Kak 20 Gold Skulltula Reward"),
-    ("Talk_24", "Kak 30 Gold Skulltula Reward"),
-    ("Talk_25", "Kak 40 Gold Skulltula Reward"),
-    ("Talk_26", "Kak 50 Gold Skulltula Reward"),
-    ("Talk_27", "Kak 100 Gold Skulltula Reward"),
+pub const SKULL_KIDS: [(&str, &str, &str); 5] = [
+    ("EventFlowMsg/Npc_SkullChild_005.msbt", "Kak 10 Gold Skulltula Reward", "10"),
+    ("EventFlowMsg/Npc_SkullChild_004.msbt", "Kak 20 Gold Skulltula Reward", "20"),
+    ("EventFlowMsg/Npc_SkullChild_003.msbt", "Kak 30 Gold Skulltula Reward", "30"),
+    ("EventFlowMsg/Npc_SkullChild_002.msbt", "Kak 40 Gold Skulltula Reward", "40"),
+    ("EventFlowMsg/Npc_SkullChild_001.msbt", "Kak 50 Gold Skulltula Reward", "50"),
 ];
+pub const SKULL_KID_LABEL: &str = "Talk_00";
+pub const SKULL_DAD: &str = "Kak 100 Gold Skulltula Reward";
+pub const SKULL_DAD_LINE: &str = "Talk_27";
 
 /// Each fountain asks its own price, so the offer lines with that price
 /// belong to one fountain even though they live in the shared Din file.
@@ -400,26 +402,13 @@ pub fn edits(d: &Data, seed: &SeedFile, o: &Opts) -> Vec<Edit> {
         );
     }
     if o.has(Kind::Skulltulas) {
-        for (i, (label, loc)) in SKULL_REWARDS.iter().enumerate() {
-            let Some(item) = item_at(d, seed, loc) else {
-                continue;
-            };
-            let n: &str = ["10", "20", "30", "40", "50", "100"][i];
-            let whom: &str = match i {
-                0 => "you would surely free one of my children from this shocking curse...",
-                5 => "I believe you would at last free me from this ghastly curse...",
-                _ => "you would surely free another of my children from this terrible curse...",
-            };
-            push(
-                Kind::Skulltulas,
-                SKULL_FILE,
-                label,
-                Op::Set(format!(
-                    "If you collect a total of {HI}{n}{LO} tokens, {whom}|And in my gratitude, I would bestow upon you {}.",
-                    hi(&item_phrase(&item))
-                )),
-                "",
-            );
+        for (file, loc, n) in SKULL_KIDS {
+            if let Some(item) = item_at(d, seed, loc) {
+                push(Kind::Skulltulas, file, SKULL_KID_LABEL, Op::Append(format!("For collecting {HI}{n}{LO} tokens, we will reward you with {}.", hi(&item_phrase(&item)))), "");
+            }
+        }
+        if let Some(item) = item_at(d, seed, SKULL_DAD) {
+            push(Kind::Skulltulas, SKULL_FILE, SKULL_DAD_LINE, Op::Set(format!("For collecting {HI}100{LO} tokens, I will reward you with {}.", hi(&item_phrase(&item)))), "");
         }
     }
     if o.has(Kind::Frogs) {
